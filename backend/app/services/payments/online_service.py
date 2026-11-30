@@ -215,6 +215,11 @@ def NotifyStudent(db: Session, StudentRow: Student, *, Type: str, Title: str, Me
 
 
 def NotifyInvoicesRaised(db: Session, InvoiceIdsByStudent: dict[str, list[str]]) -> None:
+    # 2026-11-29 (WhatsApp Release 1): the parents' WhatsApp message does not
+    # depend on the students' Fees tab, so it is queued before that check.
+    from app.services.whatsapp import events as whatsapp_events
+
+    whatsapp_events.InvoicesIssued(db, InvoiceIdsByStudent)
     if not StudentFeesEnabled(db):
         return
     for StudentId in sorted(InvoiceIdsByStudent):
@@ -239,6 +244,9 @@ def NotifyInvoicesRaised(db: Session, InvoiceIdsByStudent: dict[str, list[str]])
 
 
 def NotifyPaymentReceived(db: Session, Payment: PaymentReceipt) -> None:
+    from app.services.whatsapp import events as whatsapp_events
+
+    whatsapp_events.PaymentRecorded(db, Payment)
     StudentRow = db.get(Student, Payment.student_id)
     from app.services.payments.receipts_service import PaidHow
 
@@ -260,6 +268,9 @@ def _NotifyOnlineFailed(db: Session, Order: OnlinePaymentOrder) -> None:
     ).first()
     if Already:
         return
+    from app.services.whatsapp import events as whatsapp_events
+
+    whatsapp_events.OnlinePaymentFailed(db, Order)
     NotifyStudent(
         db, db.get(Student, Order.student_id), Type="FEES_ONLINE_FAILED", Tone="RED",
         Title="Online payment did not go through",

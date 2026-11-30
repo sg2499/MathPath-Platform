@@ -79,6 +79,7 @@ import {
   Building2,
   FileText,
   HandCoins,
+  MessageCircle,
 } from "lucide-react";
 import type { ChangeEvent, ComponentType, CSSProperties, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -678,6 +679,14 @@ export function AppShell({
           href: "/admin/payments/expenses",
           icon: ReceiptText,
           tooltip: "Money spent, by category",
+        },
+        {
+          // 2026-11-29 (WhatsApp Release 1): invoices, receipts and fee
+          // reminders to parents on WhatsApp.
+          label: "WhatsApp",
+          href: "/admin/payments/whatsapp",
+          icon: MessageCircle,
+          tooltip: "Messages to parents on WhatsApp: settings, templates, every message, and parent numbers",
         },
       ],
     },

@@ -14,6 +14,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { PaymentDetailDialog, PaymentStatusChip } from "@/components/payments/PaymentDetail";
 import { PaymentForm } from "@/components/payments/PaymentForm";
 import { PayLinkCard } from "@/components/payments/PayLinkCard";
+import { WhatsAppStudentCard } from "@/components/payments/panels/WhatsAppPanels";
 import { InlineError, PaymentsMetric, PaymentsLoading } from "@/components/payments/PaymentsUi";
 import { ReplaceAddressKeepingTab } from "@/components/payments/PaymentsSection";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
@@ -273,6 +274,7 @@ export function StudentFeesPanel() {
             </div>
 
             <PayLinkCard studentId={account.student.studentId} studentName={account.student.name} />
+            <WhatsAppStudentCard studentId={account.student.studentId} />
 
             {saved ? (
               <div role="status" className="mt-5 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200 sm:flex-row sm:items-center sm:justify-between">

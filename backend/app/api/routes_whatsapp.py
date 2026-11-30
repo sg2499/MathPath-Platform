@@ -1,0 +1,138 @@
+"""WhatsApp parent updates (2026-11-29, WhatsApp Release 1).
+
+  * GET/POST /api/whatsapp/webhook -- Meta's webhook, no login. POST is
+    trusted only with a valid X-Hub-Signature-256 from the app secret.
+  * /api/admin/payments/whatsapp/... -- the admin pages (SUPER_ADMIN /
+    ADMIN, like the rest of Payments).
+"""
+# No "from __future__ import annotations": FastAPI must see the bodies.
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from app.api.routes_admin_payments import admin_dep
+from app.database import get_db
+from app.models import User
+from app.services.whatsapp import admin as wa_admin
+from app.services.whatsapp import webhook as wa_webhook
+
+public_router = APIRouter(tags=["whatsapp-webhook"])
+router = APIRouter(prefix="/api/admin/payments/whatsapp", tags=["admin-whatsapp"])
+
+MAX_WEBHOOK_BYTES = 512 * 1024
+
+
+@public_router.get("/api/whatsapp/webhook")
+def whatsapp_webhook_verify(request: Request):
+    Params = request.query_params
+    Challenge = wa_webhook.VerifySubscription(Params.get("hub.mode"), Params.get("hub.verify_token"), Params.get("hub.challenge"))
+    if Challenge is None:
+        return PlainTextResponse("Forbidden", status_code=403)
+    return PlainTextResponse(Challenge)
+
+
+@public_router.post("/api/whatsapp/webhook")
+async def whatsapp_webhook(request: Request, db: Session = Depends(get_db)):
+    Body = await request.body()
+    if len(Body) > MAX_WEBHOOK_BYTES:
+        return JSONResponse(status_code=413, content={"status": "too_large"})
+    Status, Content = await run_in_threadpool(wa_webhook.HandleEvent, db, Body, request.headers.get("x-hub-signature-256"))
+    return JSONResponse(status_code=Status, content=Content)
+
+
+class SettingsRequest(BaseModel):
+    enabled: bool | None = None
+    testMode: bool | None = None
+    testNumbers: list[str] | str | None = None
+    templateSwitches: dict[str, bool] | None = None
+    quietStart: str | None = None
+    quietEnd: str | None = None
+    centrePhone: str | None = None
+    dailyRecipientLimit: int | None = None
+    ratePerMessage: str | float | None = None
+
+
+class SubmitRequest(BaseModel):
+    names: list[str] | None = None
+
+
+class ConsentRequest(BaseModel):
+    numberIds: list[str] = Field(default_factory=list)
+    consent: bool
+
+
+class StopRequest(BaseModel):
+    stopped: bool
+
+
+class TestSendRequest(BaseModel):
+    template: str
+    to: str
+
+
+@router.get("/settings")
+def admin_whatsapp_settings(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.SettingsPayload(db)
+
+
+@router.patch("/settings")
+def admin_whatsapp_update_settings(payload: SettingsRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.UpdateSettings(db, Fields=payload.model_dump(exclude_unset=True), Actor=user)
+
+
+@router.get("/templates")
+def admin_whatsapp_templates(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.TemplatesPayload(db)
+
+
+@router.post("/templates/submit")
+def admin_whatsapp_submit_templates(payload: SubmitRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.SubmitTemplates(db, Names=payload.names, Actor=user)
+
+
+@router.post("/templates/sync")
+def admin_whatsapp_sync_templates(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.SyncTemplates(db)
+
+
+@router.get("/messages")
+def admin_whatsapp_messages(
+    status: str | None = None, template: str | None = None, studentId: str | None = None, q: str | None = None,
+    page: int = 1, pageSize: int = 50, db: Session = Depends(get_db), user: User = Depends(admin_dep),
+):
+    Filters: dict[str, Any] = {"status": status, "template": template, "studentId": studentId, "q": q}
+    return wa_admin.MessageLog(db, Filters=Filters, Page=page, PageSize=pageSize)
+
+
+@router.post("/messages/{message_id}/retry")
+def admin_whatsapp_retry(message_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.RetryMessage(db, MessageId=message_id, Actor=user)
+
+
+@router.get("/numbers")
+def admin_whatsapp_numbers(problem: str | None = None, q: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.NumbersPayload(db, Filters={"problem": problem, "q": q})
+
+
+@router.post("/numbers/consent")
+def admin_whatsapp_consent(payload: ConsentRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.SetConsent(db, NumberIds=payload.numberIds, Consent=payload.consent, Actor=user)
+
+
+@router.post("/numbers/{number_id}/stop")
+def admin_whatsapp_stop(number_id: str, payload: StopRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.SetStopped(db, NumberId=number_id, Stopped=payload.stopped, Actor=user)
+
+
+@router.get("/students/{student_id}")
+def admin_whatsapp_student(student_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.StudentWhatsApp(db, StudentId=student_id)
+
+
+@router.post("/test-send")
+def admin_whatsapp_test_send(payload: TestSendRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.SendTest(db, TemplateName=payload.template, To=payload.to, Actor=user)

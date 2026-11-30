@@ -1,0 +1,256 @@
+"""The WhatsApp sender (2026-11-29, WhatsApp Release 1).
+
+A background loop calls `SendDue` every few seconds. It delivers the
+queued `whatsapp_messages` rows to Meta, one at a time, committing after
+each, so a crash loses at most the message in hand (which then goes again,
+since Meta's message id is only stored on success).
+
+  * Only one server worker sends: a Postgres advisory lock.
+  * WhatsApp switched off: rows wait in the queue, nothing is lost.
+  * Quiet hours (India time): non-urgent messages wait until the morning.
+  * Meta's daily limit on different numbers: the sender stays under it
+    and carries the rest over.
+  * Meta slow or down: the row is tried again later (1, 5, 15, 60 minutes,
+    then every 3 hours); after 24 hours it is marked failed with the reason.
+  * A message Meta refuses for good (number not on WhatsApp, template
+    paused ...) is marked failed at once, with Meta's reason.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+from datetime import datetime, time as dtime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, text
+from sqlalchemy.orm import Session
+
+from app.models.payments import PaymentLink
+from app.models.whatsapp import WhatsAppMessage, WhatsAppNumber
+from app.services.whatsapp import client as wa_client
+from app.services.whatsapp import outbox
+from app.services.whatsapp import templates as wa_templates
+
+logger = logging.getLogger(__name__)
+
+INDIA = ZoneInfo("Asia/Kolkata")
+LOCK_KEY = 742019031
+RETRY_MINUTES = [1, 5, 15, 60, 180]
+GIVE_UP_AFTER = timedelta(hours=24)
+BATCH = 40
+PAY_LINK_MIN_DAYS_LEFT = 7
+PAY_LINK_DAYS = 30
+
+
+def _Now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _Aware(Value: datetime | None) -> datetime | None:
+    if Value is None:
+        return None
+    return Value if Value.tzinfo else Value.replace(tzinfo=timezone.utc)
+
+
+def _ParseClock(Value: str | None, Default: dtime) -> dtime:
+    try:
+        Hours, Minutes = str(Value or "").split(":")
+        return dtime(int(Hours), int(Minutes))
+    except (ValueError, TypeError):
+        return Default
+
+
+def QuietUntil(Settings_, Now: datetime) -> datetime | None:
+    """When the current quiet period ends (UTC), or None outside it."""
+    Start = _ParseClock(Settings_.quiet_start, dtime(21, 30))
+    End = _ParseClock(Settings_.quiet_end, dtime(7, 30))
+    if Start == End:
+        return None
+    Local = Now.astimezone(INDIA)
+    Clock = Local.time()
+    InQuiet = (Clock >= Start or Clock < End) if Start > End else (Start <= Clock < End)
+    if not InQuiet:
+        return None
+    EndDay = Local.date() if Clock < End else Local.date() + timedelta(days=1)
+    return datetime.combine(EndDay, End, tzinfo=INDIA).astimezone(timezone.utc)
+
+
+def _Lock(Db: Session) -> bool:
+    if Db.bind is None or Db.bind.dialect.name != "postgresql":
+        return True
+    return bool(Db.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": LOCK_KEY}).scalar())
+
+
+def _Unlock(Db: Session) -> None:
+    if Db.bind is not None and Db.bind.dialect.name == "postgresql":
+        Db.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
+
+
+def _RecipientsLast24h(Db: Session, Now: datetime) -> set[str]:
+    Since = Now - timedelta(hours=24)
+    Rows = (
+        Db.query(WhatsAppMessage.to_e164)
+        .filter(WhatsAppMessage.sent_at.isnot(None), WhatsAppMessage.sent_at >= Since)
+        .distinct()
+        .all()
+    )
+    return {Number for (Number,) in Rows}
+
+
+def _PayToken(Db: Session, StudentId: str) -> str:
+    """The student's live pay link (made fresh when the current one is
+    near its end), for the Pay Online / Try Again button."""
+    from app.services.payments.online_service import OnlinePaymentsLive
+
+    if not OnlinePaymentsLive(Db):
+        raise wa_client.WhatsAppError("Online payments are switched off, so the Pay Online button has nowhere to go.", Code="ONLINE_PAYMENTS_OFF")
+    Now = _Now()
+    Rows = (
+        Db.query(PaymentLink)
+        .filter(PaymentLink.student_id == StudentId, PaymentLink.status == "ACTIVE")
+        .order_by(PaymentLink.created_at.desc())
+        .all()
+    )
+    for Link in Rows:
+        Ends = _Aware(Link.expires_at)
+        if Ends is None or Ends > Now + timedelta(days=PAY_LINK_MIN_DAYS_LEFT):
+            return Link.token
+    Link = PaymentLink(token=secrets.token_urlsafe(24), student_id=StudentId, status="ACTIVE",
+                       expires_at=Now + timedelta(days=PAY_LINK_DAYS), open_count=0, created_at=Now)
+    Db.add(Link)
+    Db.flush()
+    return Link.token
+
+
+def _Document(Db: Session, Row: WhatsAppMessage) -> tuple[bytes, str]:
+    if Row.document_kind == "INVOICE":
+        from app.services.payments.invoice_pdf import RenderInvoicesPdf
+        from app.services.payments.invoices_service import InvoicesForPdf
+
+        Rows = InvoicesForPdf(Db, InvoiceIds=[Row.document_ref_id])
+        return RenderInvoicesPdf(Rows, Title=f"Tax Invoice {Rows[0].invoice_number}"), f"{Rows[0].invoice_number}.pdf"
+    if Row.document_kind == "RECEIPT":
+        from app.services.payments.invoice_pdf import RenderReceiptsPdf
+        from app.services.payments.receipts_service import PaymentPayload, PaymentsForPdf
+
+        Rows = PaymentsForPdf(Db, PaymentIds=[Row.document_ref_id])
+        Pdf = RenderReceiptsPdf([(json.loads(Item.snapshot_json), PaymentPayload(Db, Item, Names={})) for Item in Rows])
+        return Pdf, f"{Rows[0].receipt_number}.pdf"
+    raise wa_client.WhatsAppError(f"Unknown attachment {Row.document_kind}", Code="100")
+
+
+def BuildComponents(Db: Session, Row: WhatsAppMessage, Client: wa_client.Client) -> list[dict]:
+    Template = wa_templates.Get(Row.template)
+    Params = json.loads(Row.params_json or "{}")
+    Components: list[dict] = []
+    if Template.document:
+        Content, FileName = _Document(Db, Row)
+        MediaId = Client.UploadMedia(Content, FileName, "application/pdf")
+        Components.append({"type": "header", "parameters": [{"type": "document", "document": {"id": MediaId, "filename": FileName}}]})
+    Components.append({
+        "type": "body",
+        "parameters": [{"type": "text", "parameter_name": Name, "text": str(Params.get(Name, ""))} for Name in Template.Fields()],
+    })
+    if Template.button:
+        Components.append({"type": "button", "sub_type": "url", "index": "0",
+                           "parameters": [{"type": "text", "text": _PayToken(Db, Row.button_student_id)}]})
+    return Components
+
+
+def _MarkNotOnWhatsApp(Db: Session, Number: str, Reason: str) -> None:
+    for Item in Db.query(WhatsAppNumber).filter(WhatsAppNumber.e164 == Number).all():
+        Item.on_whatsapp = "NO"
+        Item.last_error = Reason[:500]
+
+
+def _SendOne(Db: Session, Row: WhatsAppMessage, Client: wa_client.Client, Now: datetime) -> bool:
+    Row.attempts = int(Row.attempts or 0) + 1
+    try:
+        Components = BuildComponents(Db, Row, Client)
+        Row.wamid = Client.SendTemplate(Row.to_e164, Row.template, wa_templates.LANGUAGE, Components) or None
+        Row.status = "SENT"
+        Row.sent_at = Now
+        Row.error_code = None
+        Row.error_text = None
+        Row.next_attempt_at = None
+        return True
+    except wa_client.WhatsAppError as Exc:
+        Row.error_code = (Exc.code or "")[:20] or None
+        Row.error_text = str(Exc)[:1000]
+        GaveUp = Now - (_Aware(Row.created_at) or Now) >= GIVE_UP_AFTER
+        if Exc.permanent or Exc.code == "ONLINE_PAYMENTS_OFF" or GaveUp:
+            Row.status = "FAILED"
+            Row.failed_at = Now
+            Row.next_attempt_at = None
+            if Exc.code == wa_client.NOT_ON_WHATSAPP and not Row.test_mode:
+                _MarkNotOnWhatsApp(Db, Row.to_e164, str(Exc))
+        else:
+            Delay = RETRY_MINUTES[min(Row.attempts - 1, len(RETRY_MINUTES) - 1)]
+            Row.status = "QUEUED"
+            Row.next_attempt_at = Now + timedelta(minutes=Delay)
+        return False
+    except Exception as Exc:  # a bug or a missing record must not stop the queue
+        logger.exception("WhatsApp message %s could not be prepared", Row.id)
+        Row.status = "FAILED"
+        Row.failed_at = Now
+        Row.error_code = "PREPARE"
+        Row.error_text = f"{Exc.__class__.__name__}: {Exc}"[:1000]
+        Row.next_attempt_at = None
+        return False
+
+
+def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetime | None = None, Limit: int = BATCH) -> int:
+    """Send what is due now; returns how many went out."""
+    Now = Now or _Now()
+    if Client is None:
+        if not wa_client.KeysReady():
+            return 0
+        Client = wa_client.GetClient()
+    if not _Lock(Db):
+        return 0
+    try:
+        Settings_ = outbox.GetSettings(Db)
+        Db.commit()
+        if not Settings_.enabled:
+            return 0
+        Quiet = QuietUntil(Settings_, Now)
+        Due = (
+            Db.query(WhatsAppMessage)
+            .filter(WhatsAppMessage.status == "QUEUED", WhatsAppMessage.next_attempt_at <= Now)
+            .order_by(WhatsAppMessage.next_attempt_at, WhatsAppMessage.created_at)
+            .limit(Limit)
+            .all()
+        )
+        Reached = _RecipientsLast24h(Db, Now)
+        Cap = max(1, int(Settings_.daily_recipient_limit or 250))
+        Sent = 0
+        for Row in Due:
+            Template = wa_templates.Get(Row.template)
+            if Quiet is not None and not Template.quiet_hours_exempt:
+                Row.next_attempt_at = Quiet
+                Db.commit()
+                continue
+            if Row.to_e164 not in Reached and len(Reached) >= Cap:
+                # Over Meta's daily limit on different numbers: try again in an hour.
+                Row.next_attempt_at = Now + timedelta(hours=1)
+                Db.commit()
+                continue
+            if _SendOne(Db, Row, Client, Now):
+                Sent += 1
+                Reached.add(Row.to_e164)
+            Db.commit()
+        return Sent
+    except Exception:
+        Db.rollback()
+        raise
+    finally:
+        try:
+            _Unlock(Db)
+            Db.commit()
+        except Exception:
+            Db.rollback()
+
+
+def QueueCounts(Db: Session) -> dict[str, int]:
+    return {Status: Count for Status, Count in Db.query(WhatsAppMessage.status, func.count(WhatsAppMessage.id)).group_by(WhatsAppMessage.status).all()}

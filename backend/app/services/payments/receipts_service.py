@@ -659,6 +659,9 @@ def EditPayment(db: Session, *, PaymentId: str, Request: dict[str, Any], Reason:
     for Invoice in Touched.values():
         RecomputeInvoice(db, Invoice)
     WritePaymentAudit(db, EntityType="PAYMENT", EntityId=Payment.id, Action="UPDATE", Actor=Actor, Before=Before, After=_AuditShape(db, Payment), Reason=CleanReason)
+    from app.services.whatsapp import events as whatsapp_events
+
+    whatsapp_events.ReceiptCorrected(db, Payment)
     db.commit()
     return PaymentPayload(db, Payment)
 
@@ -693,6 +696,9 @@ def CancelPayment(db: Session, *, PaymentId: str, Reason: Any, Actor: User | Non
     for Invoice in Touched.values():
         RecomputeInvoice(db, Invoice)
     WritePaymentAudit(db, EntityType="PAYMENT", EntityId=Payment.id, Action="CANCEL", Actor=Actor, Before=Before, After={**Before, "status": "CANCELLED"}, Reason=CleanReason)
+    from app.services.whatsapp import events as whatsapp_events
+
+    whatsapp_events.ReceiptCancelled(db, Payment)
     db.commit()
     return PaymentPayload(db, Payment)
 
