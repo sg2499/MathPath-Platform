@@ -18,6 +18,7 @@ from app.api.routes_admin_payments import admin_dep
 from app.database import get_db
 from app.models import User
 from app.services.whatsapp import admin as wa_admin
+from app.services.whatsapp import template_admin as wa_template_admin
 from app.services.whatsapp import webhook as wa_webhook
 
 public_router = APIRouter(tags=["whatsapp-webhook"])
@@ -54,6 +55,7 @@ class SettingsRequest(BaseModel):
     centrePhone: str | None = None
     dailyRecipientLimit: int | None = None
     ratePerMessage: str | float | None = None
+    marketingRatePerMessage: str | float | None = None
 
 
 class SubmitRequest(BaseModel):
@@ -72,6 +74,27 @@ class StopRequest(BaseModel):
 class TestSendRequest(BaseModel):
     template: str
     to: str
+
+
+class EditTemplateRequest(BaseModel):
+    body: str
+    footer: str | None = None
+    buttonText: str | None = None
+    examples: dict[str, str] | None = None
+
+
+class NewTemplateRequest(BaseModel):
+    title: str
+    category: str
+    body: str
+    footer: str | None = None
+    examples: dict[str, str] | None = None
+
+
+class SendRequest(BaseModel):
+    audience: dict[str, Any]
+    values: dict[str, str] | None = None
+    requestId: str | None = None
 
 
 @router.get("/settings")
@@ -136,3 +159,47 @@ def admin_whatsapp_student(student_id: str, db: Session = Depends(get_db), user:
 @router.post("/test-send")
 def admin_whatsapp_test_send(payload: TestSendRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return wa_admin.SendTest(db, TemplateName=payload.template, To=payload.to, Actor=user)
+
+
+# 2026-11-30: editing templates and making new ones on the platform.
+
+@router.post("/templates/custom")
+def admin_whatsapp_new_template(payload: NewTemplateRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.CreateTemplate(db, Title=payload.title, Category=payload.category, Body=payload.body, Footer=payload.footer,
+                                            Examples=payload.examples, Actor=user)
+
+
+@router.post("/templates/{name}/edit")
+def admin_whatsapp_edit_template(name: str, payload: EditTemplateRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.EditTemplate(db, Name=name, Body=payload.body, Footer=payload.footer, ButtonText=payload.buttonText,
+                                          Examples=payload.examples, Actor=user)
+
+
+@router.post("/templates/{name}/reset")
+def admin_whatsapp_reset_template(name: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.ResetTemplate(db, Name=name, Actor=user)
+
+
+@router.post("/templates/{name}/delete")
+def admin_whatsapp_delete_template(name: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.DeleteTemplate(db, Name=name, Actor=user)
+
+
+@router.get("/audience")
+def admin_whatsapp_audience(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.AudienceOptions(db)
+
+
+@router.post("/templates/{name}/send-preview")
+def admin_whatsapp_send_preview(name: str, payload: SendRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.SendPreview(db, Name=name, Audience=payload.audience, Values=payload.values)
+
+
+@router.post("/templates/{name}/send")
+def admin_whatsapp_send(name: str, payload: SendRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.SendCustom(db, Name=name, Audience=payload.audience, Values=payload.values, RequestId=payload.requestId, Actor=user)
+
+
+@router.get("/broadcasts")
+def admin_whatsapp_broadcasts(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_template_admin.ListBroadcasts(db)

@@ -12,6 +12,7 @@ export type WhatsAppSettings = {
   centrePhone: string;
   mockBenchmarkPercent: number;
   ratePerMessage: string;
+  marketingRatePerMessage: string;
   dailyRecipientLimit: number;
   lastWebhookAt: string | null;
   keys: Record<"accessToken" | "appSecret" | "appId" | "phoneNumberId" | "businessAccountId" | "webhookVerifyToken", boolean>;
@@ -33,16 +34,29 @@ export type WhatsAppSettingsUpdate = Partial<{
   centrePhone: string;
   dailyRecipientLimit: number;
   ratePerMessage: string;
+  marketingRatePerMessage: string;
 }>;
 
 export type TemplateStatus = "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED" | "PAUSED" | "DISABLED" | "IN_APPEAL" | string;
 
+export type TemplateField = { name: string; label: string; example: string; auto: boolean };
+
 export type WhatsAppTemplate = {
   name: string;
   title: string;
-  group: "PAYMENTS" | "LEARNING";
+  group: "PAYMENTS" | "LEARNING" | "CUSTOM";
   when: string;
+  custom: boolean;
   body: string;
+  originalBody: string | null;
+  edited: boolean;
+  fields: TemplateField[];
+  allowedFields: string[] | null;
+  editable: boolean;
+  limited: boolean;
+  editsUsed: number;
+  editsAllowed: number;
+  nextEditAt: string | null;
   preview: string;
   footer: string;
   document: string | null;
@@ -125,15 +139,23 @@ export async function updateWhatsAppSettings(payload: WhatsAppSettingsUpdate): P
   return (await api.patch<WhatsAppSettings>(`${BASE}/settings`, payload)).data;
 }
 
-export async function getWhatsAppTemplates(): Promise<{ templates: WhatsAppTemplate[] }> {
-  return (await api.get<{ templates: WhatsAppTemplate[] }>(`${BASE}/templates`)).data;
+export type WhatsAppTemplates = {
+  templates: WhatsAppTemplate[];
+  custom: WhatsAppTemplate[];
+  autoFields: { name: string; label: string; example: string }[];
+  ratePerMessage: string;
+  marketingRatePerMessage: string;
+};
+
+export async function getWhatsAppTemplates(): Promise<WhatsAppTemplates> {
+  return (await api.get<WhatsAppTemplates>(`${BASE}/templates`)).data;
 }
 
-export async function submitWhatsAppTemplates(names?: string[]): Promise<{ templates: WhatsAppTemplate[]; results: { name: string; status: string; error?: string; skipped?: boolean }[] }> {
+export async function submitWhatsAppTemplates(names?: string[]): Promise<WhatsAppTemplates & { results: { name: string; status: string; error?: string; skipped?: boolean }[] }> {
   return (await api.post(`${BASE}/templates/submit`, { names: names ?? null })).data;
 }
 
-export async function syncWhatsAppTemplates(): Promise<{ templates: WhatsAppTemplate[]; turnedOff: string[] }> {
+export async function syncWhatsAppTemplates(): Promise<WhatsAppTemplates & { turnedOff: string[] }> {
   return (await api.post(`${BASE}/templates/sync`)).data;
 }
 
@@ -163,4 +185,60 @@ export async function getStudentWhatsApp(studentId: string): Promise<StudentWhat
 
 export async function sendWhatsAppTest(template: string, to: string): Promise<WhatsAppMessage> {
   return (await api.post<WhatsAppMessage>(`${BASE}/test-send`, { template, to })).data;
+}
+
+// 2026-11-30: editing templates and making new ones on the platform.
+
+export async function editWhatsAppTemplate(name: string, payload: { body: string; footer?: string | null; buttonText?: string | null; examples?: Record<string, string> }): Promise<WhatsAppTemplates> {
+  return (await api.post<WhatsAppTemplates>(`${BASE}/templates/${encodeURIComponent(name)}/edit`, payload)).data;
+}
+
+export async function resetWhatsAppTemplate(name: string): Promise<WhatsAppTemplates> {
+  return (await api.post<WhatsAppTemplates>(`${BASE}/templates/${encodeURIComponent(name)}/reset`)).data;
+}
+
+export async function createWhatsAppTemplate(payload: { title: string; category: "UTILITY" | "MARKETING"; body: string; footer?: string | null; examples: Record<string, string> }): Promise<WhatsAppTemplates & { name: string }> {
+  return (await api.post<WhatsAppTemplates & { name: string }>(`${BASE}/templates/custom`, payload)).data;
+}
+
+export async function deleteWhatsAppTemplate(name: string): Promise<WhatsAppTemplates> {
+  return (await api.post<WhatsAppTemplates>(`${BASE}/templates/${encodeURIComponent(name)}/delete`)).data;
+}
+
+export type Audience =
+  | { kind: "ALL" }
+  | { kind: "CENTRE"; centreId: string }
+  | { kind: "BATCH"; batchId: string }
+  | { kind: "STUDENTS"; studentIds: string[] };
+
+export type AudienceOptions = {
+  allStudents: number;
+  centres: { id: string; name: string; students: number }[];
+  batches: { id: string; name: string; code: string | null; students: number }[];
+};
+
+export type SendPreview = {
+  students: number;
+  studentsWithoutNumber: number;
+  messages: number;
+  testMode: boolean;
+  testNumbers: string[];
+  enabled: boolean;
+  estimatedCost: string;
+  category: string;
+  sample: string;
+  sampleStudent: string | null;
+  quietUntil: string | null;
+};
+
+export async function getWhatsAppAudience(): Promise<AudienceOptions> {
+  return (await api.get<AudienceOptions>(`${BASE}/audience`)).data;
+}
+
+export async function previewWhatsAppSend(name: string, audience: Audience, values: Record<string, string>): Promise<SendPreview> {
+  return (await api.post<SendPreview>(`${BASE}/templates/${encodeURIComponent(name)}/send-preview`, { audience, values })).data;
+}
+
+export async function sendWhatsAppTemplate(name: string, audience: Audience, values: Record<string, string>, requestId: string): Promise<{ broadcastId: string; students: number; messages: number; testMode: boolean; repeated: boolean }> {
+  return (await api.post(`${BASE}/templates/${encodeURIComponent(name)}/send`, { audience, values, requestId })).data;
 }

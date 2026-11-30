@@ -36,6 +36,10 @@ class Template:
     # Sent at once even in quiet hours (approved: receipts exempt).
     quiet_hours_exempt: bool = False
     fields: tuple[str, ...] = field(default=())
+    footer: str = FOOTER
+    category: str = "UTILITY"
+    # Made on the platform (2026-11-30) and sent by hand, not by an event.
+    custom: bool = False
 
     def Fields(self) -> list[str]:
         return list(dict.fromkeys(re.findall(r"\{\{(\w+)\}\}", self.body)))
@@ -201,7 +205,8 @@ def MetaDefinition(Item: Template, *, DocumentHandle: str | None = None) -> dict
         "text": Item.body,
         "example": {"body_text_named_params": [{"param_name": Name, "example": Item.examples[Name]} for Name in Item.Fields()]},
     })
-    Components.append({"type": "FOOTER", "text": FOOTER})
+    if Item.footer:
+        Components.append({"type": "FOOTER", "text": Item.footer})
     if Item.button:
         Components.append({
             "type": "BUTTONS",
@@ -210,7 +215,7 @@ def MetaDefinition(Item: Template, *, DocumentHandle: str | None = None) -> dict
     return {
         "name": Item.name,
         "language": LANGUAGE,
-        "category": "UTILITY",
+        "category": Item.category,
         "parameter_format": "NAMED",
         "components": Components,
     }
@@ -250,3 +255,120 @@ def CheckDefinitions() -> list[str]:
         if "\n\n\n" in Item.body:
             Problems.append(f"{Item.name}: three line breaks in a row")
     return Problems
+
+
+# ---------------------------------------------------------------------------
+# Wording edited on the platform, and templates made there (2026-11-30)
+# ---------------------------------------------------------------------------
+
+# Filled in for every student by the platform in a template made on the
+# platform; any other field is typed once when the template is sent.
+AUTO_FIELDS: dict[str, str] = {
+    "student_name": "Aarav Sharma",
+    "student_id": "MP-ST-0104",
+    "centre_phone": "+91 79809 18759",
+}
+MAX_BODY = 1024
+MAX_FOOTER = 60
+MAX_BUTTON = 25
+FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+
+def BodyFields(Body: str) -> list[str]:
+    return list(dict.fromkeys(re.findall(r"\{\{(\w+)\}\}", Body or "")))
+
+
+def CheckWording(Body: str, *, Footer: str | None, ButtonText: str | None, Allowed: set[str] | None, Examples: dict[str, str]) -> list[str]:
+    """What Meta would refuse in a wording, in words for the admin page.
+    `Allowed`: the fields the platform can fill for this template (None for
+    a template made on the platform, where any field name may be used)."""
+    Problems: list[str] = []
+    Body = Body or ""
+    if not Body.strip():
+        return ["Write the message."]
+    if len(Body) > MAX_BODY:
+        Problems.append(f"The message is {len(Body):,} characters; WhatsApp allows {MAX_BODY:,}.")
+    if "\n\n\n" in Body:
+        Problems.append("Leave at most one empty line between paragraphs.")
+    Stray = re.sub(r"\{\{\w+\}\}", "", Body)
+    if "{{" in Stray or "}}" in Stray:
+        Problems.append("A field is written wrongly: use two curly brackets around a name, like {{student_name}}.")
+    Fields = BodyFields(Body)
+    for Name in Fields:
+        if not FIELD_NAME.fullmatch(Name):
+            Problems.append(f"{{{{{Name}}}}}: field names are small letters, digits and underscores, starting with a letter.")
+        elif Allowed is not None and Name not in Allowed:
+            Problems.append(f"{{{{{Name}}}}} is not a detail the platform fills in for this message.")
+        elif not str(Examples.get(Name, "")).strip():
+            Problems.append(f"Give an example for {{{{{Name}}}}}: Meta reviews the message with it.")
+    if FieldAtEdge(Body):
+        Problems.append("Meta refuses a message that starts or ends with a field: add words before the first field and after the last one.")
+    if Fields and len(Stray.split()) < 2 * len(Fields):
+        Problems.append("Meta refuses a message with too many fields for its length: add more words or use fewer fields.")
+    if Footer is not None:
+        if len(Footer) > MAX_FOOTER:
+            Problems.append(f"The footer is {len(Footer)} characters; WhatsApp allows {MAX_FOOTER}.")
+        if "{{" in Footer or "\n" in Footer:
+            Problems.append("The footer is one line of plain text, without fields.")
+    if ButtonText is not None:
+        if not ButtonText.strip():
+            Problems.append("Write the button text.")
+        elif len(ButtonText) > MAX_BUTTON:
+            Problems.append(f"The button text is {len(ButtonText)} characters; WhatsApp allows {MAX_BUTTON}.")
+    return Problems
+
+
+def _Json(Text: str | None) -> dict:
+    import json
+
+    try:
+        Value = json.loads(Text or "{}")
+        return Value if isinstance(Value, dict) else {}
+    except ValueError:
+        return {}
+
+
+def FromState(State) -> Template | None:
+    """The template as it now stands: the code's built-in one with any
+    wording edited on the platform, or one made on the platform."""
+    if State is None:
+        return None
+    if not State.custom:
+        Base = BY_NAME.get(State.name)
+        if Base is None:
+            return None
+        return Template(
+            name=Base.name, title=Base.title, group=Base.group, when=Base.when,
+            body=State.body or Base.body, examples=Base.examples, document=Base.document,
+            document_label=Base.document_label,
+            button=(State.button_text or Base.button) if Base.button else None,
+            quiet_hours_exempt=Base.quiet_hours_exempt,
+            footer=Base.footer if State.footer is None else State.footer,
+            category=Base.category,
+        )
+    Examples = {**AUTO_FIELDS, **{str(Key): str(Value) for Key, Value in _Json(State.examples_json).items()}}
+    return Template(
+        name=State.name, title=State.title or State.name, group="CUSTOM", when="Sent by hand to the students you choose.",
+        body=State.body or "", examples={Name: Examples.get(Name, "") for Name in BodyFields(State.body or "")},
+        footer=State.footer or "", category=(State.category or "UTILITY"), custom=True,
+    )
+
+
+def Effective(Db, Name: str) -> Template | None:
+    from app.models.whatsapp import WhatsAppTemplateState
+
+    State = Db.get(WhatsAppTemplateState, Name)
+    if State is not None:
+        return FromState(State)
+    return BY_NAME.get(Name)
+
+
+def EffectiveAll(Db) -> list[Template]:
+    """Built-in templates (with edits) first, then those made on the platform."""
+    from app.models.whatsapp import WhatsAppTemplateState
+
+    States = {Row.name: Row for Row in Db.query(WhatsAppTemplateState).all()}
+    Result = [FromState(States[Item.name]) if Item.name in States else Item for Item in ALL]
+    Custom = sorted((Row for Row in States.values() if Row.custom), key=lambda Row: (Row.created_at is None, Row.created_at or 0, Row.name))
+    Result.extend(Item for Item in (FromState(Row) for Row in Custom) if Item is not None)
+    return [Item for Item in Result if Item is not None]

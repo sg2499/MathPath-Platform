@@ -74,14 +74,20 @@ def Enqueue(
     DocumentKind: str | None = None,
     DocumentRefId: str | None = None,
     ButtonStudentId: str | None = None,
+    Manual: bool = False,
+    Recipients: list[str] | None = None,
 ) -> list[WhatsAppMessage]:
     """Queue `TemplateName` for every parent number of `StudentRow`.
     `Key` names the event (e.g. "receipt:<payment id>"); together with the
     number it makes the message unique, so a repeat of the same event
     never queues it twice. Returns the rows queued now."""
-    Template = wa_templates.Get(TemplateName)
+    # The wording as it now stands (edited on the platform, or made there).
+    Template = wa_templates.Effective(Db, TemplateName)
+    if Template is None:
+        return []
     Settings_ = GetSettings(Db)
-    if not Settings_.enabled or not TemplateSwitches(Settings_).get(TemplateName, False):
+    # A template sent by hand (Manual) needs no switch: the admin chose to send it.
+    if not Settings_.enabled or (not Manual and not TemplateSwitches(Settings_).get(TemplateName, False)):
         return []
     if StudentRow is not None and IsDemoStudent(StudentRow):
         return []
@@ -90,7 +96,9 @@ def Enqueue(
         # A template with an empty field is refused by Meta; better to log it here.
         logger.warning("WhatsApp %s for %s not queued: empty fields %s", TemplateName, Key, Missing)
         return []
-    if Settings_.test_mode:
+    if Recipients is not None:
+        pass  # chosen by the caller (a hand-sent template in test mode)
+    elif Settings_.test_mode:
         Recipients = TestNumbers(Settings_)
     else:
         Recipients = wa_numbers.SendableNumbers(Db, StudentRow) if StudentRow is not None else []
@@ -105,7 +113,9 @@ def Enqueue(
             student_id=StudentRow.id if StudentRow is not None else None,
             template=TemplateName,
             to_e164=Number,
-            params_json=json.dumps({Name: str(Params[Name]) for Name in Template.Fields()}, ensure_ascii=False),
+            # Every detail the platform has for this message, not only the
+            # fields of today's wording, so a later edit can use any of them.
+            params_json=json.dumps({Name: str(Value) for Name, Value in Params.items() if Value is not None}, ensure_ascii=False),
             document_kind=DocumentKind if Template.document else None,
             document_ref_id=DocumentRefId if Template.document else None,
             button_student_id=ButtonStudentId if Template.button else None,

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any
 
@@ -70,6 +70,7 @@ def SettingsPayload(Db: Session) -> dict[str, Any]:
         "centrePhone": outbox.CentrePhone(Row),
         "mockBenchmarkPercent": Row.mock_benchmark_percent,
         "ratePerMessage": f"{Row.rate_milli_paise / 100000:.3f}",
+        "marketingRatePerMessage": f"{Row.marketing_rate_milli_paise / 100000:.4f}",
         "dailyRecipientLimit": Row.daily_recipient_limit,
         "lastWebhookAt": _Iso(Row.last_webhook_at),
         "keys": Keys,
@@ -87,6 +88,7 @@ def _Shape(Row: WhatsAppSettings) -> dict[str, Any]:
         "enabled": bool(Row.enabled), "testMode": bool(Row.test_mode), "testNumbers": Row.test_numbers or "",
         "templateSwitches": outbox.TemplateSwitches(Row), "quietStart": Row.quiet_start, "quietEnd": Row.quiet_end,
         "centrePhone": Row.centre_phone, "dailyRecipientLimit": Row.daily_recipient_limit, "rateMilliPaise": Row.rate_milli_paise,
+        "marketingRateMilliPaise": Row.marketing_rate_milli_paise,
     }
 
 
@@ -136,6 +138,14 @@ def UpdateSettings(Db: Session, *, Fields: dict[str, Any], Actor: User | None) -
         if Rate < 0 or Rate > 10:
             api_error(422, "RATE_INVALID", "The price per message must be between ₹0 and ₹10.")
         Row.rate_milli_paise = int(round(Rate * 100000))
+    if "marketingRatePerMessage" in Fields:
+        try:
+            Rate = float(str(Fields["marketingRatePerMessage"]).replace("₹", "").strip())
+        except ValueError:
+            api_error(422, "RATE_INVALID", "The Marketing price per message must be a number like 0.7846.")
+        if Rate < 0 or Rate > 20:
+            api_error(422, "RATE_INVALID", "The Marketing price per message must be between ₹0 and ₹20.")
+        Row.marketing_rate_milli_paise = int(round(Rate * 100000))
     if "templateSwitches" in Fields:
         Switches = outbox.TemplateSwitches(Row)
         for Name, On in (Fields["templateSwitches"] or {}).items():
@@ -175,6 +185,100 @@ def UpdateSettings(Db: Session, *, Fields: dict[str, Any], Actor: User | None) -
 # Templates
 # ---------------------------------------------------------------------------
 
+FIELD_LABELS = {
+    "student_name": "Student's name",
+    "student_id": "Student ID",
+    "invoice_no": "Invoice number",
+    "invoice_nos": "Invoice numbers",
+    "invoice_items": "What the invoice is for",
+    "invoice_date": "Invoice date",
+    "amount": "Amount",
+    "amount_due": "Amount due",
+    "balance_due": "Balance due",
+    "due_date": "Due date",
+    "days_overdue": "Days overdue",
+    "pay_by_date": "Pay-by date (a week from the reminder)",
+    "payment_date": "Payment date",
+    "payment_mode": "How it was paid",
+    "receipt_no": "Receipt number",
+    "receipt_date": "Receipt date",
+    "attempt_time": "When the payment was tried",
+    "payment_ref": "Payment reference",
+    "centre_phone": "Centre phone",
+}
+EDITS_PER_30_DAYS = 10
+EDIT_GAP = timedelta(hours=24)
+EDITABLE_STATUSES = {"APPROVED", "REJECTED", "PAUSED", "NOT_SUBMITTED"}
+
+
+def _Edits(State: WhatsAppTemplateState | None) -> list[datetime]:
+    if State is None or not State.edits_json:
+        return []
+    try:
+        return [datetime.fromisoformat(Value) for Value in json.loads(State.edits_json)]
+    except (ValueError, TypeError):
+        return []
+
+
+def _EditAllowance(State: WhatsAppTemplateState | None, Now: datetime) -> dict[str, Any]:
+    """Meta's limit on editing an approved template: once a day, 10 times
+    in 30 days. A rejected or never-sent template can be changed freely."""
+    Recent = [When for When in _Edits(State) if Now - When < timedelta(days=30)]
+    Last = max(Recent) if Recent else None
+    Limited = State is not None and State.status in ("APPROVED", "PAUSED") and bool(State.meta_id)
+    NextAt = (Last + EDIT_GAP) if (Limited and Last and Now - Last < EDIT_GAP) else None
+    if Limited and len(Recent) >= EDITS_PER_30_DAYS:
+        NextAt = max(NextAt or Now, min(Recent) + timedelta(days=30))
+    Status = State.status if State else "NOT_SUBMITTED"
+    return {
+        "editable": Status in EDITABLE_STATUSES and NextAt is None,
+        "limited": Limited,
+        "editsUsed": len(Recent),
+        "editsAllowed": EDITS_PER_30_DAYS,
+        "nextEditAt": _Iso(NextAt),
+    }
+
+
+def _TemplateRow(Item: wa_templates.Template, State: WhatsAppTemplateState | None, Switches: dict[str, bool], Counts: dict[str, int], Now: datetime) -> dict[str, Any]:
+    Base = wa_templates.BY_NAME.get(Item.name)
+    Allowed = list(Base.Fields()) if Base is not None else None
+    if Base is not None:
+        # Every detail the platform fills in for this message, even ones the
+        # current wording leaves out.
+        for Name in Base.examples:
+            if Name not in Allowed:
+                Allowed.append(Name)
+    Examples = dict(Item.examples)
+    if Base is not None:
+        Examples.update({Name: Value for Name, Value in Base.examples.items() if Name not in Examples})
+    return {
+        "name": Item.name,
+        "title": Item.title,
+        "group": Item.group,
+        "when": Item.when,
+        "custom": Item.custom,
+        "body": Item.body,
+        "originalBody": Base.body if Base is not None else None,
+        "edited": bool(Base is not None and (Item.body != Base.body or Item.footer != Base.footer or Item.button != Base.button)),
+        "preview": wa_templates.Render(Item, Examples),
+        "footer": Item.footer,
+        "document": Item.document_label if Item.document else None,
+        "button": Item.button,
+        "quietHoursExempt": Item.quiet_hours_exempt,
+        "fields": [{"name": Name, "label": FIELD_LABELS.get(Name, Name.replace("_", " ").capitalize()), "example": Examples.get(Name, ""),
+                    "auto": Base is not None or Name in wa_templates.AUTO_FIELDS} for Name in (Allowed if Allowed is not None else Item.Fields())],
+        "allowedFields": Allowed,
+        "status": State.status if State else "NOT_SUBMITTED",
+        "category": (State.category if State and State.category else Item.category),
+        "reason": State.reason if State else None,
+        "submittedAt": _Iso(State.submitted_at) if State else None,
+        "syncedAt": _Iso(State.synced_at) if State else None,
+        "switchedOn": bool(Switches.get(Item.name, False)) if not Item.custom else False,
+        "sentThisMonth": int(Counts.get(Item.name, 0)),
+        **_EditAllowance(State, Now),
+    }
+
+
 def TemplatesPayload(Db: Session) -> dict[str, Any]:
     Row = outbox.GetSettings(Db)
     Db.commit()
@@ -187,29 +291,15 @@ def TemplatesPayload(Db: Session) -> dict[str, Any]:
         .group_by(WhatsAppMessage.template)
         .all()
     )
-    Items = []
-    for Item in wa_templates.ALL:
-        State = States.get(Item.name)
-        Items.append({
-            "name": Item.name,
-            "title": Item.title,
-            "group": Item.group,
-            "when": Item.when,
-            "body": Item.body,
-            "preview": wa_templates.Render(Item, Item.examples),
-            "footer": wa_templates.FOOTER,
-            "document": Item.document_label,
-            "button": Item.button,
-            "quietHoursExempt": Item.quiet_hours_exempt,
-            "status": State.status if State else "NOT_SUBMITTED",
-            "category": State.category if State else None,
-            "reason": State.reason if State else None,
-            "submittedAt": _Iso(State.submitted_at) if State else None,
-            "syncedAt": _Iso(State.synced_at) if State else None,
-            "switchedOn": bool(Switches.get(Item.name, False)),
-            "sentThisMonth": int(Counts.get(Item.name, 0)),
-        })
-    return {"templates": Items}
+    Now = datetime.now(timezone.utc)
+    Items = [_TemplateRow(Item, States.get(Item.name), Switches, Counts, Now) for Item in wa_templates.EffectiveAll(Db)]
+    return {
+        "templates": [Item for Item in Items if not Item["custom"]],
+        "custom": [Item for Item in Items if Item["custom"]],
+        "autoFields": [{"name": Name, "label": FIELD_LABELS.get(Name, Name), "example": Example} for Name, Example in wa_templates.AUTO_FIELDS.items()],
+        "ratePerMessage": f"{Row.rate_milli_paise / 100000:.3f}",
+        "marketingRatePerMessage": f"{Row.marketing_rate_milli_paise / 100000:.4f}",
+    }
 
 
 def SamplePdf(Label: str) -> bytes:
@@ -236,15 +326,19 @@ def SubmitTemplates(Db: Session, *, Names: list[str] | None, Actor: User | None,
         api_error(409, "KEYS_MISSING", "The WhatsApp keys are not on the server yet.")
     Client = Client or wa_client.GetClient()
     States = _States(Db)
-    Wanted = Names or [Item.name for Item in wa_templates.ALL]
+    Wanted = Names or [Item.name for Item in wa_templates.EffectiveAll(Db)]
     Results = []
     Now = datetime.now(timezone.utc)
     for Name in Wanted:
-        if Name not in wa_templates.BY_NAME:
+        Item = wa_templates.Effective(Db, Name)
+        if Item is None:
             api_error(422, "TEMPLATE_UNKNOWN", f"There is no template called {Name}.")
-        Item = wa_templates.Get(Name)
         State = States.get(Name) or WhatsAppTemplateState(name=Name, status="NOT_SUBMITTED")
-        if State.status in ("APPROVED", "PENDING", "IN_APPEAL"):
+        if State.status == "REJECTED" and State.meta_id:
+            # A rejected template already on Meta is changed with Edit Wording, not sent again.
+            Results.append({"name": Name, "status": State.status, "skipped": True})
+            continue
+        if State.status in ("APPROVED", "PENDING", "IN_APPEAL", "PAUSED", "DISABLED"):
             Results.append({"name": Name, "status": State.status, "skipped": True})
             continue
         try:
@@ -254,7 +348,7 @@ def SubmitTemplates(Db: Session, *, Names: list[str] | None, Actor: User | None,
             Answer = Client.CreateTemplate(wa_templates.MetaDefinition(Item, DocumentHandle=Handle))
             State.meta_id = str(Answer.get("id") or "")[:60] or None
             State.status = str(Answer.get("status") or "PENDING").upper()[:20]
-            State.category = str(Answer.get("category") or "UTILITY").upper()[:20]
+            State.category = str(Answer.get("category") or Item.category).upper()[:20]
             State.reason = None
             State.submitted_at = Now
             State.synced_at = Now
@@ -268,6 +362,30 @@ def SubmitTemplates(Db: Session, *, Names: list[str] | None, Actor: User | None,
     WritePaymentAudit(Db, EntityType="WHATSAPP_TEMPLATES", EntityId="submit", Action="SUBMIT", Actor=Actor, After={"results": Results})
     Db.commit()
     return {"results": Results, **TemplatesPayload(Db)}
+
+
+def _TakeRemoteWording(State: WhatsAppTemplateState, Remote: dict) -> None:
+    """If the wording on Meta differs from the platform's (someone edited it
+    in WhatsApp Manager), the platform takes Meta's, so the fields it sends
+    always match. A built-in template only takes it when every field in it
+    is one the platform can fill in."""
+    Components = Remote.get("components") or []
+    Body = next((str(Part.get("text") or "") for Part in Components if str(Part.get("type") or "").upper() == "BODY"), None)
+    if not Body:
+        return
+    Footer = next((str(Part.get("text") or "") for Part in Components if str(Part.get("type") or "").upper() == "FOOTER"), "")
+    Buttons = next((Part.get("buttons") or [] for Part in Components if str(Part.get("type") or "").upper() == "BUTTONS"), [])
+    Button = str((Buttons[0] or {}).get("text") or "") if Buttons else ""
+    Base = wa_templates.BY_NAME.get(State.name)
+    if Base is not None:
+        if not set(wa_templates.BodyFields(Body)) <= (set(Base.Fields()) | set(Base.examples)):
+            return
+        State.body = None if Body == Base.body else Body
+        State.footer = None if Footer == Base.footer else Footer
+        State.button_text = None if (not Base.button or not Button or Button == Base.button) else Button[:25]
+    elif State.custom:
+        State.body = Body
+        State.footer = Footer
 
 
 def SyncTemplates(Db: Session, *, Client: wa_client.Client | None = None) -> dict[str, Any]:
@@ -284,7 +402,8 @@ def SyncTemplates(Db: Session, *, Client: wa_client.Client | None = None) -> dic
     TurnedOff: list[str] = []
     for Item in Remote:
         Name = str(Item.get("name") or "")
-        if Name not in wa_templates.BY_NAME or str(Item.get("language") or "") != wa_templates.LANGUAGE:
+        Known = Name in wa_templates.BY_NAME or (Name in States and States[Name].custom)
+        if not Known or str(Item.get("language") or "") != wa_templates.LANGUAGE:
             continue
         State = States.get(Name) or WhatsAppTemplateState(name=Name)
         State.meta_id = str(Item.get("id") or State.meta_id or "")[:60] or None
@@ -293,6 +412,7 @@ def SyncTemplates(Db: Session, *, Client: wa_client.Client | None = None) -> dic
         Reason = str(Item.get("rejected_reason") or "")
         State.reason = None if Reason.upper() in ("", "NONE") else Reason[:1000]
         State.synced_at = Now
+        _TakeRemoteWording(State, Item)
         Db.add(State)
         if State.category == "MARKETING" and Switches.get(Name):
             TurnedOff.append(Name)
@@ -319,8 +439,8 @@ def _StudentNames(Db: Session, Ids: set[str]) -> dict[str, tuple[str, str]]:
     return {Id: (Code or "", Name or "") for Id, Code, Name in Rows}
 
 
-def _MessageRow(Row: WhatsAppMessage, Names: dict[str, tuple[str, str]]) -> dict[str, Any]:
-    Template = wa_templates.BY_NAME.get(Row.template)
+def _MessageRow(Row: WhatsAppMessage, Names: dict[str, tuple[str, str]], Templates: dict[str, wa_templates.Template] | None = None) -> dict[str, Any]:
+    Template = (Templates or {}).get(Row.template) or wa_templates.BY_NAME.get(Row.template)
     Params = json.loads(Row.params_json or "{}")
     Code, Name = Names.get(Row.student_id or "", ("", ""))
     return {
@@ -350,11 +470,16 @@ def _MessageRow(Row: WhatsAppMessage, Names: dict[str, tuple[str, str]]) -> dict
 def MonthCost(Db: Session) -> dict[str, Any]:
     Row = outbox.GetSettings(Db)
     Since = _MonthStart()
+    Marketing = [Name for (Name,) in Db.query(WhatsAppTemplateState.name).filter(WhatsAppTemplateState.category == "MARKETING").all()]
     Delivered = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.delivered_at >= Since).scalar() or 0
+    DeliveredMarketing = (
+        Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.delivered_at >= Since, WhatsAppMessage.template.in_(Marketing)).scalar() or 0
+    ) if Marketing else 0
     Sent = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.sent_at >= Since).scalar() or 0
     Failed = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.failed_at >= Since).scalar() or 0
-    # Meta charges for each delivered template message; 18% GST on top.
-    Paise = Delivered * Row.rate_milli_paise / 1000
+    # Meta charges for each delivered template message (Marketing ones at the
+    # Marketing price); 18% GST on top.
+    Paise = ((Delivered - DeliveredMarketing) * Row.rate_milli_paise + DeliveredMarketing * Row.marketing_rate_milli_paise) / 1000
     WithGst = Paise * (10000 + GST_BPS) / 10000
     return {
         "monthLabel": datetime.now(INDIA).strftime("%B %Y"),
@@ -383,7 +508,8 @@ def MessageLog(Db: Session, *, Filters: dict[str, Any], Page: int = 1, PageSize:
     PageSize = min(200, max(1, int(PageSize or 50)))
     Rows = Query.order_by(WhatsAppMessage.created_at.desc()).offset((Page - 1) * PageSize).limit(PageSize).all()
     Names = _StudentNames(Db, {Row.student_id for Row in Rows})
-    return {"items": [_MessageRow(Row, Names) for Row in Rows], "total": Total, "page": Page, "pageSize": PageSize, "month": MonthCost(Db)}
+    Templates = {Item.name: Item for Item in wa_templates.EffectiveAll(Db)}
+    return {"items": [_MessageRow(Row, Names, Templates) for Row in Rows], "total": Total, "page": Page, "pageSize": PageSize, "month": MonthCost(Db)}
 
 
 def RetryMessage(Db: Session, *, MessageId: str, Actor: User | None) -> dict[str, Any]:
@@ -558,7 +684,8 @@ def StudentWhatsApp(Db: Session, *, StudentId: str) -> dict[str, Any]:
 
 def SendTest(Db: Session, *, TemplateName: str, To: str, Actor: User | None, Client: wa_client.Client | None = None) -> dict[str, Any]:
     """Send one template with its example values to a test phone, now."""
-    if TemplateName not in wa_templates.BY_NAME:
+    Item = wa_templates.Effective(Db, TemplateName)
+    if Item is None:
         api_error(422, "TEMPLATE_UNKNOWN", f"There is no template called {TemplateName}.")
     if not wa_client.KeysReady():
         api_error(409, "KEYS_MISSING", "The WhatsApp keys are not on the server yet.")
@@ -569,7 +696,6 @@ def SendTest(Db: Session, *, TemplateName: str, To: str, Actor: User | None, Cli
     State = _States(Db).get(TemplateName)
     if not State or State.status != "APPROVED":
         api_error(409, "TEMPLATE_NOT_APPROVED", "Meta has not approved this template yet.")
-    Item = wa_templates.Get(TemplateName)
     Client = Client or wa_client.GetClient()
     Components: list[dict] = []
     Now = datetime.now(timezone.utc)
@@ -593,4 +719,4 @@ def SendTest(Db: Session, *, TemplateName: str, To: str, Actor: User | None, Cli
     Db.add(Row)
     WritePaymentAudit(Db, EntityType="WHATSAPP_MESSAGE", EntityId=Row.dedupe_key, Action="TEST_SEND", Actor=Actor, After={"template": TemplateName, "to": E164[-4:], "status": Row.status})
     Db.commit()
-    return _MessageRow(Row, {})
+    return _MessageRow(Row, {}, {Item.name: Item})
