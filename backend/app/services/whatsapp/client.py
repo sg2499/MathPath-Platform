@@ -111,6 +111,8 @@ class Client(Protocol):
     def UploadMedia(self, Content: bytes, FileName: str, MimeType: str) -> str: ...
     def UploadSampleForTemplate(self, Content: bytes, FileName: str, MimeType: str) -> str: ...
     def CreateTemplate(self, Definition: dict) -> dict: ...
+    def EditTemplate(self, MetaId: str, Components: list[dict]) -> dict: ...
+    def DeleteTemplate(self, Name: str, MetaId: str | None) -> dict: ...
     def ListTemplates(self) -> list[dict]: ...
 
 
@@ -189,9 +191,25 @@ class MetaClient:
     def CreateTemplate(self, Definition: dict) -> dict:
         return self._Post(f"{config.WHATSAPP_BUSINESS_ACCOUNT_ID}/message_templates", json=Definition)
 
+    def EditTemplate(self, MetaId: str, Components: list[dict]) -> dict:
+        """Meta replaces the template's wording and reviews it again. An
+        approved template may be edited once a day and 10 times in 30
+        days; its name, language and category stay as they are."""
+        return self._Post(str(MetaId), json={"components": Components})
+
+    def DeleteTemplate(self, Name: str, MetaId: str | None) -> dict:
+        Params = {"name": Name, **({"hsm_id": MetaId} if MetaId else {})}
+        try:
+            Response = httpx.delete(f"{GRAPH_BASE}/{config.WHATSAPP_BUSINESS_ACCOUNT_ID}/message_templates", headers=self._Headers(), params=Params, timeout=TIMEOUT_SECONDS)
+        except httpx.HTTPError as Exc:
+            raise WhatsAppError(f"Meta could not be reached: {Exc.__class__.__name__}") from Exc
+        if Response.status_code >= 400:
+            self._Raise(Response)
+        return Response.json()
+
     def ListTemplates(self) -> list[dict]:
         Rows: list[dict] = []
-        Params: dict | None = {"fields": "id,name,status,category,language,rejected_reason", "limit": 100}
+        Params: dict | None = {"fields": "id,name,status,category,language,rejected_reason,components", "limit": 100}
         Path = f"{config.WHATSAPP_BUSINESS_ACCOUNT_ID}/message_templates"
         for _ in range(10):
             Page = self._Get(Path, Params)

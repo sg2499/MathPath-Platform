@@ -37,6 +37,7 @@ TEST_PHONE = "+919811111111"
 class FakeWhatsApp:
     def __init__(self):
         self.sent, self.texts, self.uploads, self.samples, self.created = [], [], [], [], []
+        self.edited, self.deleted = [], []
         self.remote = []
         self.fail = None
 
@@ -63,6 +64,16 @@ class FakeWhatsApp:
     def CreateTemplate(self, Definition):
         self.created.append(Definition)
         return {"id": f"tpl-{len(self.created)}", "status": "PENDING", "category": "UTILITY"}
+
+    def EditTemplate(self, MetaId, Components):
+        if self.fail is not None:
+            raise self.fail
+        self.edited.append((MetaId, Components))
+        return {"success": True}
+
+    def DeleteTemplate(self, Name, MetaId):
+        self.deleted.append((Name, MetaId))
+        return {"success": True}
 
     def ListTemplates(self):
         return self.remote
@@ -101,7 +112,7 @@ def _on(db, *, test_mode=False, templates=None, consent=("s1",)):
     db.commit()
 
 
-def _world_on(*, online_on=True, test_mode=False, generate=True):
+def _world_on(*, online_on=True, test_mode=False, generate=True, consent=("s1",)):
     db = _session()
     admin, monthly, bag = _world(db)
     numbering.SetStartingNumber(db, Key="RECEIPT", NextNumber=631, Actor=admin)
@@ -111,7 +122,7 @@ def _world_on(*, online_on=True, test_mode=False, generate=True):
     s1.mother_whatsapp = "98111 22222"
     db.commit()
     _approve(db)
-    _on(db, test_mode=test_mode)
+    _on(db, test_mode=test_mode, consent=consent)
     if generate:
         inv.GenerateInvoices(db, Request=_req([monthly, bag], students=("s1", "s2")), IdempotencyKey="gen-wa-000001", Actor=admin)
     return db, admin

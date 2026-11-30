@@ -1970,3 +1970,35 @@ def ensure_billing_rates_columns() -> None:
                         connection.execute(text(f"CREATE UNIQUE INDEX {if_not_exists}uq_payment_invoices_live_month ON payment_invoices (student_id, period_key) WHERE {live}"))
                 except Exception:  # noqa: BLE001 -- the second worker may have made it a moment ago
                     logging.getLogger(__name__).info("uq_payment_invoices_live_month was not created by this worker.")
+
+
+def ensure_whatsapp_template_columns() -> None:
+    """2026-11-30: editing the WhatsApp templates and making new ones on the
+    platform. Adds the wording columns to whatsapp_template_states and the
+    Marketing price to whatsapp_settings (the new whatsapp_broadcasts table
+    comes from create_all)."""
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if_not_exists = "" if engine.dialect.name == "sqlite" else "IF NOT EXISTS "
+    if "whatsapp_template_states" in tables:
+        existing = {column["name"] for column in inspector.get_columns("whatsapp_template_states")}
+        for name, ddl in (
+            ("custom", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("title", "VARCHAR(120)"),
+            ("body", "TEXT"),
+            ("footer", "VARCHAR(60)"),
+            ("button_text", "VARCHAR(25)"),
+            ("examples_json", "TEXT"),
+            ("edits_json", "TEXT"),
+            ("updated_by_user_id", "VARCHAR"),
+            ("created_at", "TIMESTAMP WITH TIME ZONE" if engine.dialect.name != "sqlite" else "TIMESTAMP"),
+            ("updated_at", "TIMESTAMP WITH TIME ZONE" if engine.dialect.name != "sqlite" else "TIMESTAMP"),
+        ):
+            if name not in existing:
+                with engine.begin() as connection:
+                    connection.execute(text(f"ALTER TABLE whatsapp_template_states ADD COLUMN {if_not_exists}{name} {ddl}"))
+    if "whatsapp_settings" in tables:
+        existing = {column["name"] for column in inspector.get_columns("whatsapp_settings")}
+        if "marketing_rate_milli_paise" not in existing:
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE whatsapp_settings ADD COLUMN {if_not_exists}marketing_rate_milli_paise INTEGER NOT NULL DEFAULT 78460"))

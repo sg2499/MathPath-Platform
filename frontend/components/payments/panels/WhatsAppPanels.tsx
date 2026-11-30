@@ -11,17 +11,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, BadgeCheck, Ban, Check, CheckCheck, CheckCircle2, Clock3, Copy, FileText, KeyRound, Link2, Loader2, MessageCircle,
-  Moon, Phone, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Smartphone, Users, Wallet, Webhook, XCircle,
+  Moon, PencilLine, Phone, Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Smartphone, Trash2, Users, Wallet, Webhook, XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/common/ErrorState";
+import { SendTemplateDialog, TemplateEditorDialog } from "@/components/payments/panels/WhatsAppTemplateTools";
 import { FieldLabel, InlineError, PaymentsDialog, PaymentsLoading, PaymentsMetric } from "@/components/payments/PaymentsUi";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { formatMathPathDateTime } from "@/lib/date";
 import {
   getStudentWhatsApp, getWhatsAppNumbers, getWhatsAppSettings, getWhatsAppTemplates, listWhatsAppMessages, retryWhatsAppMessage, sendWhatsAppTest,
   setWhatsAppConsent, setWhatsAppStopped, submitWhatsAppTemplates, syncWhatsAppTemplates, updateWhatsAppSettings,
+  deleteWhatsAppTemplate, resetWhatsAppTemplate, type WhatsAppTemplates,
   type NumberProblem, type WhatsAppMessage, type WhatsAppNumber, type WhatsAppSettings, type WhatsAppSettingsUpdate, type WhatsAppTemplate,
 } from "@/lib/api/whatsapp";
 
@@ -131,7 +133,7 @@ export function WhatsAppSettingsPanel() {
   const query = useSettings(ready);
   const templates = useQuery({ queryKey: [...KEY, "templates"], queryFn: getWhatsAppTemplates, enabled: ready });
   const [confirming, setConfirming] = useState<Confirm | null>(null);
-  const [form, setForm] = useState({ testNumbers: "", centrePhone: "", quietStart: "", quietEnd: "", dailyRecipientLimit: "", ratePerMessage: "" });
+  const [form, setForm] = useState({ testNumbers: "", centrePhone: "", quietStart: "", quietEnd: "", dailyRecipientLimit: "", ratePerMessage: "", marketingRatePerMessage: "" });
   const [savedNote, setSavedNote] = useState(false);
 
   useEffect(() => {
@@ -143,6 +145,7 @@ export function WhatsAppSettingsPanel() {
       quietEnd: query.data.quietEnd,
       dailyRecipientLimit: String(query.data.dailyRecipientLimit),
       ratePerMessage: query.data.ratePerMessage,
+      marketingRatePerMessage: query.data.marketingRatePerMessage,
     });
   }, [query.data]);
 
@@ -163,6 +166,7 @@ export function WhatsAppSettingsPanel() {
       quietEnd: form.quietEnd,
       dailyRecipientLimit: Number(form.dailyRecipientLimit),
       ratePerMessage: form.ratePerMessage,
+      marketingRatePerMessage: form.marketingRatePerMessage,
     }),
     onSuccess: (data) => {
       queryClient.setQueryData([...KEY, "settings"], data);
@@ -285,8 +289,12 @@ export function WhatsAppSettingsPanel() {
             <input className="math-input tabular-nums" inputMode="numeric" value={form.dailyRecipientLimit} onChange={(event) => setForm({ ...form, dailyRecipientLimit: event.target.value })} />
           </label>
           <label className="min-w-0">
-            <FieldLabel hint="Before GST, for the cost estimate">Meta Price Per Message (₹)</FieldLabel>
+            <FieldLabel hint="Before GST, for the cost estimate">Meta Utility Price Per Message (₹)</FieldLabel>
             <input className="math-input tabular-nums" inputMode="decimal" value={form.ratePerMessage} onChange={(event) => setForm({ ...form, ratePerMessage: event.target.value })} />
+          </label>
+          <label className="min-w-0">
+            <FieldLabel hint="For your own Marketing templates">Meta Marketing Price Per Message (₹)</FieldLabel>
+            <input className="math-input tabular-nums" inputMode="decimal" value={form.marketingRatePerMessage} onChange={(event) => setForm({ ...form, marketingRatePerMessage: event.target.value })} />
           </label>
           <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 lg:col-span-2">
             In quiet hours messages wait until the morning; money receipts still go at once. Over the daily limit, the rest go the next hour, so nobody is skipped.
@@ -406,6 +414,101 @@ function Bubble({ item }: { item: WhatsAppTemplate }) {
   );
 }
 
+type TemplateConfirm = { kind: "reset" | "delete"; item: WhatsAppTemplate };
+
+function editBlockedReason(item: WhatsAppTemplate): string | null {
+  if (item.editable) return null;
+  if (item.status === "PENDING" || item.status === "IN_APPEAL") return "Meta is reviewing it: it can be edited once the review is over.";
+  if (item.status === "DISABLED") return "Meta has disabled this template.";
+  if (item.nextEditAt) return `Meta allows one edit a day and 10 in 30 days: it can be edited again from ${formatMathPathDateTime(item.nextEditAt)}.`;
+  return null;
+}
+
+function TemplateCard({
+  item, settings, toggle, onEdit, onTest, onReset, onSend, onDelete,
+}: {
+  item: WhatsAppTemplate;
+  settings: WhatsAppSettings;
+  toggle?: { pending: boolean; error: unknown; onToggle: () => void };
+  onEdit: () => void;
+  onTest: () => void;
+  onReset?: () => void;
+  onSend?: () => void;
+  onDelete?: () => void;
+}) {
+  const blocked = editBlockedReason(item);
+  return (
+    <section className="math-card p-5 sm:p-6">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-black text-slate-950 dark:text-white">{item.title}</h3>
+            <TemplateStatusPill status={item.status} />
+            {item.category && (item.custom || item.category !== "UTILITY") ? (
+              <span className={`rounded-full px-2.5 py-1 text-xs font-black ${item.category === "MARKETING" ? "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-200" : "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"}`}>
+                {item.category === "MARKETING" ? "Marketing" : item.category === "UTILITY" ? "Utility" : item.category}
+              </span>
+            ) : null}
+            {item.edited ? <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-black text-blue-700 dark:bg-blue-950/40 dark:text-blue-200">Wording edited</span> : null}
+            {item.quietHoursExempt ? <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-black text-sky-700 dark:bg-sky-950/40 dark:text-sky-200"><Moon size={12} />Sent in quiet hours too</span> : null}
+          </div>
+          <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{item.when}</p>
+          <p className="mt-0.5 text-xs font-bold text-slate-400">{item.name}{item.sentThisMonth ? ` · ${item.sentThisMonth} sent this month` : ""}</p>
+          {item.reason ? <p className="mt-2 text-sm font-bold text-rose-700 dark:text-rose-300">{item.reason}</p> : null}
+          {item.status === "REJECTED" ? <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">Change the wording with Edit Wording; it goes back to Meta for review.</p> : null}
+          {!item.custom && item.button && !item.switchedOn && !settings.onlinePaymentsLive ? (
+            <p className="mt-2 text-sm font-bold text-amber-700 dark:text-amber-300">Has a {item.button} button: can be switched on once online payments are live.</p>
+          ) : null}
+          {toggle?.error ? <div className="mt-2"><InlineError error={toggle.error} /></div> : null}
+          <div className="mt-4"><Bubble item={item} /></div>
+          {blocked ? <p className="mt-3 flex items-center gap-1.5 text-xs font-bold text-slate-500"><Clock3 size={13} />{blocked}</p> : null}
+        </div>
+        <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 lg:w-44 lg:flex-col lg:items-stretch">
+          {toggle ? (
+            <div className="flex items-center gap-2 lg:justify-end">
+              <span className="text-xs font-black text-slate-500 lg:hidden">Send</span>
+              <Switch
+                label={`Send “${item.title}”`}
+                on={item.switchedOn}
+                disabled={!item.switchedOn && (item.status !== "APPROVED" || (Boolean(item.button) && !settings.onlinePaymentsLive))}
+                busy={toggle.pending}
+                onToggle={toggle.onToggle}
+              />
+            </div>
+          ) : null}
+          {onSend ? (
+            <button type="button" className="math-button-primary h-10 whitespace-nowrap px-3 text-xs" disabled={item.status !== "APPROVED"} onClick={onSend}
+              title={item.status !== "APPROVED" ? "Can be sent once Meta approves it" : undefined}>
+              <Send size={14} />Send
+            </button>
+          ) : null}
+          <button type="button" className="math-role-action-button h-10 whitespace-nowrap px-3 text-xs" disabled={!item.editable} onClick={onEdit} title={blocked ?? undefined}>
+            <PencilLine size={14} />Edit Wording
+          </button>
+          {onReset && item.edited ? (
+            <button type="button" className="math-role-action-button h-10 whitespace-nowrap px-3 text-xs" disabled={!item.editable} onClick={onReset}>
+              <RotateCcw size={14} />Reset To Original
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="math-role-action-button h-10 whitespace-nowrap px-3 text-xs"
+            disabled={item.status !== "APPROVED" || !settings.testNumbers.length}
+            onClick={onTest}
+          >
+            <Smartphone size={14} />Send A Test
+          </button>
+          {onDelete ? (
+            <button type="button" className="math-role-action-button h-10 whitespace-nowrap px-3 text-xs text-rose-700 dark:text-rose-300" onClick={onDelete}>
+              <Trash2 size={14} />Delete
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function WhatsAppTemplatesPanel() {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const queryClient = useQueryClient();
@@ -414,9 +517,15 @@ export function WhatsAppTemplatesPanel() {
   const [testing, setTesting] = useState<WhatsAppTemplate | null>(null);
   const [testTo, setTestTo] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const [editing, setEditing] = useState<WhatsAppTemplate | "new" | null>(null);
+  const [sending, setSending] = useState<WhatsAppTemplate | null>(null);
+  const [confirm, setConfirm] = useState<TemplateConfirm | null>(null);
 
-  const refresh = (data?: { templates: WhatsAppTemplate[] }) => {
-    if (data) queryClient.setQueryData([...KEY, "templates"], { templates: data.templates });
+  const refresh = (data?: WhatsAppTemplates) => {
+    if (data) {
+      const { templates, custom, autoFields, ratePerMessage, marketingRatePerMessage } = data;
+      queryClient.setQueryData([...KEY, "templates"], { templates, custom, autoFields, ratePerMessage, marketingRatePerMessage });
+    }
     queryClient.invalidateQueries({ queryKey: [...KEY, "settings"] });
     queryClient.invalidateQueries({ queryKey: ["admin", "payments", "audit"] });
   };
@@ -448,21 +557,31 @@ export function WhatsAppTemplatesPanel() {
     mutationFn: () => sendWhatsAppTest(testing?.name ?? "", testTo),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, "messages"] }),
   });
+  const confirmAction = useMutation({
+    mutationFn: (value: TemplateConfirm) => (value.kind === "reset" ? resetWhatsAppTemplate(value.item.name) : deleteWhatsAppTemplate(value.item.name)),
+    onSuccess: (data, value) => {
+      refresh(data);
+      setConfirm(null);
+      setNote(value.kind === "reset" ? `“${value.item.title}” is back to the original wording${value.item.status === "NOT_SUBMITTED" ? "" : " and went to Meta for review"}.` : `“${value.item.title}” was deleted.`);
+    },
+  });
 
   if (!ready) return null;
   if (query.isLoading || settings.isLoading) return <PaymentsLoading label="Loading templates..." variant="cards" />;
   if (query.error || !query.data || !settings.data) return <ErrorState message="The templates could not be loaded. Refresh the page to try again." />;
   const items = query.data.templates;
+  const custom = query.data.custom ?? [];
   const approved = items.filter((item) => item.status === "APPROVED").length;
-  const unsent = items.filter((item) => item.status === "NOT_SUBMITTED" || item.status === "REJECTED").map((item) => item.name);
+  const unsent = [...items, ...custom].filter((item) => item.status === "NOT_SUBMITTED").map((item) => item.name);
   const keysReady = settings.data.keysReady;
+  const settingsData = settings.data;
 
   return (
     <>
-      <Hero title="Message Templates" subtitle="The 10 payment messages approved by MathPath. Meta reviews each one once; after that, each can be switched on by itself.">
+      <Hero title="Message Templates" subtitle="The payment messages approved by MathPath, and your own messages to send by hand. Meta reviews each one, and every change, before it is sent.">
         <PaymentsMetric label="Approved" value={`${approved} / ${items.length}`} icon={<BadgeCheck size={14} />} tone={approved === items.length ? "emerald" : "amber"} />
         <PaymentsMetric label="Switched On" value={items.filter((item) => item.switchedOn).length} icon={<CheckCircle2 size={14} />} tone="cyan" />
-        <PaymentsMetric label="This Month" value={items.reduce((sum, item) => sum + item.sentThisMonth, 0)} icon={<Send size={14} />} />
+        <PaymentsMetric label="This Month" value={[...items, ...custom].reduce((sum, item) => sum + item.sentThisMonth, 0)} icon={<Send size={14} />} />
       </Hero>
 
       <section className="mt-6 math-card p-5 sm:p-6">
@@ -471,7 +590,7 @@ export function WhatsAppTemplatesPanel() {
             <p className="math-block-header"><ShieldCheck size={14} />Meta Review</p>
             <h2 className="text-2xl font-black text-slate-950 dark:text-white">Send For Review, Then Switch On</h2>
             <p className="mt-1 max-w-3xl text-sm font-semibold text-slate-600 dark:text-slate-300">
-              All 10 are Utility messages (transaction updates), the cheaper kind parents cannot be advertised with. A template can be switched on once Meta approves it.
+              The payment messages are Utility messages (transaction updates), the cheaper kind parents cannot be advertised with. Each goes automatically once Meta approves it and it is switched on. Edit Wording changes a message; the new wording goes to Meta for review first.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -490,45 +609,94 @@ export function WhatsAppTemplatesPanel() {
 
       <div className="mt-6 grid gap-4">
         {items.map((item) => (
-          <section key={item.name} className="math-card p-5 sm:p-6">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-lg font-black text-slate-950 dark:text-white">{item.title}</h3>
-                  <TemplateStatusPill status={item.status} />
-                  {item.category && item.category !== "UTILITY" ? <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-black text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{item.category}</span> : null}
-                  {item.quietHoursExempt ? <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-black text-sky-700 dark:bg-sky-950/40 dark:text-sky-200"><Moon size={12} />Sent in quiet hours too</span> : null}
-                </div>
-                <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{item.when}</p>
-                <p className="mt-0.5 text-xs font-bold text-slate-400">{item.name}{item.sentThisMonth ? ` · ${item.sentThisMonth} sent this month` : ""}</p>
-                {item.reason ? <p className="mt-2 text-sm font-bold text-rose-700 dark:text-rose-300">{item.reason}</p> : null}
-                {item.button && !item.switchedOn && !settings.data.onlinePaymentsLive ? (
-                  <p className="mt-2 text-sm font-bold text-amber-700 dark:text-amber-300">Has a {item.button} button: can be switched on once online payments are live.</p>
-                ) : null}
-                {toggle.error && toggle.variables?.name === item.name ? <div className="mt-2"><InlineError error={toggle.error} /></div> : null}
-                <div className="mt-4"><Bubble item={item} /></div>
-              </div>
-              <div className="flex shrink-0 flex-row items-center gap-3 lg:flex-col lg:items-end">
-                <Switch
-                  label={`Send “${item.title}”`}
-                  on={item.switchedOn}
-                  disabled={!item.switchedOn && (item.status !== "APPROVED" || (Boolean(item.button) && !settings.data.onlinePaymentsLive))}
-                  busy={toggle.isPending && toggle.variables?.name === item.name}
-                  onToggle={() => toggle.mutate({ name: item.name, on: !item.switchedOn })}
-                />
-                <button
-                  type="button"
-                  className="math-role-action-button h-10 whitespace-nowrap px-3 text-xs"
-                  disabled={item.status !== "APPROVED" || !settings.data.testNumbers.length}
-                  onClick={() => { test.reset(); setTestTo(settings.data.testNumbers[0] ?? ""); setTesting(item); }}
-                >
-                  <Send size={14} />Send A Test
-                </button>
-              </div>
-            </div>
-          </section>
+          <TemplateCard
+            key={item.name}
+            item={item}
+            settings={settingsData}
+            toggle={{
+              pending: toggle.isPending && toggle.variables?.name === item.name,
+              error: toggle.error && toggle.variables?.name === item.name ? toggle.error : null,
+              onToggle: () => toggle.mutate({ name: item.name, on: !item.switchedOn }),
+            }}
+            onEdit={() => setEditing(item)}
+            onReset={() => { confirmAction.reset(); setConfirm({ kind: "reset", item }); }}
+            onTest={() => { test.reset(); setTestTo(settingsData.testNumbers[0] ?? ""); setTesting(item); }}
+          />
         ))}
       </div>
+
+      <section className="mt-8 math-card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <p className="math-block-header"><PencilLine size={14} />Your Own Templates</p>
+            <h2 className="text-2xl font-black text-slate-950 dark:text-white">Messages You Send By Hand</h2>
+            <p className="mt-1 max-w-3xl text-sm font-semibold text-slate-600 dark:text-slate-300">
+              Holiday notices, timing changes, events or offers. Write one, Meta reviews it, then send it to everyone, a centre, a batch or chosen students. Only parents with consent get it.
+            </p>
+          </div>
+          <button type="button" className="math-button-primary shrink-0" disabled={!keysReady} onClick={() => setEditing("new")}><Plus size={16} />New Template</button>
+        </div>
+      </section>
+      {custom.length ? (
+        <div className="mt-4 grid gap-4">
+          {custom.map((item) => (
+            <TemplateCard
+              key={item.name}
+              item={item}
+              settings={settingsData}
+              onEdit={() => setEditing(item)}
+              onSend={() => setSending(item)}
+              onDelete={() => { confirmAction.reset(); setConfirm({ kind: "delete", item }); }}
+              onTest={() => { test.reset(); setTestTo(settingsData.testNumbers[0] ?? ""); setTesting(item); }}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 rounded-2xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm font-semibold text-slate-500 dark:border-slate-800">No templates of your own yet. New Template makes one.</p>
+      )}
+
+      <TemplateEditorDialog
+        open={editing !== null}
+        item={editing === "new" ? null : editing}
+        data={query.data}
+        onClose={() => setEditing(null)}
+        onSaved={(data, message) => { refresh(data); setEditing(null); setNote(message); }}
+      />
+      <SendTemplateDialog
+        item={sending}
+        onClose={() => setSending(null)}
+        onSent={(message) => { setSending(null); setNote(message); queryClient.invalidateQueries({ queryKey: [...KEY, "messages"] }); }}
+      />
+
+      <PaymentsDialog
+        open={Boolean(confirm)}
+        title={confirm?.kind === "reset" ? `Reset “${confirm.item.title}”?` : `Delete “${confirm?.item.title ?? ""}”?`}
+        onClose={() => setConfirm(null)}
+        footer={
+          <>
+            <button type="button" className="math-button-secondary" onClick={() => setConfirm(null)}>Cancel</button>
+            <button type="button" className="math-button-primary" disabled={confirmAction.isPending} onClick={() => confirm && confirmAction.mutate(confirm)}>
+              {confirmAction.isPending ? <Loader2 size={17} className="animate-spin" /> : null}{confirm?.kind === "reset" ? "Reset To Original" : "Delete Template"}
+            </button>
+          </>
+        }
+      >
+        <div className="grid gap-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+          {confirm?.kind === "reset" ? (
+            <>
+              <p>The wording goes back to the one MathPath approved:</p>
+              <p className="whitespace-pre-line rounded-2xl bg-slate-50 p-3 text-[13px] font-medium dark:bg-slate-900">{confirm.item.originalBody}</p>
+              {confirm.item.status !== "NOT_SUBMITTED" ? <p className="text-xs font-bold text-slate-500">It goes to Meta for review, and counts as one of Meta&apos;s edits (once a day, 10 in 30 days).</p> : null}
+            </>
+          ) : (
+            <>
+              <p>It is deleted here and from Meta. Messages of it still waiting are not sent.</p>
+              <p className="text-xs font-bold text-slate-500">Meta keeps the name reserved for 30 days, so a new template made with the same name in that time gets a number after it.</p>
+            </>
+          )}
+          <InlineError error={confirmAction.error} />
+        </div>
+      </PaymentsDialog>
 
       <PaymentsDialog
         open={Boolean(testing)}
@@ -548,7 +716,7 @@ export function WhatsAppTemplatesPanel() {
           <label>
             <FieldLabel>To</FieldLabel>
             <select className="math-input" value={testTo} onChange={(event) => setTestTo(event.target.value)}>
-              {settings.data.testNumbers.map((number) => <option key={number} value={number}>{formatPhone(number)}</option>)}
+              {settingsData.testNumbers.map((number) => <option key={number} value={number}>{formatPhone(number)}</option>)}
             </select>
           </label>
           {testing ? <Bubble item={testing} /> : null}

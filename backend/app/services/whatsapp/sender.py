@@ -27,7 +27,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.models.payments import PaymentLink
-from app.models.whatsapp import WhatsAppMessage, WhatsAppNumber
+from app.models.whatsapp import WhatsAppMessage, WhatsAppNumber, WhatsAppTemplateState
 from app.services.whatsapp import client as wa_client
 from app.services.whatsapp import outbox
 from app.services.whatsapp import templates as wa_templates
@@ -41,6 +41,8 @@ GIVE_UP_AFTER = timedelta(hours=24)
 BATCH = 40
 PAY_LINK_MIN_DAYS_LEFT = 7
 PAY_LINK_DAYS = 30
+REVIEW_STATUSES = {"PENDING", "IN_APPEAL"}
+HOLD_FOR_REVIEW = timedelta(minutes=10)
 
 
 def _Now() -> datetime:
@@ -141,7 +143,10 @@ def _Document(Db: Session, Row: WhatsAppMessage) -> tuple[bytes, str]:
 
 
 def BuildComponents(Db: Session, Row: WhatsAppMessage, Client: wa_client.Client) -> list[dict]:
-    Template = wa_templates.Get(Row.template)
+    # The wording as it now stands on Meta, so the fields sent match it.
+    Template = wa_templates.Effective(Db, Row.template)
+    if Template is None:
+        raise wa_client.WhatsAppError(f"The template {Row.template} no longer exists.", Code="132001")
     Params = json.loads(Row.params_json or "{}")
     Components: list[dict] = []
     if Template.document:
@@ -225,9 +230,24 @@ def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetim
         Reached = _RecipientsLast24h(Db, Now)
         Cap = max(1, int(Settings_.daily_recipient_limit or 250))
         Sent = 0
+        States = {State.name: State for State in Db.query(WhatsAppTemplateState).all()}
         for Row in Due:
-            Template = wa_templates.Get(Row.template)
-            if Quiet is not None and not Template.quiet_hours_exempt:
+            Template = wa_templates.Effective(Db, Row.template) or wa_templates.BY_NAME.get(Row.template)
+            State = States.get(Row.template)
+            if State is not None and State.status in REVIEW_STATUSES:
+                # Meta is reviewing an edit of this template: the message waits
+                # for the new wording (usually minutes), and gives up after a day.
+                if Now - (_Aware(Row.created_at) or Now) >= GIVE_UP_AFTER:
+                    Row.status = "FAILED"
+                    Row.failed_at = Now
+                    Row.error_code = "IN_REVIEW"
+                    Row.error_text = "The template was with Meta for review for over a day."
+                    Row.next_attempt_at = None
+                else:
+                    Row.next_attempt_at = Now + HOLD_FOR_REVIEW
+                Db.commit()
+                continue
+            if Quiet is not None and Template is not None and not Template.quiet_hours_exempt:
                 Row.next_attempt_at = Quiet
                 Db.commit()
                 continue

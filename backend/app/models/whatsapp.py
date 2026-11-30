@@ -48,6 +48,9 @@ class WhatsAppSettings(Base):
     # Meta's price per message, in paise x 1000 (0.115 rupees = 11500), to
     # estimate the month's cost on the log page.
     rate_milli_paise = Column(Integer, nullable=False, default=11500)
+    # Meta's price for a Marketing message to an Indian number (₹0.7846 = 78460),
+    # for the cost shown before a hand-sent Marketing template goes out.
+    marketing_rate_milli_paise = Column(Integer, nullable=False, default=78460)
     # Meta's limit on different numbers messaged in 24 hours (250 for a new
     # number, then 2,000, 10,000 ...). The sender keeps under it and carries
     # the rest over, so nobody is skipped. Raise it when Meta raises the tier.
@@ -122,6 +125,39 @@ class WhatsAppTemplateState(Base):
     reason = Column(Text, nullable=True)
     submitted_at = Column(DateTime(timezone=True), nullable=True)
     synced_at = Column(DateTime(timezone=True), nullable=True)
+    # 2026-11-30 (Shailesh: "the templates ... can be changed later or new
+    # templates ... added later ... this functionality also has to be there
+    # on the platform"). For the built-in templates these hold an edited
+    # wording (empty = the wording in templates.py); a template made on the
+    # platform (custom = true) lives here entirely.
+    custom = Column(Boolean, nullable=False, default=False)
+    title = Column(String(120), nullable=True)
+    body = Column(Text, nullable=True)
+    footer = Column(String(60), nullable=True)
+    button_text = Column(String(25), nullable=True)
+    examples_json = Column(Text, nullable=True)  # {"holiday_date": "25 Dec 2026", ...}
+    # When each edit went to Meta (ISO times), for Meta's limit of one edit a
+    # day and 10 in 30 days on an approved template.
+    edits_json = Column(Text, nullable=True)
+    updated_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class WhatsAppBroadcast(Base):
+    """A template made on the platform, sent by hand to chosen students
+    (2026-11-30): who it went to, with which values, and by whom."""
+    __tablename__ = "whatsapp_broadcasts"
+    id = Column(String, primary_key=True, default=uuid_str)
+    template = Column(String(60), nullable=False, index=True)
+    audience = Column(String(20), nullable=False)  # ALL | CENTRE | BATCH | STUDENTS
+    audience_json = Column(Text, nullable=False, default="{}")
+    values_json = Column(Text, nullable=False, default="{}")
+    students = Column(Integer, nullable=False, default=0)
+    messages = Column(Integer, nullable=False, default=0)
+    test_mode = Column(Boolean, nullable=False, default=False)
+    created_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
 class WhatsAppInbound(Base):

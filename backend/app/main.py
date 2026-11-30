@@ -362,6 +362,9 @@ def _EnsureSchema():
         SeedRewardItems(_Db)
     finally:
         _Db.close()
+    # 2026-11-30: WhatsApp template wording and new templates on the platform.
+    from app.services.schema_migration import ensure_whatsapp_template_columns
+    ensure_whatsapp_template_columns()
     # 2026-11-28 (several phones on one admin login): each account's existing
     # authenticator becomes its first phone, once, under the startup lock.
     from app.services.two_factor_devices import BackfillFirstDevices
