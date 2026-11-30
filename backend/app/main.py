@@ -20,6 +20,7 @@ from app.api.routes_teacher_reports import router as teacher_reports_router
 from app.api.routes_notifications import router as notifications_router
 from app.api.routes_birthdays import admin_router as admin_birthday_router, student_router as student_birthday_router, teacher_router as teacher_birthday_router
 from app.api.routes_rewards import admin_router as admin_reward_router, student_router as student_reward_router
+from app.api.routes_whatsapp import public_router as whatsapp_webhook_router, router as admin_whatsapp_router
 import os
 import sentry_sdk
 from slowapi import _rate_limit_exceeded_handler
@@ -202,6 +203,50 @@ def _StartBirthdayCheck() -> None:
     threading.Thread(target=_Loop, name="birthday-greetings", daemon=True).start()
 
 
+def _StartWhatsAppSender() -> None:
+    """2026-11-29 (WhatsApp Release 1): every 15 seconds, send the queued
+    WhatsApp messages; once a day from 10:00 India time, queue the fee
+    reminders. Does nothing until the WhatsApp keys are on the server and
+    WhatsApp is switched on in Payments > WhatsApp. Safe on several workers:
+    only the worker holding the Postgres advisory lock sends, and every
+    reminder is queued once (unique per stage, student and due date)."""
+    import os
+    import threading
+    import time
+
+    if os.getenv("WHATSAPP_SENDER", "1") == "0":
+        return
+
+    def _Loop() -> None:
+        from datetime import datetime
+
+        from app.services.whatsapp import client as wa_client
+        from app.services.whatsapp.reminders import QueueReminders, ReminderTimeReached
+        from app.services.whatsapp.sender import INDIA, SendDue
+
+        time.sleep(45)
+        RemindedOn = None
+        while True:
+            if wa_client.KeysReady():
+                Session_ = SessionLocal()
+                try:
+                    Today = datetime.now(INDIA).date()
+                    if RemindedOn != Today and ReminderTimeReached():
+                        Queued = QueueReminders(Session_, Today=Today)
+                        RemindedOn = Today
+                        if Queued:
+                            logger.info("WhatsApp: %s fee reminders queued", Queued)
+                    SendDue(Session_)
+                except Exception:
+                    Session_.rollback()
+                    logger.exception("WhatsApp sender failed")
+                finally:
+                    Session_.close()
+            time.sleep(15)
+
+    threading.Thread(target=_Loop, name="whatsapp-sender", daemon=True).start()
+
+
 class _StartupSchemaLock:
     """2026-10-14: gunicorn starts several workers at the same moment and
     each one runs the schema steps below. Two workers creating the same
@@ -338,6 +383,7 @@ def on_startup():
     # run from every worker: the month is drafted once, under a row lock.
     _StartMonthlyDraftsCheck()
     _StartBirthdayCheck()
+    _StartWhatsAppSender()
 
     # Seed gamification badges safely
     from app.services.achievements import AchievementEngine
@@ -472,3 +518,5 @@ app.include_router(admin_birthday_router)
 app.include_router(teacher_birthday_router)
 app.include_router(student_reward_router)
 app.include_router(admin_reward_router)
+app.include_router(whatsapp_webhook_router)
+app.include_router(admin_whatsapp_router)

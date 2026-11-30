@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 
 import { InlineError } from "@/components/payments/PaymentsUi";
 import { PayLinkCard } from "@/components/payments/PayLinkCard";
+import { WhatsAppStudentCard } from "@/components/payments/panels/WhatsAppPanels";
 import { LastContactText, PromisePill, useFollowUp } from "@/components/payments/FollowUp";
 import { useQuickPay } from "@/components/payments/QuickPay";
 import { addFollowUpNote, downloadStatementPdf, getStudentAccount, getStudentBilling, getStudentFollowUp, saveBlob } from "@/lib/api/payments";
@@ -233,6 +234,7 @@ function StudentPanel({ studentId, onClose }: { studentId: string | null; onClos
              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
               <PanelFollowUp studentId={account.student.studentId} studentName={account.student.name} owes={totals.duePaise > 0} onLeave={onClose} />
               <PayLinkCard studentId={account.student.studentId} studentName={account.student.name} compact />
+              <WhatsAppStudentCard studentId={account.student.studentId} compact />
              </div>
             </div>
           )}

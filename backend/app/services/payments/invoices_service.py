@@ -784,6 +784,9 @@ def CancelInvoice(db: Session, *, InvoiceId: str, Reason: Any, Actor: User | Non
     if Returned:
         After["stockReturned"] = Returned
     WritePaymentAudit(db, EntityType="INVOICE", EntityId=Invoice.id, Action="CANCEL", Actor=Actor, Before=Before, After=After, Reason=CleanReason)
+    from app.services.whatsapp import events as whatsapp_events
+
+    whatsapp_events.InvoiceCancelled(db, Invoice)
     db.commit()
     Result = GetInvoice(db, Invoice.id)
     Result["movedToAdvancePaise"] = Moved
