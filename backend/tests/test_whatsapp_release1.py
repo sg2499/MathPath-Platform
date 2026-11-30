@@ -338,7 +338,12 @@ def test_meta_down_is_retried_and_a_number_not_on_whatsapp_is_marked(_wa):
 def test_a_message_is_given_up_after_a_day(_wa):
     db, admin = _world_on()
     _wa.fail = wa_client.WhatsAppError("Service unavailable", Code="131000")
-    assert sender.SendDue(db, Now=datetime.now(timezone.utc) + timedelta(hours=25)) == 0
+    # Queued 25 hours before midday India time (fixed, so quiet hours never get in the way).
+    for row in _messages(db):
+        row.created_at = NOON_IST - timedelta(hours=25)
+        row.next_attempt_at = NOON_IST - timedelta(minutes=1)
+    db.commit()
+    assert sender.SendDue(db, Now=NOON_IST) == 0
     assert all(row.status == "FAILED" for row in _messages(db))
 
 
@@ -571,7 +576,13 @@ def test_retry_a_failed_message(_wa):
     assert row.status == "FAILED"
     _wa.fail = None
     wa_admin.RetryMessage(db, MessageId=row.id, Actor=admin)
-    assert sender.SendDue(db, Now=datetime.now(timezone.utc) + timedelta(seconds=1)) == 1
+    db.refresh(row)
+    assert row.status == "QUEUED" and row.error_code is None and row.failed_at is None
+    later = NOON_IST + timedelta(days=1)
+    row.created_at = later - timedelta(minutes=5)
+    row.next_attempt_at = later - timedelta(minutes=5)
+    db.commit()
+    assert sender.SendDue(db, Now=later) == 1
 
 
 def test_the_routes(_wa):
@@ -596,3 +607,32 @@ def test_the_routes(_wa):
         assert client.patch("/api/admin/payments/whatsapp/settings", json={"quietStart": "25:00"}).status_code == 422
     finally:
         app.dependency_overrides.clear()
+
+
+# --- 30 Nov fixes: Meta's edge rule and its full error reason ------------------
+
+@pytest.mark.parametrize("body,at_edge", [
+    ("Updated balance due: ₹{{balance_due}}.", True),
+    ("call us on {{centre_phone}}", True),
+    ("{{student_name}} has paid. Thank you.", True),
+    ("₹{{amount}} received for Aarav.", True),
+    ("Balance due: ₹{{balance_due}}. Thank you.", False),
+    ("Dear Parent, {{student_name}} is enrolled.", False),
+    ("No fields at all.", False),
+])
+def test_a_field_at_either_end_is_caught_before_meta_refuses_it(body, at_edge):
+    assert wa_templates.FieldAtEdge(body) is at_edge
+
+
+def test_every_template_has_words_after_its_last_field():
+    assert [item.name for item in wa_templates.ALL if wa_templates.FieldAtEdge(item.body)] == []
+
+
+def test_meta_errors_show_metas_own_reason():
+    assert wa_client.ErrorText({
+        "message": "Invalid parameter", "code": 100, "error_subcode": 2388299,
+        "error_user_title": "Leading or Trailing Params Not Allowed",
+        "error_user_msg": "Variables can't be at the start or end of the template.",
+    }) == "Leading or Trailing Params Not Allowed: Variables can't be at the start or end of the template. (subcode 2388299)"
+    assert wa_client.ErrorText({"message": "(#131026) Message undeliverable", "error_data": {"details": "Message Undeliverable."}}) == "Message Undeliverable."
+    assert wa_client.ErrorText({"message": "Invalid parameter"}) == "Invalid parameter"
