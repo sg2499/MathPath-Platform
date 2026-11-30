@@ -90,6 +90,21 @@ def WebhookSignatureIsValid(Body: bytes, Header: str | None, *, Secret: str | No
     return hmac.compare_digest(Expected, Header[len("sha256="):].strip())
 
 
+def ErrorText(Error: dict) -> str:
+    """Meta's own reason, in words a person can act on. Meta puts it in
+    error_user_title / error_user_msg (e.g. "Leading or Trailing Params Not
+    Allowed: Variables can't be at the start or end of the template."), or
+    in error_data.details; the plain "message" ("Invalid parameter") is
+    only the fallback."""
+    Title = str(Error.get("error_user_title") or "").strip()
+    Message = str(Error.get("error_user_msg") or "").strip()
+    Details = str((Error.get("error_data") or {}).get("details") or "").strip() if isinstance(Error.get("error_data"), dict) else ""
+    Parts = [Part for Part in (Title, Message or Details) if Part]
+    Text = ": ".join(Parts) if Parts else str(Error.get("message") or "").strip()
+    Subcode = Error.get("error_subcode")
+    return f"{Text} (subcode {Subcode})" if Text and Subcode else Text
+
+
 class Client(Protocol):
     def SendTemplate(self, To: str, Name: str, Language: str, Components: list[dict]) -> str: ...
     def SendText(self, To: str, Body: str) -> str: ...
@@ -109,8 +124,7 @@ class MetaClient:
         except ValueError:
             Error = {}
         Code = str(Error.get("code") or "") or None
-        Detail = ((Error.get("error_data") or {}).get("details")) or Error.get("message") or Response.text[:300]
-        raise WhatsAppError(str(Detail), Code=Code, Status=Response.status_code)
+        raise WhatsAppError(ErrorText(Error) or Response.text[:300], Code=Code, Status=Response.status_code)
 
     def _Post(self, Path: str, **Kwargs: Any) -> dict:
         try:

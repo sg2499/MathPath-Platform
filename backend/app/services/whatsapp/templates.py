@@ -118,7 +118,7 @@ PAYMENTS: list[Template] = [
         button="Pay Online",
         body=(
             "Dear Parent,\nThis is a final reminder that ₹{{amount_due}} for {{student_name}} ({{student_id}}) has been overdue since {{due_date}} ({{days_overdue}} days).\n\n"
-            "Please clear the dues by {{pay_by_date}}. If you need any help, call us on {{centre_phone}}."
+            "Please clear the dues by {{pay_by_date}}. If you need any help, call us on {{centre_phone}}. Thank you."
         ),
         examples={"amount_due": "1,100.00", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "due_date": "10 Dec 2026", "days_overdue": "15",
                   "pay_by_date": "1 Jan 2027", "centre_phone": "+91 98300 00000"},
@@ -131,7 +131,7 @@ PAYMENTS: list[Template] = [
         button="Try Again",
         body=(
             "Dear Parent,\nAn online payment of ₹{{amount}} for {{student_name}} ({{student_id}}) on {{attempt_time}} did not go through.\n\n"
-            "You can try again with the button below. If any amount was debited, please share the reference {{payment_ref}} with us on {{centre_phone}}."
+            "You can try again with the button below. If any amount was debited, please share the reference {{payment_ref}} with us on {{centre_phone}}. Thank you."
         ),
         examples={"amount": "1,100.00", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "attempt_time": "5 Dec 2026, 6:42 pm",
                   "payment_ref": "MPO-7F3K2Q", "centre_phone": "+91 98300 00000"},
@@ -143,7 +143,7 @@ PAYMENTS: list[Template] = [
         when="An admin cancels an invoice.",
         body=(
             "Dear Parent,\nInvoice {{invoice_no}} dated {{invoice_date}} for {{student_name}} ({{student_id}}), amount ₹{{amount}}, has been cancelled and does not need to be paid.\n\n"
-            "Updated balance due: ₹{{balance_due}}."
+            "Updated balance due: ₹{{balance_due}}. Thank you."
         ),
         examples={"invoice_no": "MP-INV-0001227", "invoice_date": "1 Dec 2026", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "amount": "1,100.00", "balance_due": "0.00"},
     ),
@@ -154,7 +154,7 @@ PAYMENTS: list[Template] = [
         when="An admin cancels a recorded payment.",
         body=(
             "Dear Parent,\nMoney receipt {{receipt_no}} dated {{receipt_date}} for {{student_name}} ({{student_id}}), amount ₹{{amount}}, has been cancelled.\n\n"
-            "Updated balance due: ₹{{balance_due}}. For any questions, call us on {{centre_phone}}."
+            "Updated balance due: ₹{{balance_due}}. For any questions, call us on {{centre_phone}}. Thank you."
         ),
         examples={"receipt_no": "MP-MRCPT-1050", "receipt_date": "5 Dec 2026", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "amount": "1,100.00",
                   "balance_due": "1,100.00", "centre_phone": "+91 98300 00000"},
@@ -168,7 +168,7 @@ PAYMENTS: list[Template] = [
         document_label="Corrected receipt PDF",
         body=(
             "Dear Parent,\nMoney receipt {{receipt_no}} for {{student_name}} ({{student_id}}) has been corrected: ₹{{amount}}, paid {{payment_mode}} on {{payment_date}}.\n\n"
-            "The corrected receipt is attached. Updated balance due: ₹{{balance_due}}."
+            "The corrected receipt is attached. Updated balance due: ₹{{balance_due}}. Thank you."
         ),
         examples={"receipt_no": "MP-MRCPT-1050", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "amount": "1,000.00",
                   "payment_mode": "in cash", "payment_date": "5 Dec 2026", "balance_due": "100.00"},
@@ -216,6 +216,20 @@ def MetaDefinition(Item: Template, *, DocumentHandle: str | None = None) -> dict
     }
 
 
+def FieldAtEdge(Body: str) -> bool:
+    """Meta refuses a template whose text starts or ends with a field
+    ("Leading or Trailing Params Not Allowed", subcode 2388299), and it
+    counts a field followed only by punctuation ("... on {{phone}}.") as
+    the end. Letters or digits must come before the first field and after
+    the last one."""
+    Fields = list(re.finditer(r"{{\s*[a-z0-9_]+\s*}}", Body))
+    if not Fields:
+        return False
+    Before = Body[: Fields[0].start()]
+    After = Body[Fields[-1].end():]
+    return not re.search(r"[A-Za-z0-9]", Before) or not re.search(r"[A-Za-z0-9]", After)
+
+
 def CheckDefinitions() -> list[str]:
     """Problems Meta would refuse a template for (run by the tests)."""
     Problems: list[str] = []
@@ -229,8 +243,7 @@ def CheckDefinitions() -> list[str]:
         for Name in Item.examples:
             if Name not in Fields:
                 Problems.append(f"{Item.name}: example {Name} is not a field")
-        Text = Item.body.strip()
-        if Text.startswith("{{") or Text.endswith("}}"):
+        if FieldAtEdge(Item.body):
             Problems.append(f"{Item.name}: the body starts or ends with a field")
         if len(Item.body) > 1024:
             Problems.append(f"{Item.name}: the body is over 1,024 characters")
