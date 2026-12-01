@@ -244,20 +244,24 @@ export async function startTwoFactorSetup(): Promise<TwoFactorSetupResponse> {
   return data;
 }
 
-export async function enableTwoFactor(code: string): Promise<{ updated: boolean; message: string; backupCodes: string[] }> {
-  const { data } = await api.post<{ updated: boolean; message: string; backupCodes: string[] }>("/auth/2fa/enable", { code });
+export type TwoFactorEnableResponse = { updated: boolean; message: string; backupCodes: string[]; removedPhones?: string[] };
+
+export async function enableTwoFactor(code: string): Promise<TwoFactorEnableResponse> {
+  const { data } = await api.post<TwoFactorEnableResponse>("/auth/2fa/enable", { code });
   return data;
 }
 
-export async function disableTwoFactor(password: string): Promise<{ updated: boolean; message: string }> {
-  const { data } = await api.post<{ updated: boolean; message: string }>("/auth/2fa/disable", { password });
+// 2026-12-01: with more than one phone, turning 2FA off needs
+// confirmRemovePhones (every phone on the login stops working).
+export async function disableTwoFactor(password: string, confirmRemovePhones = false): Promise<{ updated: boolean; message: string }> {
+  const { data } = await api.post<{ updated: boolean; message: string }>("/auth/2fa/disable", { password, confirmRemovePhones });
   return data;
 }
 
 // 2026-11-28 (Shailesh): several phones on one admin login. Each person adds
 // their own authenticator app once; a code from any of them logs in.
 export type TwoFactorDevice = { deviceId: string; label: string; addedAt: string | null; lastUsedAt: string | null };
-export type TwoFactorDeviceList = { enabled: boolean; devices: TwoFactorDevice[] };
+export type TwoFactorDeviceList = { enabled: boolean; devices: TwoFactorDevice[]; backupCodesLeft?: number };
 export type TwoFactorDeviceSetup = { deviceId: string; label: string; secret: string; qrCodeDataUrl: string; otpauthUri: string };
 
 export async function listTwoFactorDevices(): Promise<TwoFactorDeviceList> {
@@ -282,5 +286,11 @@ export async function renameTwoFactorDevice(deviceId: string, label: string): Pr
 
 export async function removeTwoFactorDevice(deviceId: string, password: string): Promise<TwoFactorDeviceList> {
   const { data } = await api.post<TwoFactorDeviceList>(`/auth/2fa/devices/${encodeURIComponent(deviceId)}/remove`, { password });
+  return data;
+}
+
+// 2026-12-01: a fresh set of backup codes without turning 2FA off.
+export async function newTwoFactorBackupCodes(password: string): Promise<TwoFactorDeviceList & { backupCodes: string[] }> {
+  const { data } = await api.post<TwoFactorDeviceList & { backupCodes: string[] }>("/auth/2fa/backup-codes", { password });
   return data;
 }

@@ -62,6 +62,12 @@ class TwoFactorEnableRequest(BaseModel):
 
 class TwoFactorDisableRequest(BaseModel):
     password: str
+    # 2026-12-01: needed when more than one phone would be removed.
+    confirmRemovePhones: bool = False
+
+
+class TwoFactorBackupCodesRequest(BaseModel):
+    password: str
 
 
 class TwoFactorVerifyLoginRequest(BaseModel):
@@ -323,6 +329,9 @@ def two_factor_enable(
         api_error(400, "INVALID_CODE", "That code didn't match. Check your authenticator app and try again.")
 
     BackupCodes = generate_backup_codes()
+    # 2026-12-01: the phones removed when 2FA was last turned off, listed so
+    # each can be added again (their old authenticator entries no longer work).
+    RemovedPhones = totp_devices.PhonesRemovedWhenTurnedOff(db, user)
     user.totp_secret = user.totp_pending_secret
     user.totp_pending_secret = None
     user.totp_enabled = True
@@ -332,9 +341,10 @@ def two_factor_enable(
     return {
         "updated": True,
         "message": "Two-factor authentication is now enabled.",
+        "removedPhones": RemovedPhones,
         # Shown exactly once -- only the hashes are ever stored, the same
-        # trust model as a password. If these are lost, disable and re-enable
-        # 2FA to get a fresh set.
+        # trust model as a password. If these are lost, New Backup Codes
+        # (POST /2fa/backup-codes) gives a fresh set without touching phones.
         "backupCodes": BackupCodes,
     }
 
@@ -350,6 +360,9 @@ def two_factor_disable(
     # remove the very protection it exists to provide.
     if not verify_password(payload.password or "", user.password_hash):
         api_error(400, "INVALID_PASSWORD", "Password is incorrect.")
+    # 2026-12-01: every phone on the login stops working, so with more than
+    # one phone the caller must confirm, having been shown their names.
+    totp_devices.RequireConfirmedTurnOff(db, user, payload.confirmRemovePhones)
     user.totp_secret = None
     user.totp_pending_secret = None
     user.totp_enabled = False
@@ -394,6 +407,14 @@ def two_factor_rename_device(device_id: str, payload: TwoFactorRenameDeviceReque
 @limiter.limit("10/minute")
 def two_factor_remove_device(request: Request, device_id: str, payload: TwoFactorRemoveDeviceRequest, user: User = Depends(_two_factor_admin), db: Session = Depends(get_db)):
     return totp_devices.RemoveDevice(db, user, DeviceId=device_id, Password=payload.password)
+
+
+@router.post("/2fa/backup-codes")
+@limiter.limit("10/minute")
+def two_factor_new_backup_codes(request: Request, payload: TwoFactorBackupCodesRequest, user: User = Depends(_two_factor_admin), db: Session = Depends(get_db)):
+    """2026-12-01: a fresh set of backup codes without turning 2FA off (which
+    removes every phone). The old codes stop working; shown once."""
+    return totp_devices.NewBackupCodes(db, user, Password=payload.password)
 
 
 @router.post("/2fa/verify-login")

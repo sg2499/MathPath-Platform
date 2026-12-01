@@ -14,6 +14,8 @@ import {
   changePassword,
   disableTwoFactor,
   enableTwoFactor,
+  listTwoFactorDevices,
+  newTwoFactorBackupCodes,
   signOutInBackground,
   logoutAllSessions,
   startTwoFactorSetup,
@@ -80,6 +82,8 @@ import {
   FileText,
   HandCoins,
   MessageCircle,
+  AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import type { ChangeEvent, ComponentType, CSSProperties, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -2524,8 +2528,11 @@ function TwoFactorModal({
   onClose: () => void;
   onChanged: (enabled: boolean) => void;
 }) {
-  type TwoFactorStep = "status" | "setup" | "backup-codes" | "disable";
-  const [Step, SetStep] = useState<TwoFactorStep>(user.twoFactorEnabled ? "status" : "status");
+  // 2026-12-01: "new-backup" gives fresh backup codes without turning 2FA
+  // off; "disable" names every phone that would stop working (turning 2FA
+  // off and on removed every staff phone on 28 Nov).
+  type TwoFactorStep = "status" | "setup" | "backup-codes" | "disable" | "new-backup";
+  const [Step, SetStep] = useState<TwoFactorStep>("status");
   const [Loading, SetLoading] = useState(false);
   const [Error, SetError] = useState<string | null>(null);
   const [SetupData, SetSetupData] = useState<{ secret: string; qrCodeDataUrl: string } | null>(null);
@@ -2533,6 +2540,35 @@ function TwoFactorModal({
   const [PhonesBusy, SetPhonesBusy] = useState(false);
   const [BackupCodes, SetBackupCodes] = useState<string[]>([]);
   const [DisablePassword, SetDisablePassword] = useState("");
+  const [PhoneNames, SetPhoneNames] = useState<string[] | null>(null);
+  const [BackupCodesLeft, SetBackupCodesLeft] = useState<number | null>(null);
+  const [UnderstandRemoval, SetUnderstandRemoval] = useState(false);
+  const [RemovedPhones, SetRemovedPhones] = useState<string[]>([]);
+  const [BackupRenewed, SetBackupRenewed] = useState(false);
+  const [BackupPassword, SetBackupPassword] = useState("");
+
+  // The phone names and backup codes left, for the warning before turning
+  // 2FA off and for the Backup Codes row. Refreshed on every return to the
+  // status view, so a phone just added or removed is counted.
+  useEffect(() => {
+    if (!user.twoFactorEnabled || (Step !== "status" && Step !== "disable")) return;
+    let Cancelled = false;
+    listTwoFactorDevices()
+      .then((Response) => {
+        if (Cancelled) return;
+        SetPhoneNames(Response.devices.map((Device) => Device.label));
+        SetBackupCodesLeft(typeof Response.backupCodesLeft === "number" ? Response.backupCodesLeft : null);
+      })
+      // The server still refuses to remove several phones unconfirmed and
+      // names them (handled in HandleConfirmDisable), so an empty list here
+      // never lets phones go without a warning.
+      .catch(() => {
+        if (!Cancelled) SetPhoneNames((Current) => Current ?? []);
+      });
+    return () => {
+      Cancelled = true;
+    };
+  }, [Step, user.twoFactorEnabled, PhonesBusy]);
 
   async function HandleStartSetup() {
     SetError(null);
@@ -2558,6 +2594,8 @@ function TwoFactorModal({
     try {
       const Response = await enableTwoFactor(Code.trim());
       SetBackupCodes(Response.backupCodes);
+      SetRemovedPhones(Response.removedPhones ?? []);
+      SetBackupRenewed(false);
       SetStep("backup-codes");
       SetCode("");
       onChanged(true);
@@ -2573,19 +2611,61 @@ function TwoFactorModal({
       SetError("Enter your password to confirm.");
       return;
     }
+    const Several = (PhoneNames?.length ?? 0) > 1;
+    if (Several && !UnderstandRemoval) {
+      SetError("Tick the box to confirm that every phone listed will stop working.");
+      return;
+    }
     SetError(null);
     SetLoading(true);
     try {
-      await disableTwoFactor(DisablePassword);
+      await disableTwoFactor(DisablePassword, Several && UnderstandRemoval);
       SetDisablePassword("");
+      SetUnderstandRemoval(false);
       onChanged(false);
       onClose();
+    } catch (ErrorValue) {
+      const Detail = (ErrorValue as { response?: { data?: { detail?: { code?: string; details?: { phones?: unknown } } } } })?.response?.data?.detail;
+      if (Detail?.code === "PHONES_WOULD_BE_REMOVED" && Array.isArray(Detail.details?.phones)) {
+        SetPhoneNames(Detail.details.phones.map(String));
+      }
+      SetError(apiErrorMessage(ErrorValue));
+    } finally {
+      SetLoading(false);
+    }
+  }
+
+  async function HandleNewBackupCodes() {
+    if (!BackupPassword) {
+      SetError("Enter your password to confirm.");
+      return;
+    }
+    SetError(null);
+    SetLoading(true);
+    try {
+      const Response = await newTwoFactorBackupCodes(BackupPassword);
+      SetBackupPassword("");
+      SetBackupCodes(Response.backupCodes);
+      SetBackupCodesLeft(Response.backupCodesLeft ?? Response.backupCodes.length);
+      SetRemovedPhones([]);
+      SetBackupRenewed(true);
+      SetStep("backup-codes");
     } catch (ErrorValue) {
       SetError(apiErrorMessage(ErrorValue));
     } finally {
       SetLoading(false);
     }
   }
+
+  function GoTo(Next: TwoFactorStep) {
+    SetError(null);
+    SetDisablePassword("");
+    SetBackupPassword("");
+    SetUnderstandRemoval(false);
+    SetStep(Next);
+  }
+
+  const SeveralPhones = (PhoneNames?.length ?? 0) > 1;
 
   return (
     <ModalFrame title="Two-Factor Authentication" onClose={onClose} compact>
@@ -2618,13 +2698,30 @@ function TwoFactorModal({
           </p>
           <TwoFactorPhones onBusyChange={SetPhonesBusy} />
           {PhonesBusy ? null : (
-            <button
-              className="math-button-secondary px-4 py-3 text-rose-600 dark:text-rose-300"
-              onClick={() => SetStep("disable")}
-              disabled={Loading}
-            >
-              Disable Two-Factor Authentication
-            </button>
+            <>
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border px-4 py-3"
+                style={{ borderColor: "var(--theme-border)" }}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-slate-900 dark:text-white">Backup Codes</p>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {BackupCodesLeft === null ? "One-time codes for when no phone is at hand." : `${BackupCodesLeft} of 10 left. Each works once, when no phone is at hand.`}
+                  </p>
+                </div>
+                <button className="math-button-secondary px-3 py-2 text-xs" onClick={() => GoTo("new-backup")} disabled={Loading}>
+                  <RefreshCw size={14} />
+                  New Backup Codes
+                </button>
+              </div>
+              <button
+                className="math-button-secondary px-4 py-3 text-rose-600 dark:text-rose-300"
+                onClick={() => GoTo("disable")}
+                disabled={Loading}
+              >
+                Turn Off Two-Factor Authentication
+              </button>
+            </>
           )}
         </div>
       ) : null}
@@ -2667,10 +2764,25 @@ function TwoFactorModal({
 
       {Step === "backup-codes" ? (
         <div className="grid gap-4">
+          {RemovedPhones.length ? (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <span>
+                {RemovedPhones.length === 1 ? "This phone was" : `These ${RemovedPhones.length} phones were`} removed when two-factor
+                authentication was turned off: {RemovedPhones.join(", ")}. {RemovedPhones.length === 1 ? "Its" : "Their"} old codes no longer work.
+                {RemovedPhones.length === 1 ? "Add it again" : "Add each one again"} with Add Another Phone.
+              </span>
+            </div>
+          ) : null}
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            Two-factor authentication is now enabled. Save these one-time backup codes somewhere
-            safe — each one can be used to log in if you ever lose access to your authenticator
-            app. They will not be shown again.
+            {BackupRenewed
+              ? "New backup codes. The old ones no longer work, and every phone keeps working. "
+              : "Two-factor authentication is now enabled. "}
+            Save these one-time backup codes somewhere safe — each one can be used to log in if no
+            phone is at hand. They will not be shown again.
           </p>
           <div
             className="grid grid-cols-2 gap-2 rounded-2xl border p-4 font-mono text-sm"
@@ -2680,17 +2792,89 @@ function TwoFactorModal({
               <span key={BackupCode}>{BackupCode}</span>
             ))}
           </div>
-          <button className="math-button-primary px-4 py-3" onClick={onClose}>
-            Done
-          </button>
+          {RemovedPhones.length ? (
+            <div className="flex flex-wrap justify-end gap-3">
+              <button className="math-button-secondary px-4 py-3" onClick={onClose}>
+                Close
+              </button>
+              <button className="math-button-primary px-4 py-3" onClick={() => GoTo("status")}>
+                Add Phones Again
+              </button>
+            </div>
+          ) : BackupRenewed ? (
+            <button className="math-button-primary px-4 py-3" onClick={() => GoTo("status")}>
+              Done
+            </button>
+          ) : (
+            <button className="math-button-primary px-4 py-3" onClick={onClose}>
+              Done
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {Step === "new-backup" ? (
+        <div className="grid gap-4">
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+            Get a new set of 10 backup codes. The old ones stop working; every phone keeps working.
+          </p>
+          <label className="grid gap-2">
+            <span className="math-label">Password</span>
+            <input
+              className="math-input"
+              type="password"
+              value={BackupPassword}
+              onChange={(Event) => SetBackupPassword(Event.target.value)}
+              onKeyDown={(Event) => {
+                if (Event.key === "Enter") void HandleNewBackupCodes();
+              }}
+              autoComplete="current-password"
+              autoFocus
+            />
+          </label>
+          <div className="flex justify-end gap-3">
+            <button className="math-button-secondary px-4 py-3" onClick={() => GoTo("status")} disabled={Loading}>
+              Cancel
+            </button>
+            <button className="math-button-primary px-4 py-3" onClick={HandleNewBackupCodes} disabled={Loading}>
+              {Loading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+              Get New Backup Codes
+            </button>
+          </div>
         </div>
       ) : null}
 
       {Step === "disable" ? (
         <div className="grid gap-4">
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            Enter your password to confirm disabling two-factor authentication.
-          </p>
+          <div
+            role="alert"
+            className="grid gap-2 rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-100"
+          >
+            <p className="flex items-start gap-2 font-black">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              {SeveralPhones
+                ? `Every phone on this login stops working: ${PhoneNames?.length} phones.`
+                : "The phone on this login stops working."}
+            </p>
+            {PhoneNames?.length ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {PhoneNames.map((Name) => (
+                  <li key={Name} className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-black text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{Name}</li>
+                ))}
+              </ul>
+            ) : null}
+            <p>
+              Turning it back on starts again with one new phone, so everyone else has to be added again.
+              To stop just one person&apos;s phone, close this and remove that phone from the list. For new
+              backup codes, use New Backup Codes instead.
+            </p>
+          </div>
+          {SeveralPhones ? (
+            <label className="flex items-start gap-3 text-sm font-bold text-slate-700 dark:text-slate-200">
+              <input type="checkbox" className="mt-0.5" checked={UnderstandRemoval} onChange={(Event) => SetUnderstandRemoval(Event.target.checked)} />
+              <span>I understand that all {PhoneNames?.length} phones will stop working.</span>
+            </label>
+          ) : null}
           <label className="grid gap-2">
             <span className="math-label">Password</span>
             <input
@@ -2699,20 +2883,19 @@ function TwoFactorModal({
               value={DisablePassword}
               onChange={(Event) => SetDisablePassword(Event.target.value)}
               autoComplete="current-password"
-              autoFocus
             />
           </label>
-          <div className="flex justify-end gap-3">
-            <button className="math-button-secondary px-4 py-3" onClick={() => SetStep("status")} disabled={Loading}>
-              Cancel
+          <div className="flex flex-wrap justify-end gap-3">
+            <button className="math-button-secondary px-4 py-3" onClick={() => GoTo("status")} disabled={Loading}>
+              Keep It On
             </button>
             <button
-              className="math-button-primary px-4 py-3"
+              className="math-button-secondary px-4 py-3 text-rose-600 dark:text-rose-300"
               onClick={HandleConfirmDisable}
-              disabled={Loading}
+              disabled={Loading || PhoneNames === null || (SeveralPhones && !UnderstandRemoval)}
             >
               {Loading ? <Loader2 size={16} className="animate-spin" /> : null}
-              Confirm Disable
+              {SeveralPhones ? "Turn Off And Remove Phones" : "Turn Off"}
             </button>
           </div>
         </div>

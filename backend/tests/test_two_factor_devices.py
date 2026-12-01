@@ -162,7 +162,7 @@ def test_setup_again_cannot_replace_every_phone(world):
 def test_turning_2fa_off_and_on_starts_a_fresh_list(world):
     db, admin, _, client = world
     started, _ = _add_phone(client)
-    assert client.post("/api/auth/2fa/disable", json={"password": PASSWORD}).status_code == 200
+    assert client.post("/api/auth/2fa/disable", json={"password": PASSWORD, "confirmRemovePhones": True}).status_code == 200
     setup = client.post("/api/auth/2fa/setup").json()
     enabled = client.post("/api/auth/2fa/enable", json={"code": _code(setup["secret"])})
     assert enabled.status_code == 200
@@ -170,6 +170,100 @@ def test_turning_2fa_off_and_on_starts_a_fresh_list(world):
     assert [d["label"] for d in listed] == ["First authenticator"]
     assert _login(client, _code(started["secret"])).status_code == 401
     assert _login(client, _code(setup["secret"])).status_code == 200
+
+
+# --- 2026-12-01: turning 2FA off had silently removed every phone ------------
+
+def test_turning_off_with_several_phones_needs_a_confirmation_naming_them(world):
+    db, admin, _, client = world
+    started, _ = _add_phone(client, "Asha")
+    refused = client.post("/api/auth/2fa/disable", json={"password": PASSWORD})
+    assert refused.status_code == 409
+    detail = refused.json()["detail"]
+    assert detail["code"] == "PHONES_WOULD_BE_REMOVED"
+    assert detail["details"]["phones"] == ["First authenticator", "Asha"]
+    assert "First authenticator, Asha" in detail["message"]
+    # Nothing changed: both phones still log in.
+    db.refresh(admin)
+    assert admin.totp_enabled is True
+    assert _login(client, _code(FIRST_SECRET)).status_code == 200
+    assert _login(client, _code(started["secret"])).status_code == 200
+    # A wrong password is still refused first.
+    wrong = client.post("/api/auth/2fa/disable", json={"password": "nope", "confirmRemovePhones": True})
+    assert wrong.status_code == 400 and wrong.json()["detail"]["code"] == "INVALID_PASSWORD"
+
+
+def test_turning_off_with_one_phone_needs_no_extra_confirmation(world):
+    db, admin, _, client = world
+    assert client.post("/api/auth/2fa/disable", json={"password": PASSWORD}).status_code == 200
+    db.refresh(admin)
+    assert admin.totp_enabled is False
+
+
+def test_the_28_nov_lockout_is_listed_when_2fa_is_turned_back_on(world):
+    """What happened live: the first phone renamed, Asha's phone added and
+    used, then 2FA turned off and on. Turning it back on now lists both
+    phones so they can be added again, and adding them again works."""
+    db, admin, _, client = world
+    first_id = client.get("/api/auth/2fa/devices").json()["devices"][0]["deviceId"]
+    client.patch(f"/api/auth/2fa/devices/{first_id}", json={"label": "Shailesh Gupta"})
+    asha, _ = _add_phone(client, "Asha")
+    assert _login(client, _code(asha["secret"])).status_code == 200
+    assert client.post("/api/auth/2fa/disable", json={"password": PASSWORD, "confirmRemovePhones": True}).status_code == 200
+    setup = client.post("/api/auth/2fa/setup").json()
+    enabled = client.post("/api/auth/2fa/enable", json={"code": _code(setup["secret"])}).json()
+    assert enabled["removedPhones"] == ["Shailesh Gupta", "Asha"]
+    assert _login(client, _code(asha["secret"])).status_code == 401
+    assert _login(client, _code(FIRST_SECRET)).status_code == 401
+    # Adding them again restores both.
+    asha_again, _ = _add_phone(client, "Asha")
+    shailesh_again, _ = _add_phone(client, "Shailesh Gupta")
+    for secret in (setup["secret"], asha_again["secret"], shailesh_again["secret"]):
+        assert _login(client, _code(secret)).status_code == 200
+    labels = [d["label"] for d in client.get("/api/auth/2fa/devices").json()["devices"]]
+    assert labels == ["First authenticator", "Asha", "Shailesh Gupta"]
+
+
+def test_first_time_setup_lists_no_removed_phones(world):
+    db, admin, _, client = world
+    admin.totp_enabled = False
+    admin.totp_secret = None
+    db.commit()
+    setup = client.post("/api/auth/2fa/setup").json()
+    enabled = client.post("/api/auth/2fa/enable", json={"code": _code(setup["secret"])}).json()
+    assert enabled["removedPhones"] == []
+
+
+def test_new_backup_codes_keep_every_phone(world):
+    db, admin, _, client = world
+    started, _ = _add_phone(client, "Asha")
+    assert client.get("/api/auth/2fa/devices").json()["backupCodesLeft"] == 1
+    wrong = client.post("/api/auth/2fa/backup-codes", json={"password": "nope"})
+    assert wrong.status_code == 400 and wrong.json()["detail"]["code"] == "INVALID_PASSWORD"
+    fresh = client.post("/api/auth/2fa/backup-codes", json={"password": PASSWORD})
+    assert fresh.status_code == 200
+    body = fresh.json()
+    assert len(body["backupCodes"]) == 10 and len(set(body["backupCodes"])) == 10
+    assert body["backupCodesLeft"] == 10
+    assert [d["label"] for d in body["devices"]] == ["First authenticator", "Asha"]
+    # The old backup code stops working, a new one works once, and both phones still log in.
+    assert _login(client, "aaaa1111-bb22").status_code == 401
+    assert _login(client, body["backupCodes"][0]).status_code == 200
+    assert _login(client, body["backupCodes"][0]).status_code == 401
+    assert client.get("/api/auth/2fa/devices").json()["backupCodesLeft"] == 9
+    assert _login(client, _code(FIRST_SECRET)).status_code == 200
+    assert _login(client, _code(started["secret"])).status_code == 200
+
+
+def test_new_backup_codes_need_2fa_on_and_an_admin(world):
+    db, admin, current, client = world
+    current["user"] = db.get(User, "teacher-1")
+    assert client.post("/api/auth/2fa/backup-codes", json={"password": PASSWORD}).status_code == 403
+    current["user"] = admin
+    admin.totp_enabled = False
+    db.commit()
+    off = client.post("/api/auth/2fa/backup-codes", json={"password": PASSWORD})
+    assert off.status_code == 400 and off.json()["detail"]["code"] == "TWO_FACTOR_OFF"
 
 
 def test_only_admins_manage_phones(world):

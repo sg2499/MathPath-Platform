@@ -11,6 +11,11 @@ Rules:
 - The last phone cannot be removed; turning 2FA off is a separate step.
 - users.totp_secret keeps the secret of an active phone at all times, so an
   older build of the platform still accepts a code.
+- 2026-12-01: turning 2FA off removes every phone at once (that is what
+  locked staff out on 28 Nov, when it was turned off and on again). With
+  more than one phone it now needs an explicit confirmation that names the
+  phones, new backup codes no longer need 2FA turned off, and turning it
+  back on lists the phones that were removed so they can be added again.
 """
 from __future__ import annotations
 
@@ -20,8 +25,10 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
-from app.core.security import verify_password
-from app.core.totp import generate_totp_secret, totp_provisioning_uri, totp_qr_code_data_url, verify_totp_code
+import json
+
+from app.core.security import hash_password, verify_password
+from app.core.totp import generate_backup_codes, generate_totp_secret, totp_provisioning_uri, totp_qr_code_data_url, verify_totp_code
 from app.models import User, UserTotpDevice
 
 FIRST_DEVICE_LABEL = "First authenticator"
@@ -87,10 +94,66 @@ def DevicePayload(Device: UserTotpDevice) -> dict[str, Any]:
     }
 
 
+def BackupCodesLeft(User_: User) -> int:
+    try:
+        return len(json.loads(User_.totp_backup_codes_json or "[]"))
+    except (TypeError, ValueError):
+        return 0
+
+
 def ListDevices(db: Session, User_: User) -> dict[str, Any]:
     Devices = ActiveDevices(db, User_)
     db.commit()
-    return {"enabled": bool(User_.totp_enabled), "devices": [DevicePayload(Device) for Device in Devices]}
+    return {
+        "enabled": bool(User_.totp_enabled),
+        "devices": [DevicePayload(Device) for Device in Devices],
+        "backupCodesLeft": BackupCodesLeft(User_) if User_.totp_enabled else 0,
+    }
+
+
+def RequireConfirmedTurnOff(db: Session, User_: User, Confirmed: bool) -> list[str]:
+    """Turning 2FA off removes every phone at once. With more than one phone
+    the caller must confirm it, having been shown which phones stop working."""
+    Labels = [Device.label for Device in ActiveDevices(db, User_)] if User_.totp_enabled else []
+    if len(Labels) > 1 and not Confirmed:
+        api_error(
+            409,
+            "PHONES_WOULD_BE_REMOVED",
+            f"Turning two-factor authentication off removes all {len(Labels)} phones ({', '.join(Labels)}). "
+            "Confirm that every one of them should stop working.",
+            {"phones": Labels},
+        )
+    return Labels
+
+
+def PhonesRemovedWhenTurnedOff(db: Session, User_: User) -> list[str]:
+    """The phones removed together when 2FA was last turned off, so turning
+    it back on can list who must be added again. Turning off removes every
+    active phone in one step with a single timestamp; removing one phone by
+    hand never leaves the list empty, so the latest batch is always the
+    turn-off."""
+    Removed = (
+        db.query(UserTotpDevice)
+        .filter(UserTotpDevice.user_id == User_.id, UserTotpDevice.confirmed_at.isnot(None), UserTotpDevice.removed_at.isnot(None))
+        .all()
+    )
+    if not Removed:
+        return []
+    Latest = max(_Aware(Row.removed_at) for Row in Removed)
+    Batch = [Row for Row in Removed if _Aware(Row.removed_at) == Latest]
+    Batch.sort(key=lambda Row: (_Aware(Row.confirmed_at) or Latest, Row.label))
+    return [Row.label for Row in Batch]
+
+
+def NewBackupCodes(db: Session, User_: User, *, Password: str | None) -> dict[str, Any]:
+    """A fresh set of backup codes; the old ones stop working. Phones are
+    untouched (this used to need 2FA turned off and on, which removed them)."""
+    _RequireEnabled(User_)
+    _RequirePassword(User_, Password)
+    Codes = generate_backup_codes()
+    User_.totp_backup_codes_json = json.dumps([hash_password(Code) for Code in Codes])
+    db.commit()
+    return {"backupCodes": Codes, **ListDevices(db, User_)}
 
 
 def VerifyLoginCode(db: Session, User_: User, Code: str) -> UserTotpDevice | None:
