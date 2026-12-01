@@ -197,6 +197,12 @@ def test_sending_a_new_template_by_hand_to_everyone_a_centre_a_batch_or_chosen_s
     body = next(part for part in _wa.sent[0]["components"] if part["type"] == "body")
     assert {p["parameter_name"]: p["text"] for p in body["parameters"]} == {"student_name": "Aarav Sen", "student_id": "MP-S1", "holiday_date": "25 Dec 2026", "occasion": "Christmas"}
     assert db.query(WhatsAppBroadcast).count() == 1
+    # Send To Parents shows past sends with a readable audience (2026-12-01).
+    ta.SendCustom(db, Name="holiday_notice", Audience={"kind": "BATCH", "batchId": "b1"}, Values=values, RequestId=None, Actor=admin)
+    ta.SendCustom(db, Name="holiday_notice", Audience={"kind": "CENTRE", "centreId": centre.id}, Values=values, RequestId=None, Actor=admin)
+    history = ta.ListBroadcasts(db)["items"]
+    assert {row["audienceLabel"] for row in history} == {"2 chosen students", "Batch: Saturday 10 am", f"Centre: {centre.name}"}
+    assert all(row["templateTitle"] and row["messages"] >= 1 for row in history)
 
 
 def test_hand_sends_need_values_approval_and_whatsapp_on_and_go_once_in_test_mode(_wa):

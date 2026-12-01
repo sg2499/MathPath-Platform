@@ -29,8 +29,10 @@ from app.services.competition_mock_generation_service import (
     MM_COMPETITION_LEVEL_REGISTRY,
     IM_COMPETITION_LEVEL_REGISTRY,
 )
+# 2026-12-01: YLM assessments keep their own 3-section registry; YLM mock
+# exams moved to 5 technique sections.
 from app.services.ylm_competition_mock_generation_service import (
-    YLM_COMPETITION_LEVEL_REGISTRY,
+    YLM_ASSESSMENT_LEVEL_REGISTRY,
 )
 
 
@@ -238,7 +240,7 @@ def test_ylm_full_http_round_trip(client):
     sections_payload = sections_resp.json()
     assert sections_payload["isSectionWise"] is True
     section_defs = sections_payload["sections"]
-    assert len(section_defs) == len(YLM_COMPETITION_LEVEL_REGISTRY["YLM-L1"]["sectionDefinitions"])
+    assert len(section_defs) == len(YLM_ASSESSMENT_LEVEL_REGISTRY["YLM-L1"]["sectionDefinitions"])
     assert len(section_defs) == 3
 
     distribution = _distribute_evenly(section_defs, 100)

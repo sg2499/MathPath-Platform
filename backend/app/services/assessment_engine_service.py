@@ -53,7 +53,7 @@ from app.services.competition_mock_generation_service import (
     _MmCompetitionAddLessConfig,
 )
 from app.services.pm_competition_mock_generation_service import (
-    PM_COMPETITION_LEVEL_REGISTRY,
+    PM_ASSESSMENT_LEVEL_REGISTRY,
     _generate_pm_l3_competition_batch,
     _generate_pm_l4_competition_batch,
 )
@@ -62,7 +62,7 @@ from app.services.bm_competition_mock_generation_service import (
     _generate_bm_competition_batch,
 )
 from app.services.ylm_competition_mock_generation_service import (
-    YLM_COMPETITION_LEVEL_REGISTRY,
+    YLM_ASSESSMENT_LEVEL_REGISTRY,
     _generate_ylm_competition_batch,
 )
 
@@ -76,9 +76,9 @@ _SECTION_WISE_ASSESSMENT_MODULES = {"IM", "MM", "PM", "BM", "YLM"}
 _SECTION_WISE_REGISTRIES: dict[str, dict[str, Any]] = {
     "IM": IM_COMPETITION_LEVEL_REGISTRY,
     "MM": MM_COMPETITION_LEVEL_REGISTRY,
-    "PM": PM_COMPETITION_LEVEL_REGISTRY,
+    "PM": PM_ASSESSMENT_LEVEL_REGISTRY,
     "BM": BM_COMPETITION_LEVEL_REGISTRY,
-    "YLM": YLM_COMPETITION_LEVEL_REGISTRY,
+    "YLM": YLM_ASSESSMENT_LEVEL_REGISTRY,
 }
 
 ASSESSMENT_VERSION_STATUSES = {"DRAFT", "PREVIEW", "PUBLISHED", "ARCHIVED"}

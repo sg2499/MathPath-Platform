@@ -26,8 +26,10 @@ from app.services.competition_mock_generation_service import (
     MM_COMPETITION_LEVEL_REGISTRY,
     IM_COMPETITION_LEVEL_REGISTRY,
 )
+# 2026-12-01: YLM assessments keep their own 3-section registry; YLM mock
+# exams moved to 5 technique sections.
 from app.services.ylm_competition_mock_generation_service import (
-    YLM_COMPETITION_LEVEL_REGISTRY,
+    YLM_ASSESSMENT_LEVEL_REGISTRY,
 )
 
 WEIGHTED_FAMILIES = {"SKILL_STACKER", "CONCEPT_DRILL"}
@@ -366,7 +368,7 @@ def test_ylm_module_joined_section_wise_assessment_pipeline(db_session):
     assert bp_service.is_section_wise_module("NOT_A_REAL_MODULE") is False
 
     registry = bp_service._SECTION_WISE_REGISTRIES.get("YLM")
-    assert registry is YLM_COMPETITION_LEVEL_REGISTRY
+    assert registry is YLM_ASSESSMENT_LEVEL_REGISTRY
     # 2026-08-12: YLM collapsed from 3 levels down to a single YLM-L1 level
     # covering all 32 lessons, matching the BM/MM one-level-per-module pattern.
     for level_code in ("YLM-L1",):

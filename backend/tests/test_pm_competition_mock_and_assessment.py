@@ -1,6 +1,10 @@
 """Regression coverage for PM-L1's competition mock exam + section-wise
 assessment workflow (2026-08-04).
 
+2026-12-01: PM-L1 MOCK EXAMS now have 5 technique sections (see
+PM_L1_MOCK_TITLES below); the 3-section design described next is kept for
+PM-L1 section-wise ASSESSMENTS only.
+
 Per explicit product decision, PM-L1 gets exactly 3 sections -- "Section 1 -
 Addition", "Section 2 - Subtraction", and "Section 3 - Add/Less" -- covering
 every addition/subtraction pattern taught across its 15 lessons (see
@@ -52,9 +56,20 @@ from app.services.competition_mock_generation_service import (
     GenerateCompetitionMockDraft,
 )
 from app.services.pm_competition_mock_generation_service import (
+    PM_ASSESSMENT_LEVEL_REGISTRY,
     PM_COMPETITION_LEVEL_REGISTRY,
     CollectPmCompetitionSectionLockedQuestions,
 )
+
+# 2026-12-01: PM-L1 MOCK EXAMS use 5 technique sections; PM-L1 section-wise
+# ASSESSMENTS keep the original 3 (PM_ASSESSMENT_LEVEL_REGISTRY).
+PM_L1_MOCK_TITLES = [
+    "Section 1 - Direct Addition & Subtraction",
+    "Section 2 - Addition Using Complements of 5",
+    "Section 3 - Subtraction Using Complements of 5",
+    "Section 4 - Addition Using Complements of 10",
+    "Section 5 - Subtraction Using Complements of 10",
+]
 
 
 @pytest.fixture()
@@ -87,8 +102,31 @@ def pm_level(db):
     return module, level, admin
 
 
-def test_pm_registry_has_exactly_three_sections():
+def test_pm_l1_mock_registry_has_the_five_technique_sections():
     registry = PM_COMPETITION_LEVEL_REGISTRY["PM-L1"]
+    assert [s["title"] for s in registry["sectionDefinitions"]] == PM_L1_MOCK_TITLES
+    pools = registry["sectionConceptPools"]
+    expected_templates = {
+        "PM_DIRECT": "DIRECT",
+        "PM_COMP5_ADDITION": "COMP5_ADD",
+        "PM_COMP5_SUBTRACTION": "COMP5_SUB",
+        "PM_COMP10_ADDITION": "COMP10_ADD",
+        "PM_COMP10_SUBTRACTION": "COMP10_SUB",
+    }
+    assert set(pools) == set(expected_templates)
+    for key, template in expected_templates.items():
+        assert pools[key], f"{key} concept pool must not be empty"
+        assert {spec["generationTemplate"] for spec in pools[key]} == {template}
+    # Every target taught at PM-L1 is covered: 1-4 for complements of 5, 1-9 for 10.
+    for key, targets in (("PM_COMP5_ADDITION", range(1, 5)), ("PM_COMP5_SUBTRACTION", range(1, 5)), ("PM_COMP10_ADDITION", range(1, 10)), ("PM_COMP10_SUBTRACTION", range(1, 10))):
+        assert sorted(t for spec in pools[key] for t in spec["targetNumbers"]) == list(targets)
+    # Direct: the native mixed add/less of Lessons 1-2, every digit pattern.
+    assert [spec["digitPattern"] for spec in pools["PM_DIRECT"]] == ["1D", "1D_AND_2D", "2D_FULL", "3D_HUNDREDS", "3D_FULL"]
+    assert {spec["operationFocus"] for spec in pools["PM_DIRECT"]} == {"ADD_LESS"}
+
+
+def test_pm_l1_assessment_registry_keeps_three_sections():
+    registry = PM_ASSESSMENT_LEVEL_REGISTRY["PM-L1"]
     section_defs = registry["sectionDefinitions"]
     assert [s["title"] for s in section_defs] == [
         "Section 1 - Addition", "Section 2 - Subtraction", "Section 3 - Add/Less",
@@ -108,7 +146,7 @@ def test_pm_add_less_pool_entries_produce_genuine_mixed_operations():
     from app.services.pm_competition_mock_generation_service import _build_pm_config
     from app.question_engine.pm import generate_pm_question_set
 
-    registry = PM_COMPETITION_LEVEL_REGISTRY["PM-L1"]
+    registry = PM_ASSESSMENT_LEVEL_REGISTRY["PM-L1"]
     pool = registry["sectionConceptPools"]["PM_ADD_LESS"]
     assert len(pool) == 6
     for spec in pool:
@@ -138,9 +176,9 @@ def test_every_pm_concept_pool_entry_can_generate_at_least_one_question():
     from app.services.pm_competition_mock_generation_service import _build_pm_config
     from app.question_engine.pm import generate_pm_question_set
 
-    registry = PM_COMPETITION_LEVEL_REGISTRY["PM-L1"]
     failures = []
-    for section_key, pool in registry["sectionConceptPools"].items():
+    pools = {**PM_ASSESSMENT_LEVEL_REGISTRY["PM-L1"]["sectionConceptPools"], **PM_COMPETITION_LEVEL_REGISTRY["PM-L1"]["sectionConceptPools"]}
+    for section_key, pool in pools.items():
         for spec in pool:
             config = _build_pm_config(spec, 1, f"TEST-{section_key}-{spec['title']}")
             try:
@@ -156,9 +194,9 @@ def test_collect_pm_section_locked_questions_splits_evenly_and_flat_one_mark(pm_
     _module, level, _admin = pm_level
     selected, coverage = CollectPmCompetitionSectionLockedQuestions(level, 60)
     assert len(selected) == 60
-    assert coverage["competitionStructure"] == "PM_3_SECTION_COMPETITION_MOCK_SECTION_LOCKED"
+    assert coverage["competitionStructure"] == "PM_5_SECTION_COMPETITION_MOCK_SECTION_LOCKED"
     section_counts = {row["sectionTitle"]: row["selectedQuestionCount"] for row in coverage["sections"]}
-    assert section_counts == {"Section 1 - Addition": 20, "Section 2 - Subtraction": 20, "Section 3 - Add/Less": 20}
+    assert section_counts == {title: 12 for title in PM_L1_MOCK_TITLES}
 
     signatures = set()
     for question in selected:
@@ -171,13 +209,13 @@ def test_collect_pm_section_locked_questions_splits_evenly_and_flat_one_mark(pm_
 def test_competition_mock_section_plan_for_pm_level(db, pm_level):
     _module, level, _admin = pm_level
     plan = CompetitionMockSectionPlan(db, LevelId=level.id, TotalQuestions=45)
-    assert plan["structure"] == "PM_3_SECTION_COMPETITION_MOCK"
+    assert plan["structure"] == "PM_SECTION_COMPETITION_MOCK"
     assert plan["moduleCode"] == "PM"
     assert plan["totalQuestions"] == 45
     counts = {s["sectionTitle"]: s["questionCount"] for s in plan["sections"]}
-    # 45 split across 3 sections: 15 + 15 + 15.
-    assert sum(counts.values()) == 45
-    assert len(counts) == 3
+    # 45 split across 5 sections: 9 each.
+    assert counts == {title: 9 for title in PM_L1_MOCK_TITLES}
+    assert all(s["marksPerQuestion"] == 1.0 and s["included"] for s in plan["sections"])
     assert all(s["locked"] for s in plan["sections"])
 
 
@@ -200,13 +238,13 @@ def test_generate_competition_mock_draft_for_pm_persists_flat_one_mark_questions
     )
     assert len(questions) == 40
     section_titles = sorted({q.section_title for q in questions})
-    assert section_titles == ["Section 1 - Addition", "Section 2 - Subtraction", "Section 3 - Add/Less"]
+    assert section_titles == PM_L1_MOCK_TITLES
     assert [q.question_number for q in questions] == list(range(1, 41))
 
 
 def test_pm_is_section_wise_and_flat_marks_metadata():
     assert bp_service.is_section_wise_module("PM") is True
-    registry_config = PM_COMPETITION_LEVEL_REGISTRY["PM-L1"]
+    registry_config = PM_ASSESSMENT_LEVEL_REGISTRY["PM-L1"]
     marks_meta = bp_service.section_marks_metadata("PM", registry_config)
     assert marks_meta == {
         "PM_ADDITION": {"isWeighted": False, "marksPerQuestion": 1.0},
