@@ -41,13 +41,13 @@ from app.services.competition_mock_generation_service import (
     MM_COMPETITION_LEVEL_REGISTRY,
 )
 from app.services.pm_competition_mock_generation_service import (
-    PM_COMPETITION_LEVEL_REGISTRY,
+    PM_ASSESSMENT_LEVEL_REGISTRY,
 )
 from app.services.bm_competition_mock_generation_service import (
     BM_COMPETITION_LEVEL_REGISTRY,
 )
 from app.services.ylm_competition_mock_generation_service import (
-    YLM_COMPETITION_LEVEL_REGISTRY,
+    YLM_ASSESSMENT_LEVEL_REGISTRY,
 )
 
 TOTAL_ASSESSMENT_MARKS = 100.0
@@ -71,9 +71,9 @@ SECTION_WISE_ASSESSMENT_MODULES = {"IM", "MM", "PM", "BM", "YLM"}
 _SECTION_WISE_REGISTRIES: dict[str, dict[str, Any]] = {
     "IM": IM_COMPETITION_LEVEL_REGISTRY,
     "MM": MM_COMPETITION_LEVEL_REGISTRY,
-    "PM": PM_COMPETITION_LEVEL_REGISTRY,
+    "PM": PM_ASSESSMENT_LEVEL_REGISTRY,
     "BM": BM_COMPETITION_LEVEL_REGISTRY,
-    "YLM": YLM_COMPETITION_LEVEL_REGISTRY,
+    "YLM": YLM_ASSESSMENT_LEVEL_REGISTRY,
 }
 
 

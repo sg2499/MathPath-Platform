@@ -7,6 +7,12 @@ other modules and levels"): every module gets fully dedicated curriculum
 logic so a failure or future change in one module's mock/assessment
 generation can never silently affect another.
 
+2026-12-01: MOCK EXAMS now use 5 technique sections (Direct Addition &
+Subtraction; Addition / Subtraction Using Complements of 5; Addition /
+Subtraction Using Complements of 10) -- see YLM_COMPETITION_LEVEL_REGISTRY.
+The 3-section design described below is kept unchanged for section-wise
+ASSESSMENTS only (YLM_ASSESSMENT_LEVEL_REGISTRY).
+
 Section design (Shailesh, 2026-08-11, originally negotiated per-level;
 2026-08-12: YLM collapsed from 3 levels down to a single YLM-L1 level
 covering all 32 lessons, matching the BM/MM one-level-per-module pattern --
@@ -121,7 +127,10 @@ def _ylm_pool_from_lessons(lesson_numbers: list[int], level_code: str) -> list[d
     return [_ylm_concept_spec_from_lesson(lesson_number, level_code) for lesson_number in lesson_numbers]
 
 
-YLM_COMPETITION_SECTION_DEFINITIONS: list[dict[str, Any]] = [
+# 2026-12-01: these 3 sections are now used by section-wise ASSESSMENTS
+# only (YLM_ASSESSMENT_LEVEL_REGISTRY below). Mock exams moved to the 5
+# technique sections further down (YLM_COMPETITION_LEVEL_REGISTRY).
+YLM_ASSESSMENT_SECTION_DEFINITIONS: list[dict[str, Any]] = [
     {"key": "YLM_ADDITION", "number": 1, "title": "Section 1 - Addition"},
     {"key": "YLM_SUBTRACTION", "number": 2, "title": "Section 2 - Subtraction"},
     {"key": "YLM_ADD_LESS", "number": 3, "title": "Section 3 - Add/Less"},
@@ -237,12 +246,95 @@ YLM_LESSON_32_ADD_LESS_POOL: list[dict[str, Any]] = [
     },
 ]
 
-YLM_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
+YLM_ASSESSMENT_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
     "YLM_ADDITION": _ylm_pool_from_lessons(YLM_ADDITION_LESSONS, "YLM-L1") + YLM_LESSON_32_ADDITION_POOL,
     "YLM_SUBTRACTION": _ylm_pool_from_lessons(YLM_SUBTRACTION_LESSONS, "YLM-L1"),
     "YLM_ADD_LESS": _ylm_pool_from_lessons(YLM_ADD_LESS_LESSONS, "YLM-L1") + YLM_LESSON_32_ADD_LESS_POOL,
 }
 
+# Section-wise assessments (assessment_blueprint_service.py /
+# assessment_engine_service.py) read this registry, so their sections are
+# exactly what they were before 2026-12-01 and every saved blueprint
+# (e.g. the live "YLM_TEST", 40/40/20 on these 3 keys) keeps working.
+YLM_ASSESSMENT_LEVEL_REGISTRY: dict[str, dict[str, Any]] = {
+    "YLM-L1": {
+        "sectionDefinitions": YLM_ASSESSMENT_SECTION_DEFINITIONS,
+        "sectionConceptPools": YLM_ASSESSMENT_SECTION_CONCEPT_POOLS,
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Mock exams: 5 technique sections (2026-12-01, the centre admin via
+# Shailesh: "Sections for Mock to be added for YLM & PM 1 -- Direct addition
+# & Subtraction, Addition using complements of 5, Subtraction using
+# complements of 5, Addition using complements of 10, Subtraction using
+# complements of 10"; mock exams only, assessments unchanged).
+#
+# Each section pools the lessons that teach exactly that technique, plus a
+# Lesson 32 (final revision) entry of the same technique at 2-digit range.
+# The mixed revision Lessons 7, 12 and 13 are left out on purpose: their
+# sheets alternate plain direct sums with complement sums (see
+# REVISION_TEMPLATE_SCHEDULES in question_engine/ylm/operands.py), so they
+# would put plain direct sums into a complement section. Everything they
+# revise is already taught by Lessons 1-6 and 8-11, so no pattern is lost.
+# Every Lesson 32 complement entry REQUIRES its technique's bead movement
+# (requiredMovementTypes), so it can never produce a direct-only sum.
+# Capacity checked 2026-12-01: each section alone fills a 100-question mock.
+# ---------------------------------------------------------------------------
+
+def _ylm_lesson_32_entry(title: str, template: str, operation_focus: str) -> dict[str, Any]:
+    """A Lesson 32 revision entry locked to one technique (same shape and
+    lesson_number=0 bypass as the YLM_LESSON_32_* pools above)."""
+    allowed = ["DIRECT"] if template == "DIRECT" else ["DIRECT", template]
+    return {
+        "title": f"Lesson 32 Revision Pool: {title}",
+        "levelCode": "YLM-L1",
+        "conceptFamily": "MIXED_REVISION",
+        "operationFocus": operation_focus,
+        "abacusRule": None,
+        "targetNumbers": [],
+        "placeValue": "MIXED",
+        "digitPattern": "1D_AND_2D",
+        "rows": 3,
+        "generationTemplate": template,
+        "revisionTemplates": [],
+        "allowNegativeOperands": True,
+        "allowNegativeAnswer": False,
+        "allowedMovementTypes": allowed,
+        "requiredMovementTypes": [] if template == "DIRECT" else [template],
+    }
+
+
+YLM_COMPETITION_SECTION_DEFINITIONS: list[dict[str, Any]] = [
+    {"key": "YLM_DIRECT", "number": 1, "title": "Section 1 - Direct Addition & Subtraction"},
+    {"key": "YLM_COMP5_ADDITION", "number": 2, "title": "Section 2 - Addition Using Complements of 5"},
+    {"key": "YLM_COMP5_SUBTRACTION", "number": 3, "title": "Section 3 - Subtraction Using Complements of 5"},
+    {"key": "YLM_COMP10_ADDITION", "number": 4, "title": "Section 4 - Addition Using Complements of 10"},
+    {"key": "YLM_COMP10_SUBTRACTION", "number": 5, "title": "Section 5 - Subtraction Using Complements of 10"},
+]
+
+# Lessons per mock section (YLM_LESSON_RULES in question_engine/ylm/config.py).
+YLM_MOCK_SECTION_LESSONS: dict[str, list[int]] = {
+    "YLM_DIRECT": [1, 2],
+    "YLM_COMP5_ADDITION": [3, 4, 5, 6],
+    "YLM_COMP5_SUBTRACTION": [8, 9, 10, 11],
+    "YLM_COMP10_ADDITION": [14, 15, 16, 17, 18, 19, 20, 21, 22],
+    "YLM_COMP10_SUBTRACTION": [23, 24, 25, 26, 27, 28, 29, 30, 31],
+}
+
+YLM_MOCK_SECTION_LESSON_32_ENTRIES: dict[str, dict[str, Any]] = {
+    "YLM_DIRECT": _ylm_lesson_32_entry("Direct Add/Less", "DIRECT", "ADD_LESS"),
+    "YLM_COMP5_ADDITION": _ylm_lesson_32_entry("Complement of 5 Addition", "COMP5_ADD", "ADDITION"),
+    "YLM_COMP5_SUBTRACTION": _ylm_lesson_32_entry("Complement of 5 Subtraction", "COMP5_SUB", "SUBTRACTION"),
+    "YLM_COMP10_ADDITION": _ylm_lesson_32_entry("Complement of 10 Addition", "COMP10_ADD", "ADDITION"),
+    "YLM_COMP10_SUBTRACTION": _ylm_lesson_32_entry("Complement of 10 Subtraction", "COMP10_SUB", "SUBTRACTION"),
+}
+
+YLM_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
+    Key: _ylm_pool_from_lessons(Lessons, "YLM-L1") + [YLM_MOCK_SECTION_LESSON_32_ENTRIES[Key]]
+    for Key, Lessons in YLM_MOCK_SECTION_LESSONS.items()
+}
 
 YLM_COMPETITION_LEVEL_REGISTRY: dict[str, dict[str, Any]] = {
     "YLM-L1": {

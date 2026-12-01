@@ -242,3 +242,21 @@ export async function previewWhatsAppSend(name: string, audience: Audience, valu
 export async function sendWhatsAppTemplate(name: string, audience: Audience, values: Record<string, string>, requestId: string): Promise<{ broadcastId: string; students: number; messages: number; testMode: boolean; repeated: boolean }> {
   return (await api.post(`${BASE}/templates/${encodeURIComponent(name)}/send`, { audience, values, requestId })).data;
 }
+
+// 2026-12-01: Send To Parents shows the hand sends made so far.
+export type WhatsAppBroadcast = {
+  id: string;
+  template: string;
+  templateTitle: string;
+  audience: "ALL" | "CENTRE" | "BATCH" | "STUDENTS" | string;
+  audienceLabel: string;
+  students: number;
+  messages: number;
+  testMode: boolean;
+  createdAt: string | null;
+  createdBy: string | null;
+};
+
+export async function listWhatsAppBroadcasts(): Promise<{ items: WhatsAppBroadcast[] }> {
+  return (await api.get<{ items: WhatsAppBroadcast[] }>(`${BASE}/broadcasts`)).data;
+}

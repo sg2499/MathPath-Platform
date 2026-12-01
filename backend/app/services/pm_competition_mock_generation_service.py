@@ -5,6 +5,12 @@ product decision (2026-08-04): every module gets fully dedicated curriculum
 logic so a failure or future change in one module's mock/assessment
 generation can never silently affect another.
 
+2026-12-01: PM-L1 MOCK EXAMS now use 5 technique sections (Direct
+Addition & Subtraction; Addition / Subtraction Using Complements of 5;
+Addition / Subtraction Using Complements of 10) -- see
+PM_L1_MOCK_SECTION_DEFINITIONS. The 3-section design described next is
+kept for PM-L1 section-wise ASSESSMENTS only (PM_ASSESSMENT_LEVEL_REGISTRY).
+
 PM-L1 has exactly 3 sections (Section 1 - Addition, Section 2 -
 Subtraction, Section 3 - Add/Less), covering every addition/subtraction
 pattern taught across its 15 lessons (see
@@ -150,10 +156,62 @@ PM_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
     "PM_ADD_LESS": _add_less_pool(),
 }
 
+# 2026-12-01: the 3 sections above (Addition / Subtraction / Add/Less) are
+# now used by PM-L1 section-wise ASSESSMENTS only -- see
+# PM_ASSESSMENT_LEVEL_REGISTRY at the end of this file. PM-L1 MOCK EXAMS use
+# the 5 technique sections below.
+PM_L1_ASSESSMENT_LEVEL_CONFIG: dict[str, Any] = {
+    "sectionDefinitions": PM_COMPETITION_SECTION_DEFINITIONS,
+    "sectionConceptPools": PM_COMPETITION_SECTION_CONCEPT_POOLS,
+}
+
+
+# ---------------------------------------------------------------------------
+# PM-L1 mock exams: 5 technique sections (2026-12-01, the centre admin via
+# Shailesh: "Direct addition & Subtraction, Addition using complements of 5,
+# Subtraction using complements of 5, Addition using complements of 10,
+# Subtraction using complements of 10"; mock exams only).
+#
+#   1 Direct     -- Lessons 1-2's native mixed direct add/less, every digit
+#                   pattern they teach (1D, ones & tens, 2D, round hundreds,
+#                   3D). The pure "direct addition only / subtraction only"
+#                   entries of the old Addition/Subtraction sections are not
+#                   used: Lessons 1-2 teach direct sums as add/less.
+#   2 / 3        -- Complement of 5, adding / subtracting 1-4 (Lessons 3-10,
+#                   DPS 1-2).
+#   4 / 5        -- Complement of 10, adding / subtracting 1-9 (Lessons 3-15,
+#                   DPS 3-4).
+# Lesson 11 DPS5 (add/less of 5 mixing both complement-of-10 directions)
+# fits no single section; its addition and subtraction of 5 are already in
+# sections 4 and 5. Capacity checked 2026-12-01: each section alone fills a
+# 100-question mock.
+# ---------------------------------------------------------------------------
+
+PM_L1_MOCK_SECTION_DEFINITIONS: list[dict[str, Any]] = [
+    {"key": "PM_DIRECT", "number": 1, "title": "Section 1 - Direct Addition & Subtraction"},
+    {"key": "PM_COMP5_ADDITION", "number": 2, "title": "Section 2 - Addition Using Complements of 5"},
+    {"key": "PM_COMP5_SUBTRACTION", "number": 3, "title": "Section 3 - Subtraction Using Complements of 5"},
+    {"key": "PM_COMP10_ADDITION", "number": 4, "title": "Section 4 - Addition Using Complements of 10"},
+    {"key": "PM_COMP10_SUBTRACTION", "number": 5, "title": "Section 5 - Subtraction Using Complements of 10"},
+]
+
+
+def _entries_with_template(pool: list[dict[str, Any]], template: str) -> list[dict[str, Any]]:
+    return [dict(entry) for entry in pool if entry.get("generationTemplate") == template]
+
+
+PM_L1_MOCK_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
+    "PM_DIRECT": _entries_with_template(_add_less_pool(), "DIRECT"),
+    "PM_COMP5_ADDITION": _entries_with_template(_addition_pool(), "COMP5_ADD"),
+    "PM_COMP5_SUBTRACTION": _entries_with_template(_subtraction_pool(), "COMP5_SUB"),
+    "PM_COMP10_ADDITION": _entries_with_template(_addition_pool(), "COMP10_ADD"),
+    "PM_COMP10_SUBTRACTION": _entries_with_template(_subtraction_pool(), "COMP10_SUB"),
+}
+
 PM_COMPETITION_LEVEL_REGISTRY: dict[str, dict[str, Any]] = {
     "PM-L1": {
-        "sectionDefinitions": PM_COMPETITION_SECTION_DEFINITIONS,
-        "sectionConceptPools": PM_COMPETITION_SECTION_CONCEPT_POOLS,
+        "sectionDefinitions": PM_L1_MOCK_SECTION_DEFINITIONS,
+        "sectionConceptPools": PM_L1_MOCK_SECTION_CONCEPT_POOLS,
     },
 }
 
@@ -1626,9 +1684,19 @@ def CollectPmCompetitionSectionLockedQuestions(
     CoveragePayload = {
         "targetQuestionCount": TargetQuestionCount,
         "selectedQuestionCount": len(Selected),
-        "competitionStructure": "PM_3_SECTION_COMPETITION_MOCK_SECTION_LOCKED",
+        "competitionStructure": "PM_5_SECTION_COMPETITION_MOCK_SECTION_LOCKED",
         "sectionCount": len(SectionCoverage),
         "sections": SectionCoverage,
         "generationErrors": [],
     }
     return Selected, CoveragePayload
+
+
+# Section-wise assessments (assessment_blueprint_service.py /
+# assessment_engine_service.py) read this registry: every PM level exactly
+# as its mocks, except PM-L1, which keeps its 3 assessment sections
+# (2026-12-01: the 5 technique sections are for mock exams only).
+PM_ASSESSMENT_LEVEL_REGISTRY: dict[str, dict[str, Any]] = {
+    **PM_COMPETITION_LEVEL_REGISTRY,
+    "PM-L1": PM_L1_ASSESSMENT_LEVEL_CONFIG,
+}

@@ -107,7 +107,8 @@ def test_small_total_starts_with_high_mark_section_left_out(db, bm):
 def test_flat_level_shares_total_marks_evenly(db, pm1):
     level, _ = pm1
     plan = CompetitionMockSectionPlan(db, LevelId=level.id, TotalQuestions=40, TotalMarks=40)
-    assert [s["questionCount"] for s in plan["sections"]] == [14, 13, 13]
+    # PM-L1 mocks have 5 technique sections since 2026-12-01.
+    assert [s["questionCount"] for s in plan["sections"]] == [8, 8, 8, 8, 8]
     assert {s["defaultMarksPerQuestion"] for s in plan["sections"]} == {1}
 
 
@@ -136,7 +137,7 @@ def test_custom_marks_and_left_out_section(db, bm):
 def test_flat_level_with_custom_marks(db, pm1):
     level, admin = pm1
     plan = CompetitionMockSectionPlan(db, LevelId=level.id, TotalQuestions=40, TotalMarks=40)
-    rows = _rows(plan, s0=(10, 2), s1=(10, 1), s2=(10, 1))    # 20 + 10 + 10 = 40
+    rows = _rows(plan, s0=(10, 2), s1=(10, 1), s2=(10, 1), s3=(0, None), s4=(0, None))    # 20 + 10 + 10 = 40
     exam = GenerateCompetitionMockDraft(db, LevelId=level.id, CreatedBy=admin, TotalMarks=40, SectionPlan=rows)
     marks = [q.marks for q in _questions(db, exam["mockExamId"])]
     assert exam["totalQuestions"] == 30 and exam["totalMarks"] == 40 and sum(marks) == 40
@@ -146,7 +147,7 @@ def test_flat_level_with_custom_marks(db, pm1):
 def test_uniform_marks_are_recorded_on_the_exam(db, pm1):
     level, admin = pm1
     plan = CompetitionMockSectionPlan(db, LevelId=level.id, TotalQuestions=40, TotalMarks=40)
-    rows = _rows(plan, s0=(7, 2), s1=(7, 2), s2=(6, 2))
+    rows = _rows(plan, s0=(4, 2), s1=(4, 2), s2=(4, 2), s3=(4, 2), s4=(4, 2))
     exam = GenerateCompetitionMockDraft(db, LevelId=level.id, CreatedBy=admin, TotalMarks=40, SectionPlan=rows)
     assert exam["marksPerQuestion"] == 2
 

@@ -413,12 +413,35 @@ def SendCustom(
     return {"broadcastId": BroadcastId, "students": len(Students), "messages": Queued, "testMode": bool(Settings_.test_mode), "repeated": False}
 
 
+def _AudienceLabel(Db: Session, Kind: str, AudienceJson: str | None) -> str:
+    """'Everyone', 'Centre: Laketown', 'Batch: Sat 10 AM' or 'Chosen students'
+    for the Send To Parents history (2026-12-01)."""
+    try:
+        Audience = json.loads(AudienceJson or "{}") or {}
+    except (TypeError, ValueError):
+        Audience = {}
+    Kind = (Kind or "").upper()
+    if Kind == "ALL":
+        return "Everyone"
+    if Kind == "CENTRE":
+        Centre = Db.get(PaymentCentre, str(Audience.get("centreId") or "")) if Audience.get("centreId") else None
+        return f"Centre: {Centre.name}" if Centre else "A centre"
+    if Kind == "BATCH":
+        Row = Db.get(Batch, str(Audience.get("batchId") or "")) if Audience.get("batchId") else None
+        return f"Batch: {Row.batch_name}" if Row else "A batch"
+    if Kind == "STUDENTS":
+        Count = len(Audience.get("studentIds") or [])
+        return f"{Count} chosen {'student' if Count == 1 else 'students'}" if Count else "Chosen students"
+    return Kind.title() or "—"
+
+
 def ListBroadcasts(Db: Session, *, Limit: int = 20) -> dict[str, Any]:
     Rows = Db.query(WhatsAppBroadcast).order_by(WhatsAppBroadcast.created_at.desc()).limit(max(1, min(100, Limit))).all()
     Titles = {Item.name: Item.title for Item in wa_templates.EffectiveAll(Db)}
     Users = {Row.id: Row.full_name for Row in Db.query(User).filter(User.id.in_({Row.created_by_user_id for Row in Rows if Row.created_by_user_id} or {"-"})).all()}
     return {"items": [{
         "id": Row.id, "template": Row.template, "templateTitle": Titles.get(Row.template, Row.template), "audience": Row.audience,
+        "audienceLabel": _AudienceLabel(Db, Row.audience, getattr(Row, "audience_json", None)),
         "students": Row.students, "messages": Row.messages, "testMode": bool(Row.test_mode),
         "createdAt": (Row.created_at if Row.created_at is None or Row.created_at.tzinfo else Row.created_at.replace(tzinfo=timezone.utc)).isoformat() if Row.created_at else None,
         "createdBy": Users.get(Row.created_by_user_id),
