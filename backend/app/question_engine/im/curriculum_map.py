@@ -105,12 +105,17 @@ def _SQ(count: int = 10, *, visual: bool = True) -> dict:
 
 
 def _SS(count: int = 2, *, fixed_times: int | None = None,
-        add_range: tuple[int, int] | None = None, linear: bool = False) -> dict:
+        add_range: tuple[int, int] | None = None, linear: bool = False,
+        times_range: tuple[int, int] | None = None, add_digits: tuple[int, int] | None = None) -> dict:
     flags: dict[str, Any] = {}
     if fixed_times is not None:
         flags["fixedTimes"] = fixed_times
     if add_range is not None:
         flags["addRange"] = add_range
+    if times_range is not None:
+        flags["timesRange"] = times_range
+    if add_digits is not None:
+        flags["addDigits"] = add_digits
     if linear:
         # IM-L2 only: its workbook's real Skill Stacker answer is a plain
         # product, ADD x TIMES -- not the ADD x 2^(TIMES-1) doubling formula
@@ -764,11 +769,18 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
 #     Shailesh as workbook noise, not a real section, and dropped entirely.
 # =============================================================================
 
+# IM-L1 Skill Stacker (Visual), every lesson (teachers' feedback, 1 Dec 2026,
+# via Shailesh: "skill stacker visual sums should have max 3 digits, add 5 to
+# 10 times max"; preferably 2 to 3 digits, never more). Replaces the
+# workbook's 9,000-42,000 x 5/6. Still the plain-product formula (ADD x TIMES).
+_IM_L1_SKILL_STACKER: dict[str, Any] = {"linear": True, "add_digits": (2, 3), "times_range": (5, 10)}
+
+
 _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
     1: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=0, magnitude_max=0),
-            _SS(fixed_times=5, linear=True, add_range=(9000, 12000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(15000, 18000), whole_less_range=(4000, 5500))],
         2: [_MUL(3, 1, visual=False), _DIV(4, 1, visual=False)],
         3: [_MUL(2, 1, visual=True), _DIV(3, 1, visual=True)],
@@ -780,7 +792,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
     2: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=0, magnitude_max=4),
-            _SS(fixed_times=5, linear=True, add_range=(16000, 19000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(19000, 22000), whole_less_range=(1500, 2500))],
         # L1 FINDING: the workbook's own header for the right-hand block reads
         # "3D / 1D (Visual)", but the real cell data is 4-digit throughout
@@ -801,7 +813,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
     3: {
         1: [_AL("Add/Less (Abacus)", decimal=False, visual=False,
                 row_count=4, magnitude_min=1000, magnitude_max=9999),
-            _SS(fixed_times=5, linear=True, add_range=(17500, 20000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(21000, 24000), whole_less_range=(4000, 5000))],
         2: [_MUL(2, 1, visual=True), _DIV(3, 1, visual=True)],
         3: [_MUL(2, 1, visual=True), _DIV(3, 1, visual=True)],
@@ -815,7 +827,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
     4: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=0, magnitude_max=9),
-            _SS(fixed_times=5, linear=True, add_range=(19500, 22000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(24000, 27000), whole_less_range=(4500, 5500))],
         2: [_MUL(2, 1, visual=True), _DIV(3, 1, visual=True)],
         3: [_MUL(3, 1, visual=False), _MUL(2, 1, visual=True)],
@@ -839,7 +851,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
     6: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=2, magnitude_max=19),
-            _SS(fixed_times=5, linear=True, add_range=(26500, 30000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(25500, 28000), whole_less_range=(6500, 7500))],
         2: [_MUL(3, 1, visual=False), _DIV(3, 1, visual=True)],
         3: [_MUL(2, 1, visual=True), _DIV(4, 1, visual=False)],
@@ -868,7 +880,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
                    division_digits=(3, 1))],
         4: [_AL("Add / Less (Visual)", decimal=False, visual=True,
                 row_count=3, magnitude_min=100, magnitude_max=950),
-            _SS(fixed_times=5, linear=True, add_range=(30000, 34000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(27500, 30000), whole_less_range=(7500, 8500))],
         5: [_MUL(3, 1, visual=False), _DIV(4, 1, visual=False)],
     },
@@ -879,7 +891,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
         # override, same technique as L4's "mixed spread" corrections.
         2: [_AL("Add / Less (Abacus)", decimal=False, visual=False,
                 row_count=3, magnitude_min=1985, magnitude_max=16529),
-            _SS(fixed_times=5, linear=True, add_range=(34000, 37000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(29000, 31500), whole_less_range=(6000, 7000))],
         3: [_AL("Decimal Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=3, magnitude_min=1, magnitude_max=9), _DIV(3, 1, visual=True)],
@@ -894,7 +906,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
         3: [_DIV(3, 1, visual=True), _DIV(4, 1, visual=False)],
         4: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=3, magnitude_max=83),
-            _SS(fixed_times=6, linear=True, add_range=(38000, 41000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(34500, 37000), whole_less_range=(7500, 8500))],
         5: [_MUL(2, 1, visual=True), _DIV(4, 1, visual=False)],
     },
@@ -904,7 +916,7 @@ _IM_L1_MAP: dict[int, dict[int, list[dict]]] = {
         2: [_MUL(3, 1, visual=False), _MUL(4, 1, visual=False)],
         3: [_DIV(3, 1, visual=False), _MUL(4, 1, visual=False)],
         4: [_DIV(3, 1, visual=False),
-            _SS(fixed_times=6, linear=True, add_range=(39500, 42000)),
+            _SS(**_IM_L1_SKILL_STACKER),
             _CD(whole_from_range=(34500, 37000), whole_less_range=(9000, 10000))],
         5: [_AL("Decimal Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=4, magnitude_max=78),

@@ -343,6 +343,8 @@ PM_COMPETITION_LEVEL_REGISTRY["PM-L2"] = {
 # ---------------------------------------------------------------------------
 # PM-L3 -- added 2026-08-06, Shailesh. Five sections, a genuinely different
 # shape from both PM-L1 (operation-direction split) and PM-L2 (Abacus/Visual
+# [2026-12-01: Section 4 is now "BODMAS" only -- the division half was
+# removed with Lesson 10's division sums, on the teachers' feedback.]
 # Add/Less + one Concept Drill section): "Section 1 - Add/Less (Abacus),
 # Section 2 - Add/Less (Visual), Section 3 - Multiplication (Abacus AND
 # Visual pooled together -- Shailesh's explicit instruction), Section 4 -
@@ -391,7 +393,10 @@ PM_L3_COMPETITION_SECTION_DEFINITIONS: list[dict[str, Any]] = [
     {"key": "PM_L3_ADD_LESS_ABACUS", "number": 1, "title": "Section 1 - Add/Less (Abacus)"},
     {"key": "PM_L3_ADD_LESS_VISUAL", "number": 2, "title": "Section 2 - Add/Less (Visual)"},
     {"key": "PM_L3_MULTIPLICATION", "number": 3, "title": "Section 3 - Multiplication"},
-    {"key": "PM_L3_DIVISION_BODMAS", "number": 4, "title": "Section 4 - Division & BODMAS"},
+    # 2026-12-01: BODMAS only -- PM-L3 no longer has division sums (Lesson
+    # 10 DPS3 was its only one). The key is kept so mocks and assessment
+    # blueprints already saved against it stay valid.
+    {"key": "PM_L3_DIVISION_BODMAS", "number": 4, "title": "Section 4 - BODMAS"},
     {"key": "PM_L3_CONCEPT_DRILL", "number": 5, "title": "Section 5 - Concept Drill"},
 ]
 
@@ -467,7 +472,9 @@ _PM_L3_ABACUS_POOL, _PM_L3_VISUAL_POOL, _PM_L3_MULTIPLY_POOL = _pm_l3_addless_an
 # _generate_pm_l3_competition_batch below), so the "one concept" the even
 # split sees still produces the level's full template variety.
 PM_L3_DIVISION_BODMAS_POOL: list[dict[str, Any]] = [
-    {"title": "3D ÷ 1D Division", "conceptFamily": "PM_L3_DIVISION", "divisorMin": 2, "divisorMax": 9, "dividendMin": 100, "dividendMax": 999},
+    # 2026-12-01 (teachers' feedback): the "3D ÷ 1D Division" entry is
+    # removed with Lesson 10's division sums; Section 4 is BODMAS only, for
+    # mocks and assessments alike.
     {"title": "BODMAS", "conceptFamily": "BODMAS", "bodmasTemplate": "MIXED"},
 ]
 

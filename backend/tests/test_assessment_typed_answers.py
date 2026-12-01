@@ -9,8 +9,8 @@ the Annual Competition. These tests lock in:
   practice sheets and the Annual Competition use; clearing an answer removes it;
 - an old multiple-choice answer (option id) is still graded as before;
 - the attempt and the brief carry the paper's sections in question order;
-- PM-L3's assessment Section 4 is BODMAS only, while mocks keep Division &
-  BODMAS (shared registry untouched).
+- PM-L3's assessment Section 4 is BODMAS only. Since 2026-12-01 its mocks
+  are too (Lesson 10's division sums were removed on the teachers' feedback).
 """
 from __future__ import annotations
 
@@ -106,11 +106,12 @@ def test_pm_l3_assessment_section4_is_bodmas_only(db, setup):
     assert not [q for q in questions if q.concept_tag == "PM_L3_DIVISION"]
 
 
-def test_pm_l3_mock_registry_still_has_division_and_bodmas():
+def test_pm_l3_mock_section4_is_bodmas_only_too():
+    # 2026-12-01: the key is kept so saved mocks/blueprints stay valid.
     config = PM_COMPETITION_LEVEL_REGISTRY["PM-L3"]
     titles = {d["key"]: d["title"] for d in config["sectionDefinitions"]}
-    assert titles["PM_L3_DIVISION_BODMAS"] == "Section 4 - Division & BODMAS"
-    assert [c["conceptFamily"] for c in config["sectionConceptPools"]["PM_L3_DIVISION_BODMAS"]] == ["PM_L3_DIVISION", "BODMAS"]
+    assert titles["PM_L3_DIVISION_BODMAS"] == "Section 4 - BODMAS"
+    assert [c["conceptFamily"] for c in config["sectionConceptPools"]["PM_L3_DIVISION_BODMAS"]] == ["BODMAS"]
 
 
 def test_every_generated_answer_is_typeable(db, setup):

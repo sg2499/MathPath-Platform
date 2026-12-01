@@ -82,6 +82,17 @@ def _ValidateSkillStacker(Config: IMConfig, Operands: list, Operators: list[str]
     if AddValue <= 0 or Times <= 0:
         return False
     GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
+    # IM-L1 (2026-12-01): a TIMES range and an ADD digit width are hard limits
+    # wherever they are set -- a question outside them is rejected, never shown.
+    TimesRange = GeneratorConfig.get("timesRange")
+    if TimesRange and not int(TimesRange[0]) <= Times <= int(TimesRange[1]):
+        return False
+    AddDigits = GeneratorConfig.get("addDigits")
+    if AddDigits:
+        if AddValue != AddValue.to_integral_value():
+            return False
+        if not 10 ** (int(AddDigits[0]) - 1) <= AddValue <= 10 ** int(AddDigits[1]) - 1:
+            return False
     if GeneratorConfig.get("skillStackerLinear"):
         # IM-L2 only: TIMES is a small fixed constant (5 for Lessons 1-8, 6
         # for Lessons 9-10, audit 2026-07-18) -- not L3/L4's 8-15 doubling

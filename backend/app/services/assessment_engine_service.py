@@ -565,20 +565,12 @@ def SectionWiseLevelConfig(ModuleCode: str, LevelItem: Level | None) -> dict[str
     return ApplyAssessmentSectionOverrides(ModuleCode, LevelCode, Config)
 
 
-# Assessment-only changes to a level's mock section structure (2026-10-11,
-# Shailesh). An assessment must only test what the level's own practice sheets
-# teach. PM-L3's mock Section 4 is "Division & BODMAS", but division appears in
-# a single practice sheet (Lesson 10, DPS 3), so the assessment's Section 4 is
-# BODMAS only. Mocks and the Annual Competition keep the shared registry
-# unchanged; the section KEY is kept so blueprints already saved stay valid.
-_ASSESSMENT_SECTION_OVERRIDES: dict[tuple[str, str], dict[str, dict[str, Any]]] = {
-    ("PM", "PM-L3"): {
-        "PM_L3_DIVISION_BODMAS": {
-            "title": "Section 4 - BODMAS",
-            "pool": [{"title": "BODMAS", "conceptFamily": "BODMAS", "bodmasTemplate": "MIXED"}],
-        },
-    },
-}
+# Assessment-only changes to a level's mock section structure. Empty since
+# 2026-12-01: PM-L3's override (Section 4 BODMAS only, added 2026-10-11 because
+# division appeared in a single practice sheet) moved into the shared registry
+# itself when the teachers had that division removed, so mocks and assessments
+# now agree. Kept as the hook for any future assessment-only difference.
+_ASSESSMENT_SECTION_OVERRIDES: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
 
 
 def ApplyAssessmentSectionOverrides(ModuleCode: str | None, LevelCode: str | None, Config: dict[str, Any]) -> dict[str, Any]:

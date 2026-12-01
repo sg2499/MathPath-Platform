@@ -423,7 +423,12 @@ def GenerateSquares(Config: IMConfig, Rng: random.Random, QuestionNumber: int) -
 def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float], list[str], Decimal, dict]:
     GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
     FixedTimes = GeneratorConfig.get("fixedTimes")
-    if FixedTimes:
+    TimesRange = GeneratorConfig.get("timesRange")
+    if TimesRange:
+        # IM-L1 (teachers' feedback, 2026-12-01): "add 5 to 10 times max" --
+        # a fresh TIMES from the range for every question.
+        Times = Rng.randint(int(TimesRange[0]), int(TimesRange[1]))
+    elif FixedTimes:
         # IM-L3's workbook literally never varies TIMES -- every Skill Stacker
         # instance across all 12 lessons uses TIMES=10 (IM3 Lvl 7 New.xlsx
         # audit, 2026-07-17). curriculum_map.py sets fixedTimes=10 for L3.
@@ -446,7 +451,15 @@ def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: i
     LinearFormula = bool(GeneratorConfig.get("skillStackerLinear"))
 
     AddRange = GeneratorConfig.get("addRange")
-    if AddRange:
+    AddDigits = GeneratorConfig.get("addDigits")
+    if AddDigits:
+        # IM-L1 (teachers' feedback, 2026-12-01): "max 3 digits, preferably 2
+        # to 3 digits, never more" -- the digit count is picked first (2 or 3
+        # equally often), then a value of exactly that many digits, so both
+        # widths really appear instead of 3-digit numbers swamping 2-digit.
+        Digits = Rng.randint(int(AddDigits[0]), int(AddDigits[1]))
+        AddValue = Decimal(Rng.randint(10 ** (Digits - 1), 10 ** Digits - 1))
+    elif AddRange:
         AddValue = Decimal(Rng.randint(int(AddRange[0]), int(AddRange[1])))
     elif Rng.random() < 0.4:
         AddValue = Decimal(Rng.randint(400, 8000)) / Decimal(100)  # e.g. 4.00-80.00

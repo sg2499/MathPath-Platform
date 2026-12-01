@@ -224,7 +224,9 @@ def test_pm_l3_assessment_totals_100_marks_concept_drill_weighted(db, pm_l3_leve
             assert md.get("questionMarks") == 1.0
 
 
-def test_pm_l3_mock_section4_splits_division_then_bodmas_sequentially(db, pm_l3_level):
+def test_pm_l3_mock_section4_is_bodmas_only(db, pm_l3_level):
+    """2026-12-01: Section 4 was Division then BODMAS; the division half was
+    removed with Lesson 10's division sums (teachers' feedback)."""
     _module, level, _admin = pm_l3_level
     questions, coverage = CollectPmL3CompetitionSectionLockedQuestions(
         level, 100,
@@ -237,7 +239,8 @@ def test_pm_l3_mock_section4_splits_division_then_bodmas_sequentially(db, pm_l3_
     section4 = [q for q in questions if q["metadata"]["competitionSectionKey"] == "PM_L3_DIVISION_BODMAS"]
     assert len(section4) == 20
     kinds = [q["metadata"]["competitionConceptKey"] for q in section4]
-    assert kinds == ["3D ÷ 1D Division"] * 10 + ["BODMAS"] * 10
+    assert kinds == ["BODMAS"] * 20
+    assert not [q for q in questions if "÷" in json.dumps(q, ensure_ascii=False)]
     assert coverage["sectionCount"] == 5
 
 

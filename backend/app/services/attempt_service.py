@@ -207,6 +207,14 @@ def attempt_context_payload(db: Session, attempt: Attempt) -> dict:
     }
 
 
+def _StoredSectionTitle(question) -> str | None:
+    try:
+        Title = (json.loads(getattr(question, "metadata_json", None) or "{}") or {}).get("section_title")
+    except (TypeError, ValueError):
+        return None
+    return str(Title) if Title else None
+
+
 def safe_questions_payload(db: Session, attempt: Attempt) -> list[dict]:
     questions = db.query(GeneratedQuestion).filter(GeneratedQuestion.question_set_id == attempt.question_set_id).order_by(GeneratedQuestion.question_number).all()
     # DPS questions are typed free-text answers now, not MCQ picks -- see
@@ -818,7 +826,12 @@ def result_payload(db: Session, attempt: Attempt, include_review: bool = True) -
                 "isCorrect": bool(selected.is_correct) if selected else False,
                 "isUnanswered": not student_value,
                 "sectionNumber": review_section.section_number if review_section else None,
-                "sectionTitle": review_section.section_title if review_section else None,
+                # The section title saved with the question when it was asked
+                # comes first, so a past attempt's review still names the
+                # section the student saw even after that sheet's sections
+                # change (2026-12-01: PM-L3 Lesson 10 DPS3's division section
+                # became multiplication).
+                "sectionTitle": _StoredSectionTitle(q) or (review_section.section_title if review_section else None),
                 "marks": question_marks,
                 "marksAwarded": question_marks if (selected and selected.is_correct) else 0.0,
             })
