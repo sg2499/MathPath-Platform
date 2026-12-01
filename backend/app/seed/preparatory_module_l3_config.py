@@ -28,7 +28,10 @@ DPS images, 2026-08-06):
 2. MULTIPLY -- "2D X 1D (ABACUS/VISUAL)", the level's dominant new skill, a
    full standalone DPS. Multiplier range escalates lesson to lesson (pinned
    to 1 in Lesson 1's first block, then 1-4, then full 1-9 by Lesson 7+).
-3. DIVIDE -- "3D ÷ 1D (ABACUS)", appears once (Lesson 10 DPS3 only).
+3. DIVIDE -- "3D ÷ 1D (ABACUS)" appeared once in the workbook (Lesson 10
+   DPS3). Removed 2026-12-01 on the teachers' feedback ("remove division
+   sums from lesson 10"); that DPS is now 2D X 1D (Abacus) + (Visual), so no
+   PM-L3 sheet uses DIVIDE. The Concept Drill FROM/LESS teaser stays.
 4. BODMAS -- "BODMAS (ABACUS)" / "Brackets First - Maths Rule (ABACUS)",
    three distinct term-shapes across the level (see question_engine/pm_l3/
    bodmas.py for the full derivation): SIMPLE_BRACKET (Lessons 2-4),
@@ -344,8 +347,12 @@ PM_L3_LESSONS: dict[int, dict[int, PmL3DpsRule]] = {
         2: PmL3DpsRule("2D X 1D (Visual)", (
             _mult("2D X 1D (Visual)", nmin=11, nmax=90, mmin=1, mmax=9, count=20, mode="VISUAL"),
         )),
-        3: PmL3DpsRule("3D ÷ 1D (Abacus), 2D X 1D (Visual)", (
-            _div("3D ÷ 1D (Abacus)", dmin=2, dmax=9, vmin=100, vmax=999, count=10),
+        # 2026-12-01 (teachers' feedback, via Shailesh: "PM Level 3 - Remove
+        # division sums from lesson 10"): the workbook's 10 "3D ÷ 1D (Abacus)"
+        # questions are replaced by 10 abacus multiplication questions, so
+        # the sheet keeps its 20 questions and PM-L3 has no division sums.
+        3: PmL3DpsRule("2D X 1D (Abacus/Visual)", (
+            _mult("2D X 1D (Abacus)", nmin=11, nmax=90, mmin=1, mmax=9, count=10),
             _mult("2D X 1D (Visual)", nmin=11, nmax=90, mmin=1, mmax=9, count=10, mode="VISUAL"),
         )),
         4: PmL3DpsRule("Add/Less 2D,4R (Visual)", (

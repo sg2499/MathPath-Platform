@@ -395,9 +395,13 @@ IM_L1_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
          "bodmasTailAddRange": (75, 260), "bodmasTailSubRange": (30, 350), "bodmasDivisionDigits": (2, 1)},
     ],
     "IM_L1_SKILL_DRILL": [
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 5, "addRange": (9000, 22000), "skillStackerLinear": True},
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 5, "addRange": (26500, 37000), "skillStackerLinear": True},
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 6, "addRange": (38000, 42000), "skillStackerLinear": True},
+        # 2026-12-01 (teachers' feedback): a 2- or 3-digit number added 5 to
+        # 10 times, the same rule as every IM-L1 practice sheet. Kept as three
+        # entries so Skill Stacker and Concept Drill share the section exactly
+        # as before.
+        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "addDigits": (2, 3), "timesRange": (5, 10), "skillStackerLinear": True},
+        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "addDigits": (2, 3), "timesRange": (5, 10), "skillStackerLinear": True},
+        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "addDigits": (2, 3), "timesRange": (5, 10), "skillStackerLinear": True},
         {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (15000, 27000), "wholeLessRange": (1500, 5500)},
         {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (25500, 31500), "wholeLessRange": (6000, 8500)},
         {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (34500, 37000), "wholeLessRange": (7500, 10000)},
