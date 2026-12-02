@@ -33,6 +33,13 @@ export type BusinessProfile = {
   phone: string | null;
   logoUrl: string | null;
   invoiceFooter: string | null;
+  // 2026-12-02: the UPI ID and bank account on unpaid invoices.
+  payDetailsEnabled: boolean;
+  upiId: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIfsc: string | null;
+  bankBranch: string | null;
   updatedAt: string | null;
 };
 
@@ -65,6 +72,8 @@ export type NumberSequence = {
 
 export type PaymentSettings = {
   business: BusinessProfile;
+  // A ₹1 UPI QR (a data: URI) to scan and check the UPI ID; null without one.
+  payDetailsPreviewQr: string | null;
   centres: PaymentCentre[];
   numbering: NumberSequence[];
   activeStudentsWithoutCentre: number;
@@ -387,7 +396,7 @@ export const COUNTER_METHODS: { value: PaymentMethodCode; label: string; needsRe
   { value: "UPI", label: "UPI", needsReference: true },
   { value: "CHEQUE", label: "Cheque", needsReference: true },
   { value: "NET_BANKING", label: "Net Banking", needsReference: true },
-  // 2026-12-02: paid with the UPI QR or bank details on the invoice.
+  // 2026-12-02: NEFT, IMPS or RTGS into the bank account on the invoice.
   { value: "BANK_TRANSFER", label: "Bank Transfer", needsReference: true },
   { value: "CREDIT_CARD", label: "Credit Card", needsReference: false },
   { value: "DEBIT_CARD", label: "Debit Card", needsReference: false },
@@ -500,42 +509,7 @@ export type StudentAccount = {
   invoices: Invoice[];
   payments: Payment[];
   statement: StatementEntry[];
-  bankTransferAccount: BankTransferAccount | null;
 };
-
-// 2026-12-02: a student's own bank account and UPI ID (Razorpay Smart Collect).
-export type BankTransferAccount = {
-  accountName: string | null;
-  accountNumber: string | null;
-  ifsc: string | null;
-  bankName: string | null;
-  upiId: string | null;
-  keyMode: string;
-};
-
-export type BankTransferStatus = {
-  enabled: boolean;
-  live: boolean;
-  problems: string[];
-  keyMode: "TEST" | "LIVE" | null;
-  activeStudents: number;
-  accountsReady: number;
-  accountsMissing: number;
-  recordedCount: number;
-  unmatched: { createdAt: string | null; detail: string | null; razorpayPaymentId: string | null }[];
-};
-
-export type BankTransferSetupResult = {
-  created: number;
-  failed: { studentCode: string; error: string }[];
-  remaining: number;
-  status: BankTransferStatus;
-};
-
-export async function setUpBankTransferAccounts(): Promise<BankTransferSetupResult> {
-  const { data } = await api.post<BankTransferSetupResult>("/admin/payments/online/bank-transfer/setup");
-  return data;
-}
 
 export type PaymentFilters = {
   status?: string;
@@ -572,6 +546,27 @@ export async function listPaymentStaff(): Promise<{ staff: { userId: string; nam
 
 export async function recordPayment(payload: PaymentInput & { studentId: string; idempotencyKey: string }): Promise<Payment> {
   const { data } = await api.post<Payment>("/admin/payments/receipts", payload);
+  return data;
+}
+
+// 2026-12-02: Collections > UPI And Bank Payments. Payments made with the UPI
+// QR or bank details on the invoice, confirmed by the office: one receipt
+// per row, exactly as Record Payment makes it.
+export type ConfirmPaymentRow = {
+  invoiceId: string;
+  amountPaise: number;
+  method: "UPI" | "BANK_TRANSFER";
+  reference: string;
+  paymentDate: string | null;
+  idempotencyKey: string;
+};
+
+export type ConfirmPaymentResult =
+  | { invoiceId: string; ok: true; replayed: boolean; paymentId: string; receiptNumber: string; amountDisplay: string; advanceDisplay: string | null }
+  | { invoiceId: string; ok: false; code: string | null; message: string | null };
+
+export async function confirmPayments(rows: ConfirmPaymentRow[]): Promise<{ recorded: number; failed: number; results: ConfirmPaymentResult[] }> {
+  const { data } = await api.post<{ recorded: number; failed: number; results: ConfirmPaymentResult[] }>("/admin/payments/confirm-payments", { rows });
   return data;
 }
 
@@ -870,7 +865,6 @@ export type OnlineSettings = {
   problems: string[];
   webhookPath: string;
   webhookEvents: string[];
-  bankTransfer: BankTransferStatus;
   updatedAt: string | null;
 };
 
@@ -929,7 +923,7 @@ export async function getOnlineSettings(): Promise<OnlineSettings> {
   return data;
 }
 
-export async function updateOnlineSettings(payload: { studentFeesEnabled?: boolean; onlinePaymentsEnabled?: boolean; bankTransferEnabled?: boolean }): Promise<OnlineSettings> {
+export async function updateOnlineSettings(payload: { studentFeesEnabled?: boolean; onlinePaymentsEnabled?: boolean }): Promise<OnlineSettings> {
   const { data } = await api.put<OnlineSettings>("/admin/payments/online/settings", payload);
   return data;
 }

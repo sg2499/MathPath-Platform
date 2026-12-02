@@ -13,7 +13,6 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PaymentDetailDialog, PaymentStatusChip } from "@/components/payments/PaymentDetail";
 import { PaymentForm } from "@/components/payments/PaymentForm";
-import { BankTransferAccountCard } from "@/components/payments/BankTransferAccountCard";
 import { PayLinkCard } from "@/components/payments/PayLinkCard";
 import { WhatsAppStudentCard } from "@/components/payments/panels/WhatsAppPanels";
 import { InlineError, PaymentsMetric, PaymentsLoading } from "@/components/payments/PaymentsUi";
@@ -37,6 +36,7 @@ import {
   Eye,
   FilePlus2,
   HandCoins,
+  Landmark,
   Loader2,
   PiggyBank,
   Search,
@@ -258,6 +258,9 @@ export function StudentFeesPanel() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="math-button-primary whitespace-nowrap" onClick={() => openRecord(account.unpaidInvoices.length === 1 ? [account.unpaidInvoices[0].invoiceId] : [])}><HandCoins size={17} />Record Payment</button>
+                {totals.duePaise > 0 ? (
+                  <Link href={`/admin/payments/collections?tab=upi-bank&search=${encodeURIComponent(account.student.studentCode)}${account.unpaidInvoices.length === 1 ? `&tick=${encodeURIComponent(account.unpaidInvoices[0].invoiceId)}` : ""}`} className="math-button-secondary whitespace-nowrap"><Landmark size={17} />Paid By UPI / Bank</Link>
+                ) : null}
                 <Link href={`/admin/payments/invoices?tab=generate&studentId=${encodeURIComponent(account.student.studentId)}`} className="math-button-secondary whitespace-nowrap"><FilePlus2 size={17} />Create Invoice</Link>
                 {totals.advancePaise > 0 && totals.duePaise > 0 ? (
                   <button type="button" className="math-button-secondary whitespace-nowrap" disabled={advanceMutation.isPending} onClick={() => advanceMutation.mutate()}>
@@ -275,7 +278,6 @@ export function StudentFeesPanel() {
             </div>
 
             <PayLinkCard studentId={account.student.studentId} studentName={account.student.name} />
-            <BankTransferAccountCard account={account.bankTransferAccount ?? null} />
             <WhatsAppStudentCard studentId={account.student.studentId} />
 
             {saved ? (
