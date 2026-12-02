@@ -34,7 +34,8 @@ from app.services.whatsapp import client as wa_client
 from app.services.whatsapp import numbers as wa_numbers
 from app.services.whatsapp import outbox
 from app.services.whatsapp import templates as wa_templates
-from app.services.whatsapp.admin import GST_BPS, SamplePdf, TemplatesPayload, _EditAllowance, _StudentNames
+from app.services.whatsapp.admin import GST_BPS, TemplatesPayload, _EditAllowance, _StudentNames
+from app.services.whatsapp.sample_docs import SamplePdfFor
 from app.services.whatsapp.sender import QuietUntil
 
 CATEGORIES = {"UTILITY", "MARKETING"}
@@ -61,10 +62,10 @@ def _Client(Client: wa_client.Client | None) -> wa_client.Client:
     return Client or wa_client.GetClient()
 
 
-def _Components(Item: wa_templates.Template, Client: wa_client.Client) -> list[dict]:
+def _Components(Db: Session, Item: wa_templates.Template, Client: wa_client.Client) -> list[dict]:
     Handle = None
     if Item.document:
-        Handle = Client.UploadSampleForTemplate(SamplePdf(Item.document_label or "document"), f"{Item.name}-sample.pdf", "application/pdf")
+        Handle = Client.UploadSampleForTemplate(SamplePdfFor(Db, Item.document, Item.examples)[0], f"{Item.name}-sample.pdf", "application/pdf")
     return wa_templates.MetaDefinition(Item, DocumentHandle=Handle)["components"]
 
 
@@ -119,7 +120,7 @@ def EditTemplate(
     if State.meta_id and Status in ("APPROVED", "REJECTED", "PAUSED"):
         Client_ = _Client(Client)
         try:
-            Client_.EditTemplate(State.meta_id, _Components(New, Client_))
+            Client_.EditTemplate(State.meta_id, _Components(Db, New, Client_))
         except wa_client.WhatsAppError as Exc:
             Db.rollback()
             _MetaError(Exc)

@@ -198,7 +198,7 @@ def test_defaults_are_created_once_and_never_overwrite_edits():
     db.commit()
     assert db.query(PaymentCentre).count() == 3
     assert db.get(PaymentBusinessProfile, "default").legal_name == "BGM Enterprise Pvt"
-    assert db.query(PaymentNumberSequence).count() == 3
+    assert db.query(PaymentNumberSequence).count() == 5  # + TEST_INVOICE, TEST_RECEIPT (2026-12-02)
 
 
 # --- fee items -------------------------------------------------------------------

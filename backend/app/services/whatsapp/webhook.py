@@ -48,8 +48,9 @@ def StartReply() -> str:
 
 def AutoReply(CentrePhone: str) -> str:
     return (
-        "Thank you for your message. This number only sends automatic fee and progress updates from MathPath, "
-        f"and messages here are not read. For anything you need, please call the centre on {CentrePhone}.\n\n"
+        "Thank you for your message. This number only sends automatic fee and progress updates from MathPath. "
+        "It is not a chat, so please do not reply here: no one will read or answer messages sent to this number. "
+        f"For any queries, please call the centre on {CentrePhone}.\n\n"
         "To stop these updates, reply STOP."
     )
 

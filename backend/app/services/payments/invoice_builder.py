@@ -255,7 +255,7 @@ def BuildInvoice(
     holds the invoice sequence and the student row locks."""
     from app.services.payments.inventory_service import IssueForInvoice
     from app.services.payments.invoices_service import _BusinessSnapshot, _CentreSnapshot, _StudentSnapshot
-    from app.services.payments.numbering import TakeNextNumber
+    from app.services.payments.numbering import TakeNextNumberFor
 
     Lines = Priced["lines"]
     if not Lines:
@@ -320,7 +320,7 @@ def BuildInvoice(
     }
     try:
         with db.begin_nested():
-            Number = TakeNextNumber(db, "INVOICE")
+            Number = TakeNextNumberFor(db, "INVOICE", StudentRow)
             Invoice = PaymentInvoice(
                 invoice_number=Number,
                 student_id=StudentRow.id,

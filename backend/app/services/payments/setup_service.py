@@ -28,7 +28,7 @@ MAX_NAME_LENGTH = 150
 # The three centres and business details as printed on the old platform's
 # invoices (8 Oct 2026). Created once if missing; editable in Settings.
 DEFAULT_CENTRES = [
-    {"code": "RAJARHAT", "name": "Rajarhat", "address": "Laxmi Apartment, 1st Floor, Dashadrone, Rajarhat Main Road, Kolkata - 700136", "order": 1},
+    {"code": "RAJARHAT", "name": "Rajarhat", "address": "MathPath, Laxmi Apartment, 1st Floor, Dashadrone, Checkpost, Rajarhat Main Road, Next to Urban Greens, Above Vrindavan Sweets, Kolkata 700136", "order": 1},
     {"code": "LAKETOWN", "name": "Laketown", "address": "240 Block A, 1st Floor, Laketown, Kolkata - 700089", "order": 2},
     {"code": "ONLINE", "name": "Online", "address": None, "order": 3},
 ]

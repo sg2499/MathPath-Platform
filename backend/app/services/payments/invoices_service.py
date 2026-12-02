@@ -49,7 +49,7 @@ from app.models import (
 )
 from app.services.payments.audit import WritePaymentAudit
 from app.services.payments.money import FormatIndianRupees, PaiseToRupeesString, SplitInclusiveGst
-from app.services.payments.numbering import EnsureNumberSequences, FormatDocumentNumber, LockSequence, TakeNextNumber
+from app.services.payments.numbering import EnsureNumberSequences, FormatDocumentNumber, LockSequence, TakeNextNumberFor
 from app.services.payments.setup_service import EnsurePaymentDefaults
 
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -492,7 +492,7 @@ def GenerateInvoices(db: Session, *, Request: dict[str, Any], IdempotencyKey: st
         }
         try:
             with db.begin_nested():
-                Number = TakeNextNumber(db, "INVOICE")
+                Number = TakeNextNumberFor(db, "INVOICE", StudentRow)
                 Invoice = PaymentInvoice(
                     invoice_number=Number,
                     student_id=StudentRow.id,

@@ -89,23 +89,26 @@ def Enqueue(
     # A template sent by hand (Manual) needs no switch: the admin chose to send it.
     if not Settings_.enabled or (not Manual and not TemplateSwitches(Settings_).get(TemplateName, False)):
         return []
-    if StudentRow is not None and IsDemoStudent(StudentRow):
-        return []
+    # 2026-12-02 (Shailesh): demo students get every message too, with the
+    # real documents, but only on the test phones, so the whole flow can be
+    # tried on MP-ST-001 to 009 at any time, test mode on or off.
+    Demo = StudentRow is not None and IsDemoStudent(StudentRow)
+    TestOnly = bool(Settings_.test_mode) or Demo
     Missing = [Name for Name in Template.Fields() if not str(Params.get(Name, "")).strip()]
     if Missing:
         # A template with an empty field is refused by Meta; better to log it here.
         logger.warning("WhatsApp %s for %s not queued: empty fields %s", TemplateName, Key, Missing)
         return []
-    if Recipients is not None:
+    if Recipients is not None and not Demo:
         pass  # chosen by the caller (a hand-sent template in test mode)
-    elif Settings_.test_mode:
+    elif TestOnly:
         Recipients = TestNumbers(Settings_)
     else:
         Recipients = wa_numbers.SendableNumbers(Db, StudentRow) if StudentRow is not None else []
     Now = datetime.now(timezone.utc)
     Queued: list[WhatsAppMessage] = []
     for Number in Recipients:
-        DedupeKey = f"{'test:' if Settings_.test_mode else ''}{Key}:{Number}"[:200]
+        DedupeKey = f"{'test:' if TestOnly else ''}{Key}:{Number}"[:200]
         if Db.query(WhatsAppMessage.id).filter(WhatsAppMessage.dedupe_key == DedupeKey).first():
             continue
         Row = WhatsAppMessage(
@@ -120,7 +123,7 @@ def Enqueue(
             document_ref_id=DocumentRefId if Template.document else None,
             button_student_id=ButtonStudentId if Template.button else None,
             status="QUEUED",
-            test_mode=bool(Settings_.test_mode),
+            test_mode=TestOnly,
             next_attempt_at=Now,
             attempts=0,
         )

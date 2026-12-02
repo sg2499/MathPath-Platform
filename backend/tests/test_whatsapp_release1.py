@@ -228,15 +228,17 @@ def test_test_mode_sends_only_to_the_test_phones_and_the_same_event_is_never_que
     assert [row.to_e164 for row in first] == [TEST_PHONE] and first[0].test_mode is True and again == []
 
 
-def test_demo_students_and_empty_fields_are_never_queued():
+def test_empty_fields_are_never_queued_and_demo_students_go_to_the_test_phones_only():
     db, admin = _world_on(generate=False)
     s1 = db.get(Student, "s1")
     examples = dict(wa_templates.Get("invoice_cancelled").examples)
     examples["invoice_no"] = " "
     assert outbox.Enqueue(db, "invoice_cancelled", s1, examples, "k2") == []
+    # 2026-12-02: a demo student's messages go to the test phones only.
     s1.is_demo = True
     db.commit()
-    assert outbox.Enqueue(db, "invoice_cancelled", s1, wa_templates.Get("invoice_cancelled").examples, "k3") == []
+    rows = outbox.Enqueue(db, "invoice_cancelled", s1, wa_templates.Get("invoice_cancelled").examples, "k3")
+    assert rows and {row.to_e164 for row in rows} <= set(outbox.TestNumbers(outbox.GetSettings(db))) and all(row.test_mode for row in rows)
 
 
 def test_receipt_edit_and_cancel_messages_carry_the_balance():
@@ -574,7 +576,7 @@ def test_a_test_send_goes_only_to_a_test_phone(_wa):
         wa_admin.SendTest(db, TemplateName="invoice_issued", To="98000 00000", Actor=admin)
     assert _code(excinfo) == "NOT_A_TEST_NUMBER"
     result = wa_admin.SendTest(db, TemplateName="invoice_issued", To=TEST_PHONE, Actor=admin)
-    assert result["status"] == "SENT" and _wa.sent[0]["to"] == TEST_PHONE and _wa.uploads == ["invoice_issued-sample.pdf"]
+    assert result["status"] == "SENT" and _wa.sent[0]["to"] == TEST_PHONE and _wa.uploads == ["MP-INV-0001227.pdf"]
     log = wa_admin.MessageLog(db, Filters={})
     assert log["total"] == 1 and log["items"][0]["text"].startswith("Dear Parent")
     assert log["month"]["sent"] == 1

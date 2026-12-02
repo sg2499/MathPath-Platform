@@ -31,6 +31,15 @@ SEQUENCE_DEFAULTS: dict[str, dict[str, Any]] = {
     # this one is ready from the start at MP-EXP-0001.
     "EXPENSE": {"prefix": "MP-EXP-", "pad_width": 4, "label": "Expense", "configured": True},
 }
+# 2026-12-02 (Shailesh): demo students' invoices and receipts get their own
+# series, so trying the whole flow on MP-ST-001 to 009 never uses up a real
+# MP-INV / MP-MRCPT number. Ready from the start; not shown in Document
+# Numbering. TakeNextNumberFor picks the series by student.
+TEST_SEQUENCES: dict[str, dict[str, Any]] = {
+    "TEST_INVOICE": {"prefix": "TEST-INV-", "pad_width": 4, "label": "Test invoice", "configured": True},
+    "TEST_RECEIPT": {"prefix": "TEST-MRCPT-", "pad_width": 4, "label": "Test money receipt", "configured": True},
+}
+ALL_SEQUENCES: dict[str, dict[str, Any]] = {**SEQUENCE_DEFAULTS, **TEST_SEQUENCES}
 MAX_SEQUENCE_NUMBER = 99_999_999
 
 # 2026-11-27: where each series' numbers live. Carried-over documents (the old
@@ -40,6 +49,8 @@ DOCUMENT_COLUMNS = {
     "INVOICE": (PaymentInvoice, "invoice_number"),
     "RECEIPT": (PaymentReceipt, "receipt_number"),
     "EXPENSE": (Expense, "expense_number"),
+    "TEST_INVOICE": (PaymentInvoice, "invoice_number"),
+    "TEST_RECEIPT": (PaymentReceipt, "receipt_number"),
 }
 
 
@@ -50,7 +61,7 @@ def FormatDocumentNumber(Prefix: str, PadWidth: int, Number: int) -> str:
 def EnsureNumberSequences(db: Session) -> None:
     """Creates the two sequence rows if missing. Safe to call any number of
     times and from two workers at once."""
-    for Key, Defaults in SEQUENCE_DEFAULTS.items():
+    for Key, Defaults in ALL_SEQUENCES.items():
         if db.get(PaymentNumberSequence, Key):
             continue
         try:
@@ -62,7 +73,7 @@ def EnsureNumberSequences(db: Session) -> None:
 
 
 def _LockedSequence(db: Session, Key: str) -> PaymentNumberSequence:
-    if Key not in SEQUENCE_DEFAULTS:
+    if Key not in ALL_SEQUENCES:
         api_error(404, "PAYMENT_SEQUENCE_NOT_FOUND", "Unknown document number sequence.")
     EnsureNumberSequences(db)
     Sequence = (
@@ -145,7 +156,7 @@ def TakeNextNumber(db: Session, Key: str) -> str:
     only spent if the caller's transaction commits."""
     Sequence = _LockedSequence(db, Key)
     if not Sequence.is_configured:
-        Label = SEQUENCE_DEFAULTS[Key]["label"].lower()
+        Label = ALL_SEQUENCES[Key]["label"].lower()
         api_error(
             409,
             "PAYMENT_NUMBERING_NOT_SET",
@@ -159,13 +170,23 @@ def TakeNextNumber(db: Session, Key: str) -> str:
         api_error(
             409,
             "PAYMENT_NUMBER_TAKEN",
-            f"{Taken} already exists, so the next {SEQUENCE_DEFAULTS[Key]['label'].lower()} cannot be numbered. "
+            f"{Taken} already exists, so the next {ALL_SEQUENCES[Key]['label'].lower()} cannot be numbered. "
             "Set the next number in Payment Settings › Document Numbering.",
         )
     Sequence.last_issued_number = Number
     Sequence.next_number = Number + 1
     db.flush()
     return FormatDocumentNumber(Sequence.prefix, Sequence.pad_width, Number)
+
+
+def TakeNextNumberFor(db: Session, Key: str, StudentRow: Any) -> str:
+    """TakeNextNumber for a document of this student: a demo student's
+    invoice or receipt comes from the TEST- series."""
+    from app.services.demo_students import IsDemoStudent
+
+    if Key in ("INVOICE", "RECEIPT") and IsDemoStudent(StudentRow):
+        Key = f"TEST_{Key}"
+    return TakeNextNumber(db, Key)
 
 
 def SetStartingNumber(db: Session, *, Key: str, NextNumber: int, Actor: User | None, Reason: str | None = None, AllowGap: bool = False) -> dict[str, Any]:

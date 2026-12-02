@@ -5,7 +5,7 @@
 // through Razorpay; receipts paid with this link can be downloaded.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Download, Loader2, Mail, Phone, ReceiptText, ShieldCheck, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Download, Loader2, Mail, MapPin, Phone, ReceiptText, ShieldCheck, TriangleAlert } from "lucide-react";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
@@ -179,6 +179,7 @@ export default function PayLinkPage() {
 
       <footer className="mt-6 grid gap-1 px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
         <p>{Data.business.legalName || Data.business.name}</p>
+        {Data.business.address ? <p className="flex items-start gap-1"><MapPin size={12} className="mt-0.5 shrink-0" />{Data.business.address}</p> : null}
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           {Data.business.phone ? <span className="inline-flex items-center gap-1"><Phone size={12} />{Data.business.phone}</span> : null}
           {Data.business.email ? <span className="inline-flex items-center gap-1"><Mail size={12} />{Data.business.email}</span> : null}

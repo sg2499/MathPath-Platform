@@ -162,6 +162,36 @@ def admin_whatsapp_test_send(payload: TestSendRequest, db: Session = Depends(get
     return wa_admin.SendTest(db, TemplateName=payload.template, To=payload.to, Actor=user)
 
 
+# 2026-12-02: the business profile parents see (picture, About, address).
+
+class ProfileRequest(BaseModel):
+    about: str
+    address: str | None = None
+    email: str | None = None
+    website: str | None = None
+
+
+@router.get("/profile")
+def admin_whatsapp_profile(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.whatsapp import profile as wa_profile
+
+    return wa_profile.ProfilePayload(db)
+
+
+@router.post("/profile")
+def admin_whatsapp_save_profile(payload: ProfileRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.whatsapp import profile as wa_profile
+
+    return wa_profile.SaveProfile(db, Fields=payload.model_dump(), Actor=user)
+
+
+@router.post("/profile/logo")
+def admin_whatsapp_profile_logo(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.whatsapp import profile as wa_profile
+
+    return wa_profile.UseLogo(db, Actor=user)
+
+
 # 2026-11-30: editing templates and making new ones on the platform.
 
 @router.post("/templates/custom")

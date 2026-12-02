@@ -9,7 +9,6 @@ import json
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from typing import Any
 
 from sqlalchemy import false, func, or_
@@ -24,6 +23,7 @@ from app.services.whatsapp import client as wa_client
 from app.services.whatsapp import numbers as wa_numbers
 from app.services.whatsapp import outbox
 from app.services.whatsapp import templates as wa_templates
+from app.services.whatsapp.sample_docs import SamplePdfFor
 from app.services.whatsapp.sender import INDIA, QueueCounts
 
 WEBHOOK_URL = "https://mock.mathpath.in/api/whatsapp/webhook"
@@ -311,25 +311,6 @@ def TemplatesPayload(Db: Session) -> dict[str, Any]:
     }
 
 
-def SamplePdf(Label: str) -> bytes:
-    """A plain sample document for Meta's template review: no real data."""
-    from reportlab.lib.pagesizes import A4
-    from reportlab.pdfgen import canvas
-
-    Buffer = BytesIO()
-    Page = canvas.Canvas(Buffer, pagesize=A4)
-    Page.setTitle(f"MathPath sample {Label}")
-    Page.setFont("Helvetica-Bold", 18)
-    Page.drawString(60, 770, "MathPath")
-    Page.setFont("Helvetica", 12)
-    Page.drawString(60, 745, f"Sample {Label.lower()} (for template review)")
-    Page.drawString(60, 715, "Student: Aarav Sharma (MP-ST-0104)")
-    Page.drawString(60, 697, "Monthly fee, December 2026: Rs 1,100.00")
-    Page.showPage()
-    Page.save()
-    return Buffer.getvalue()
-
-
 def SubmitTemplates(Db: Session, *, Names: list[str] | None, Actor: User | None, Client: wa_client.Client | None = None) -> dict[str, Any]:
     if not wa_client.KeysReady() or (Client is None and not wa_client.config.WHATSAPP_APP_ID):
         api_error(409, "KEYS_MISSING", "The WhatsApp keys are not on the server yet.")
@@ -353,7 +334,7 @@ def SubmitTemplates(Db: Session, *, Names: list[str] | None, Actor: User | None,
         try:
             Handle = None
             if Item.document:
-                Handle = Client.UploadSampleForTemplate(SamplePdf(Item.document_label or "document"), f"{Name}-sample.pdf", "application/pdf")
+                Handle = Client.UploadSampleForTemplate(SamplePdfFor(Db, Item.document, Item.examples)[0], f"{Name}-sample.pdf", "application/pdf")
             Answer = Client.CreateTemplate(wa_templates.MetaDefinition(Item, DocumentHandle=Handle))
             State.meta_id = str(Answer.get("id") or "")[:60] or None
             State.status = str(Answer.get("status") or "PENDING").upper()[:20]
@@ -712,8 +693,10 @@ def SendTest(Db: Session, *, TemplateName: str, To: str, Actor: User | None, Cli
                           params_json=json.dumps(Item.examples, ensure_ascii=False), status="SENDING", test_mode=True, attempts=1, next_attempt_at=None)
     try:
         if Item.document:
-            MediaId = Client.UploadMedia(SamplePdf(Item.document_label or "document"), f"{TemplateName}-sample.pdf", "application/pdf")
-            Components.append({"type": "header", "parameters": [{"type": "document", "document": {"id": MediaId, "filename": f"{TemplateName}-sample.pdf"}}]})
+            # The real invoice or receipt layout, filled with the example values.
+            Content, FileName = SamplePdfFor(Db, Item.document, Item.examples)
+            MediaId = Client.UploadMedia(Content, FileName, "application/pdf")
+            Components.append({"type": "header", "parameters": [{"type": "document", "document": {"id": MediaId, "filename": FileName}}]})
         Components.append({"type": "body", "parameters": [{"type": "text", "parameter_name": Name, "text": Item.examples[Name]} for Name in Item.Fields()]})
         if Item.button:
             Components.append({"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": "test"}]})

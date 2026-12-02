@@ -262,3 +262,26 @@ export type WhatsAppBroadcast = {
 export async function listWhatsAppBroadcasts(): Promise<{ items: WhatsAppBroadcast[] }> {
   return (await api.get<{ items: WhatsAppBroadcast[] }>(`${BASE}/broadcasts`)).data;
 }
+
+// 2026-12-02: the business profile parents see when they tap MathPath.
+export type WhatsAppProfile = {
+  ready: boolean;
+  profile: { pictureUrl: string | null; about: string; address: string; email: string; website: string } | null;
+  suggested: { about: string; address: string; email: string; website: string };
+  error: string | null;
+};
+
+export async function getWhatsAppProfile(): Promise<WhatsAppProfile> {
+  const { data } = await api.get<WhatsAppProfile>("/admin/payments/whatsapp/profile");
+  return data;
+}
+
+export async function saveWhatsAppProfile(payload: { about: string; address: string; email: string; website: string }): Promise<WhatsAppProfile> {
+  const { data } = await api.post<WhatsAppProfile>("/admin/payments/whatsapp/profile", payload);
+  return data;
+}
+
+export async function setWhatsAppLogo(): Promise<WhatsAppProfile> {
+  const { data } = await api.post<WhatsAppProfile>("/admin/payments/whatsapp/profile/logo");
+  return data;
+}
