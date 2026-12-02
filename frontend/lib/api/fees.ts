@@ -56,6 +56,20 @@ export type StudentFeesSummary =
       onlinePaymentsLive: boolean;
     };
 
+// 2026-12-02: the student's own UPI ID and bank account, with a QR for
+// everything due (a data: URI). Null while switched off.
+export type BankTransferBox = {
+  accountName: string | null;
+  accountNumber: string | null;
+  ifsc: string | null;
+  bankName: string | null;
+  upiId: string | null;
+  keyMode: string;
+  duePaise: number;
+  dueDisplay: string;
+  qr: string | null;
+};
+
 export type StudentFees = {
   student: { name: string; studentCode: string; levelCode: string | null; centreName: string | null };
   totals: {
@@ -76,6 +90,7 @@ export type StudentFees = {
   payments: FeePayment[];
   confirming: { orderRef: string; amountDisplay: string; createdAt: string | null }[];
   online: { live: boolean; businessName: string };
+  bankTransfer: BankTransferBox | null;
 };
 
 export type CheckoutOrder = {
@@ -163,6 +178,7 @@ export type PayLinkPage = {
   duePaise: number;
   dueDisplay: string;
   onlinePaymentsLive: boolean;
+  bankTransfer: BankTransferBox | null;
   expiresAt: string | null;
   paidWithThisLink: { paymentId: string; receiptNumber: string; paymentDate: string; amountDisplay: string }[];
 };

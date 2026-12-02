@@ -928,6 +928,18 @@ def _ProcessMockCompletionSideEffects(db: Session, attempt: CompetitionMockAttem
                 import logging
                 logging.error(f"Failed to generate notifications for mock submission {attempt.id}: {e}")
 
+    # 2026-12-02 (WhatsApp Release 2): a mock below the Settings benchmark
+    # tells the parent, once per attempt (this claim runs once).
+    try:
+        from app.services.whatsapp.learning_events import MockSubmitted as WhatsAppMockSubmitted
+
+        WhatsAppMockSubmitted(db, attempt)
+        db.commit()
+    except Exception as e:  # noqa: BLE001 -- WhatsApp never stops a submission
+        db.rollback()
+        import logging
+        logging.error(f"Failed to queue the WhatsApp message for mock submission {attempt.id}: {e}")
+
     # --- Economy Hook ---
     # Uses the same duration-based, activity-weighted formula shared with
     # DPS and assessment completion (EconomyService.evaluate_activity_performance)

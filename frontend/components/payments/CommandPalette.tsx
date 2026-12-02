@@ -60,6 +60,7 @@ const SHORTCUTS: { title: string; detail: string; href: string; icon: LucideIcon
   { title: "All Payments", detail: "Collections › Payments", href: "/admin/payments/collections?tab=payments", icon: ReceiptText, words: "payments receipts list all" },
   { title: "Add An Expense", detail: "Expenses", href: "/admin/payments/expenses?tab=expenses", icon: BarChart3, words: "expense spend bill add" },
   { title: "Payment Settings", detail: "Business details, numbering, fees, online", href: "/admin/payments/settings", icon: Settings, words: "settings numbering business centres fee setup online razorpay" },
+  { title: "UPI And Bank Transfer", detail: "Payment Settings › Online Payments", href: "/admin/payments/settings?tab=online", icon: CreditCard, words: "bank transfer upi qr neft imps rtgs account smart collect students own account" },
 ];
 
 function useDebounced<T>(value: T, delay = 180): T {

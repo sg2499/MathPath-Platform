@@ -574,6 +574,11 @@ def _process_attempt_notification_side_effects(db: Session, attempt: Attempt, re
                 assignment_ids=[retry_assignment.id],
                 actor_user_id=retry_assignment.assigned_by_user_id,
             )
+        # 2026-12-02 (WhatsApp Release 2): a sheet not cleared (re-attempt
+        # open) or every try used tells the parent, once per attempt.
+        from app.services.whatsapp.learning_events import PracticeSubmitted as WhatsAppPracticeSubmitted
+
+        WhatsAppPracticeSubmitted(db, attempt, retry_assignment)
         db.commit()
     except Exception as e:
         db.rollback()

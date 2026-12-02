@@ -293,7 +293,63 @@ def _SignatoryAndFooter(Business: dict[str, Any], DefaultFooter: str, S: dict[st
     return [KeepTogether([Sign, Spacer(1, 6 * mm), Paragraph(_T(Footer), S["foot"])])]
 
 
-def _InvoiceStory(Invoice: PaymentInvoice, S: dict[str, ParagraphStyle], ContentWidth: float) -> list:
+def _QrDrawing(Text: str, Size: float):
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+
+    Widget = QrCodeWidget(Text, barLevel="M")
+    X1, Y1, X2, Y2 = Widget.getBounds()
+    Width, Height = X2 - X1, Y2 - Y1
+    Picture = Drawing(Size, Size, transform=[Size / Width, 0, 0, Size / Height, 0, 0])
+    Picture.add(Widget)
+    return Picture
+
+
+def _PayBox(Invoice: PaymentInvoice, Pay: dict[str, Any], Balance: int, Student: dict[str, Any], S: dict[str, ParagraphStyle], W: float) -> list:
+    """2026-12-02: "Pay by UPI or bank transfer" on an unpaid invoice -- a QR
+    with this invoice's balance and number filled in, and the student's own
+    UPI ID and bank account. Payments into them are recorded by themselves."""
+    from app.services.payments.collect_service import UpiUri
+
+    Payee = Pay.get("accountName") or ""
+    QrSize = 33 * mm
+    Left: Any = ""
+    if Pay.get("upiId"):
+        Left = _QrDrawing(UpiUri(UpiId=Pay["upiId"], Payee=Payee, AmountPaise=Balance, Note=Invoice.invoice_number), QrSize)
+    Rows = []
+    if Pay.get("upiId"):
+        Rows.append(("UPI ID", Pay["upiId"]))
+    if Pay.get("accountNumber"):
+        Rows += [("Account name", Payee), ("Account number", Pay["accountNumber"]),
+                 ("IFSC", " · ".join(Part for Part in (Pay.get("ifsc"), Pay.get("bankName")) if Part))]
+    Facts = Table(
+        [[Paragraph(f'<font color="#5d6478">{Label}</font>', S["body"]), Paragraph(f"<b>{_T(Value)}</b>", S["body"])] for Label, Value in Rows],
+        colWidths=[W * 0.2, W * 0.5],
+    )
+    Facts.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0.6), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.6)]))
+    Who = " ".join(Part for Part in (_T(Student.get("name")), f"({_T(Student.get('studentCode'))})" if Student.get("studentCode") else None) if Part)
+    Right = [
+        Paragraph('<font color="#4338ca"><b>PAY BY UPI OR BANK TRANSFER</b></font>', S["label"]),
+        Spacer(1, 1.2 * mm),
+        Paragraph(f"Scan the QR with any UPI app: <b>{_T(Money(Balance))}</b> and invoice {_T(Invoice.invoice_number)} are filled in. "
+                  f"Or send it by NEFT, IMPS or RTGS to the account below.", S["body"]),
+        Spacer(1, 1.6 * mm),
+        Facts,
+        Spacer(1, 1.6 * mm),
+        Paragraph(f"These details are for {Who} only. Your payment is recorded automatically and the receipt follows; no need to send a screenshot.", S["small"]),
+    ]
+    Box = Table([[Left, Right]], colWidths=[QrSize + 6 * mm, W - QrSize - 6 * mm])
+    Box.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOX", (0, 0), (-1, -1), 0.8, BRAND),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.5 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5 * mm),
+    ]))
+    return [KeepTogether([Box]), Spacer(1, 8 * mm)]
+
+
+def _InvoiceStory(Invoice: PaymentInvoice, S: dict[str, ParagraphStyle], ContentWidth: float, Pay: dict[str, Any] | None = None) -> list:
     Snap = json.loads(Invoice.snapshot_json)
     Business = Snap.get("business") or {}
     Centre = Snap.get("centre") or {}
@@ -442,7 +498,11 @@ def _InvoiceStory(Invoice: PaymentInvoice, S: dict[str, ParagraphStyle], Content
         Words.append(Paragraph(f'<font color="#b91c1c"><b>Cancelled:</b></font> {_T(Invoice.cancel_reason)}', S["body"]))
     Summary = Table([[Words, Totals]], colWidths=[W * 0.6, W * 0.4])
     Summary.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-    Story += [Summary, Spacer(1, 14 * mm)]
+    if Pay and Status in ("PENDING", "PART_PAID") and Balance > 0 and (Pay.get("upiId") or Pay.get("accountNumber")):
+        Story += [Summary, Spacer(1, 6 * mm)]
+        Story += _PayBox(Invoice, Pay, Balance, Student, S, W)
+    else:
+        Story += [Summary, Spacer(1, 14 * mm)]
 
     Story += _SignatoryAndFooter(Business, "This is a computer-generated Tax Invoice.", S, W)
     return Story
@@ -452,7 +512,10 @@ def _MonthName(Month: int | None) -> str:
     return calendar.month_name[int(Month)] if Month else ""
 
 
-def RenderInvoicesPdf(Invoices: Iterable[PaymentInvoice], *, Title: str = "Tax Invoice") -> bytes:
+def RenderInvoicesPdf(Invoices: Iterable[PaymentInvoice], *, Title: str = "Tax Invoice", PayDetails: dict[str, dict[str, Any]] | None = None) -> bytes:
+    """PayDetails (2026-12-02): {student_id: that student's own bank account
+    and UPI ID}, from collect_service.PayDetailsForInvoices. An unpaid
+    invoice of such a student carries the "Pay by UPI or bank transfer" box."""
     Buffer = BytesIO()
     Doc = BaseDocTemplate(
         Buffer,
@@ -474,7 +537,7 @@ def RenderInvoicesPdf(Invoices: Iterable[PaymentInvoice], *, Title: str = "Tax I
     for Index, Invoice in enumerate(Invoices):
         if Index:
             Story.append(PageBreak())
-        Story += _InvoiceStory(Invoice, S, Doc.width)
+        Story += _InvoiceStory(Invoice, S, Doc.width, (PayDetails or {}).get(Invoice.student_id))
     Doc.build(Story)
     return Buffer.getvalue()
 

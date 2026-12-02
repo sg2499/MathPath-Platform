@@ -125,7 +125,7 @@ export function WhatsAppSettingsPanel() {
   const templates = useQuery({ queryKey: [...KEY, "templates"], queryFn: getWhatsAppTemplates, enabled: ready });
   const [confirming, setConfirming] = useState<Confirm | null>(null);
   const [phones, setPhones] = useState("");
-  const [rules, setRules] = useState({ centrePhone: "", quietStart: "", quietEnd: "", dailyRecipientLimit: "", ratePerMessage: "", marketingRatePerMessage: "" });
+  const [rules, setRules] = useState({ centrePhone: "", quietStart: "", quietEnd: "", dailyRecipientLimit: "", ratePerMessage: "", marketingRatePerMessage: "", mockBenchmarkPercent: "" });
   const [phonesSaved, flashPhones] = useSavedFlash();
   const [rulesSaved, flashRules] = useSavedFlash();
 
@@ -139,6 +139,7 @@ export function WhatsAppSettingsPanel() {
       dailyRecipientLimit: String(query.data.dailyRecipientLimit),
       ratePerMessage: query.data.ratePerMessage,
       marketingRatePerMessage: query.data.marketingRatePerMessage,
+      mockBenchmarkPercent: String(query.data.mockBenchmarkPercent),
     });
   }, [query.data]);
 
@@ -159,7 +160,7 @@ export function WhatsAppSettingsPanel() {
     onSuccess: (data) => { afterSave(data); flashPhones(); },
   });
   const saveRules = useMutation({
-    mutationFn: () => updateWhatsAppSettings({ ...rules, dailyRecipientLimit: Number(rules.dailyRecipientLimit) }),
+    mutationFn: () => updateWhatsAppSettings({ ...rules, dailyRecipientLimit: Number(rules.dailyRecipientLimit), mockBenchmarkPercent: Number(rules.mockBenchmarkPercent) }),
     onSuccess: (data) => { afterSave(data); flashRules(); },
   });
 
@@ -168,7 +169,7 @@ export function WhatsAppSettingsPanel() {
   if (query.error || !query.data) return <ErrorState message="WhatsApp settings could not be loaded. Refresh the page to try again." />;
   const settings = query.data;
   const approved = (templates.data?.templates ?? []).filter((item) => item.status === "APPROVED").length;
-  const total = templates.data?.templates.length ?? 10;
+  const total = templates.data?.templates.length ?? 18;
   const queued = (settings.queue.QUEUED ?? 0) + (settings.queue.SENDING ?? 0);
   const heard = settings.webhookReady && Boolean(settings.lastWebhookAt);
 
@@ -247,7 +248,7 @@ export function WhatsAppSettingsPanel() {
 
   return (
     <>
-      <Hero title="WhatsApp Settings" subtitle="Invoices, receipts and fee reminders go to parents on WhatsApp from +91 89810 13400. Check what is ready, switch sending on, and set when messages may go.">
+      <Hero title="WhatsApp Settings" subtitle="Fee messages and learning updates go to parents on WhatsApp from +91 89810 13400. Check what is ready, switch sending on, and set when messages may go.">
         <PaymentsMetric label="Status" value={modeLabel(settings)} icon={<MessageCircle size={14} />} tone={!settings.enabled ? "slate" : settings.testMode ? "amber" : "emerald"} />
         <PaymentsMetric label="Ready" value={`${readyCount} / ${checks.length}`} icon={<ListChecks size={14} />} tone={readyCount === checks.length ? "emerald" : "amber"} />
         <PaymentsMetric label="Waiting" value={queued} icon={<Clock3 size={14} />} tone={queued ? "amber" : "slate"} />
@@ -300,8 +301,8 @@ export function WhatsAppSettingsPanel() {
         {!confirming && mutation.error ? <div className="mt-3"><InlineError error={mutation.error} /></div> : null}
       </Panel>
 
-      <Panel icon={<SlidersHorizontal size={14} />} kicker="Rules" title="Sending Rules And Prices" description="When messages may go, how many a day, the phone parents are asked to call, and Meta's prices for the cost estimates.">
-        <form className="grid gap-4 lg:grid-cols-3" onSubmit={(event) => { event.preventDefault(); saveRules.mutate(); }}>
+      <Panel icon={<SlidersHorizontal size={14} />} kicker="Rules" title="Sending Rules And Prices" description="When messages may go, how many a day, the phone parents are asked to call, the mock score that counts as low, and Meta's prices for the cost estimates.">
+        <form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={(event) => { event.preventDefault(); saveRules.mutate(); }}>
           <SubCard title="Quiet Hours">
             <div className="grid grid-cols-2 gap-3">
               <label className="min-w-0">
@@ -337,13 +338,20 @@ export function WhatsAppSettingsPanel() {
             </label>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Before GST. Used only for the cost estimates.</p>
           </SubCard>
-          <div className="flex flex-wrap items-center justify-end gap-3 lg:col-span-3">
+          <SubCard title="Mock Benchmark">
+            <label className="min-w-0">
+              <FieldLabel hint="1 to 100">Below This Score (%)</FieldLabel>
+              <input className="math-input tabular-nums" inputMode="numeric" value={rules.mockBenchmarkPercent} onChange={(event) => setRules({ ...rules, mockBenchmarkPercent: event.target.value })} />
+            </label>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">A mock scored below this sends the parent the &ldquo;Mock below benchmark&rdquo; message.</p>
+          </SubCard>
+          <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-2 xl:col-span-4">
             <SavedNote show={rulesSaved} />
             <button type="submit" className="math-button-primary" disabled={saveRules.isPending}>
               {saveRules.isPending ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}Save Changes
             </button>
           </div>
-          {saveRules.error ? <div className="lg:col-span-3"><InlineError error={saveRules.error} /></div> : null}
+          {saveRules.error ? <div className="md:col-span-2 xl:col-span-4"><InlineError error={saveRules.error} /></div> : null}
         </form>
       </Panel>
 
@@ -826,7 +834,7 @@ export function WhatsAppStudentCard({ studentId, compact = false }: { studentId:
         <div className="min-w-0 flex-1">
           <p className="font-black text-slate-950 dark:text-white">WhatsApp To Parents</p>
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            {!enabled ? "WhatsApp messages are switched off." : testMode ? "Test mode: messages go to the test phones only." : "Invoices, receipts and reminders go to the numbers with consent."}
+            {!enabled ? "WhatsApp messages are switched off." : testMode ? "Test mode: messages go to the test phones only." : "Messages go to the numbers with consent."}
           </p>
         </div>
       </div>

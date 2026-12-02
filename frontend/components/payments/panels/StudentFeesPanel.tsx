@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PaymentDetailDialog, PaymentStatusChip } from "@/components/payments/PaymentDetail";
 import { PaymentForm } from "@/components/payments/PaymentForm";
+import { BankTransferAccountCard } from "@/components/payments/BankTransferAccountCard";
 import { PayLinkCard } from "@/components/payments/PayLinkCard";
 import { WhatsAppStudentCard } from "@/components/payments/panels/WhatsAppPanels";
 import { InlineError, PaymentsMetric, PaymentsLoading } from "@/components/payments/PaymentsUi";
@@ -274,6 +275,7 @@ export function StudentFeesPanel() {
             </div>
 
             <PayLinkCard studentId={account.student.studentId} studentName={account.student.name} />
+            <BankTransferAccountCard account={account.bankTransferAccount ?? null} />
             <WhatsAppStudentCard studentId={account.student.studentId} />
 
             {saved ? (

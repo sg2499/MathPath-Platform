@@ -230,9 +230,10 @@ export function FeeInvoicePicker({
             {busy ? "Opening…" : `Pay ${FormatRupees(Total)}`}
           </button>
         </div>
-      ) : (
+      ) : offlineNote ? (
+        // Empty when another way to pay is shown just below (2026-12-02).
         <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{offlineNote}</p>
-      )}
+      ) : null}
       {onlineLive ? (
         <p className="flex items-center gap-1.5 px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
           <ShieldCheck size={13} /> Secure payment by Razorpay: UPI, cards, net banking and wallets.

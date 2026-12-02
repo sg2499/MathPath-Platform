@@ -40,6 +40,7 @@ from app.services.payments.invoice_export import (
     BuildPaymentsWorkbook,
 )
 from app.services.payments.invoice_pdf import RenderCollectionSummaryPdf, RenderInvoicesPdf, RenderReceiptsPdf, SafeFileName
+from app.services.payments.collect_service import PayDetailsForInvoices
 from app.services.payments.reports_service import CollectionLinesForExport, CollectionsReport, DuesReport, Overview
 from app.services.payments.receipts_service import (
     ApplyAdvanceNow,
@@ -491,7 +492,7 @@ def admin_invoices_bulk_pdf(payload: InvoicePdfRequest, db: Session = Depends(ge
         Filters=payload.filters.model_dump() if payload.filters else None,
     )
     Name = f"{Rows[0].invoice_number}.pdf" if len(Rows) == 1 else f"MathPath-Invoices-{TodayInIndia().isoformat()}-{len(Rows)}.pdf"
-    return _PdfResponse(RenderInvoicesPdf(Rows, Title="MathPath invoices"), Name)
+    return _PdfResponse(RenderInvoicesPdf(Rows, Title="MathPath invoices", PayDetails=PayDetailsForInvoices(db, Rows)), Name)
 
 
 @router.get("/invoices/{invoice_id}")
@@ -502,7 +503,7 @@ def admin_get_invoice(invoice_id: str, db: Session = Depends(get_db), user: User
 @router.get("/invoices/{invoice_id}/pdf")
 def admin_invoice_pdf(invoice_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     Rows = InvoicesForPdf(db, InvoiceIds=[invoice_id])
-    return _PdfResponse(RenderInvoicesPdf(Rows, Title=f"Tax Invoice {Rows[0].invoice_number}"), f"{Rows[0].invoice_number}.pdf")
+    return _PdfResponse(RenderInvoicesPdf(Rows, Title=f"Tax Invoice {Rows[0].invoice_number}", PayDetails=PayDetailsForInvoices(db, Rows)), f"{Rows[0].invoice_number}.pdf")
 
 
 @router.post("/invoices/{invoice_id}/cancel")
@@ -777,6 +778,7 @@ def admin_cancel_expense(expense_id: str, payload: ExpenseCancelRequest, db: Ses
 class OnlineSettingsRequest(BaseModel):
     studentFeesEnabled: bool | None = None
     onlinePaymentsEnabled: bool | None = None
+    bankTransferEnabled: bool | None = None
 
 
 @router.get("/online/settings")
@@ -789,6 +791,15 @@ def admin_online_settings(db: Session = Depends(get_db), user: User = Depends(ad
 @router.put("/online/settings")
 def admin_update_online_settings(payload: OnlineSettingsRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return UpdateOnlineSettings(db, Fields=_SentFields(payload), Actor=user)
+
+
+@router.post("/online/bank-transfer/setup")
+def admin_bank_transfer_setup(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    """2026-12-02: makes the next batch of students' own bank accounts and
+    UPI IDs at Razorpay. The page calls again while some remain."""
+    from app.services.payments.collect_service import SetUpMissingAccounts
+
+    return SetUpMissingAccounts(db, Actor=user)
 
 
 @router.get("/online/orders")

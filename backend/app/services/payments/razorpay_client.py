@@ -101,6 +101,7 @@ class RazorpayClient(Protocol):
     def FetchPayment(self, PaymentId: str) -> dict[str, Any]: ...
     def CapturePayment(self, PaymentId: str, AmountPaise: int) -> dict[str, Any]: ...
     def FetchOrderPayments(self, OrderId: str) -> list[dict[str, Any]]: ...
+    def CreateVirtualAccount(self, *, Description: str, Notes: dict[str, str]) -> dict[str, Any]: ...
 
 
 class HttpRazorpayClient:
@@ -140,6 +141,16 @@ class HttpRazorpayClient:
     def FetchOrderPayments(self, OrderId: str) -> list[dict[str, Any]]:
         Body = self._Request("GET", f"/orders/{OrderId}/payments")
         return list((Body or {}).get("items") or [])
+
+    def CreateVirtualAccount(self, *, Description: str, Notes: dict[str, str]) -> dict[str, Any]:
+        """2026-12-02 (Smart Collect): a student's own bank account and UPI
+        ID. Money paid in settles to the business's bank account, and
+        Razorpay sends virtual_account.credited for each payment."""
+        return self._Request("POST", "/virtual_accounts", {
+            "receivers": {"types": ["bank_account", "vpa"]},
+            "description": Description[:255],
+            "notes": Notes,
+        })
 
 
 _Client: RazorpayClient | None = None

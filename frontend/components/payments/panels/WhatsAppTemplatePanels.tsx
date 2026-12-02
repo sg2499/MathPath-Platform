@@ -1,8 +1,9 @@
 "use client";
 
 // 2026-12-01: two of the five Payments > WhatsApp tabs.
-//   Automatic Messages -- the 10 payment messages that go on their own, as
-//                         compact rows in three groups; open a row for its
+//   Automatic Messages -- the payment messages (10) and, since 2 Dec, the
+//                         learning messages (8) that go on their own, as
+//                         compact rows in groups; open a row for its
 //                         preview, wording and test.
 //   Send To Parents    -- your own templates, sent by hand, and every send
 //                         made so far.
@@ -10,7 +11,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, BadgeCheck, BellRing, CheckCircle2, ChevronDown, Clock3, FileText, History, Link2, Loader2, Moon, PencilLine, Plus,
+  AlertTriangle, Award, BadgeCheck, BellRing, BookOpenCheck, CheckCircle2, ClipboardCheck, ChevronDown, Clock3, FileText, History, Link2, Loader2, Moon, PencilLine, Plus,
   RefreshCw, RotateCcw, Send, ShieldCheck, Smartphone, Trash2,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -280,6 +281,30 @@ const GROUPS: { key: string; title: string; kicker: string; icon: ReactNode; des
     description: "Sent when a parent's online payment does not go through.",
     names: ["online_payment_failed"],
   },
+  {
+    key: "practice",
+    kicker: "Practice Sheets",
+    title: "Practice Sheets",
+    icon: <BookOpenCheck size={14} />,
+    description: "Sent when a practice sheet is not cleared and a new try opens, and when every try is used up.",
+    names: ["practice_sheet_not_cleared", "practice_sheet_tries_used"],
+  },
+  {
+    key: "assessments",
+    kicker: "Assessments",
+    title: "Assessments",
+    icon: <ClipboardCheck size={14} />,
+    description: "Sent when an assessment or a re-attempt is assigned, and with the result once it is submitted.",
+    names: ["assessment_assigned", "assessment_reattempt_assigned", "assessment_cleared", "assessment_not_cleared"],
+  },
+  {
+    key: "progress",
+    kicker: "Mocks & Promotions",
+    title: "Mocks And Promotions",
+    icon: <Award size={14} />,
+    description: "Sent when a mock score is below the benchmark set under Settings, and when a student moves up a level.",
+    names: ["mock_below_benchmark", "level_promoted"],
+  },
 ];
 
 export function WhatsAppAutomaticPanel() {
@@ -328,7 +353,7 @@ export function WhatsAppAutomaticPanel() {
 
   return (
     <>
-      <Hero title="Automatic Messages" subtitle="Payment messages that go to parents on their own when an invoice, payment or due date comes up. Each one can be switched on once Meta approves it.">
+      <Hero title="Automatic Messages" subtitle="Messages that go to parents on their own: payments, practice sheets, assessments, mocks and promotions. Each one can be switched on once Meta approves it.">
         <PaymentsMetric label="Approved" value={`${approved} / ${items.length}`} icon={<BadgeCheck size={14} />} tone={approved === items.length ? "emerald" : "amber"} />
         <PaymentsMetric label="Switched On" value={items.filter((item) => item.switchedOn).length} icon={<CheckCircle2 size={14} />} tone="cyan" />
         <PaymentsMetric label="This Month" value={items.reduce((sum, item) => sum + item.sentThisMonth, 0)} icon={<Send size={14} />} />

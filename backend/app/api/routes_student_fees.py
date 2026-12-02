@@ -18,6 +18,7 @@ from app.database import get_db
 from app.dependencies import get_current_student
 from app.models import Student
 from app.services.payments.invoice_pdf import RenderInvoicesPdf, RenderReceiptsPdf, SafeFileName
+from app.services.payments.collect_service import PayDetailsForInvoices
 from app.services.payments.online_service import (
     CreateOrder,
     LogCheckoutEvent,
@@ -76,7 +77,7 @@ def student_fees(db: Session = Depends(get_db), student: Student = Depends(get_c
 @router.get("/invoices/{invoice_id}/pdf")
 def student_invoice_pdf(invoice_id: str, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
     Invoice = StudentInvoiceForPdf(db, StudentRow=student, InvoiceId=invoice_id)
-    return PdfResponse(RenderInvoicesPdf([Invoice], Title=f"Tax Invoice {Invoice.invoice_number}"), f"{Invoice.invoice_number}.pdf")
+    return PdfResponse(RenderInvoicesPdf([Invoice], Title=f"Tax Invoice {Invoice.invoice_number}", PayDetails=PayDetailsForInvoices(db, [Invoice])), f"{Invoice.invoice_number}.pdf")
 
 
 @router.get("/receipts/{payment_id}/pdf")
