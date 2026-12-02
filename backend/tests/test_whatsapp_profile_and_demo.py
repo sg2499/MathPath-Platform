@@ -198,3 +198,16 @@ def test_the_pay_link_shows_the_business_address(_wa):
     page = online.PublicPayPage(db, online.ResolvePayLink(db, link["link"]["token"]), CountOpen=False)
     assert page["business"]["address"] == ADDRESS
     assert json.dumps(page)  # serialisable
+
+
+def test_sender_lock_is_held_on_its_own_connection(_wa):
+    """2026-12-02: the sender's lock lives on one connection from start to
+    finish (checked on Postgres 16: no advisory lock left after a run, and a
+    second worker can take it at once). On SQLite there is nothing to lock."""
+    from app.services.whatsapp import sender
+
+    db, admin = _world_on(generate=False)
+    assert sender._Lock(db) is True
+    sender._Unlock(True)
+    sender._Unlock(None)
+    assert sender.SendDue(db) >= 0

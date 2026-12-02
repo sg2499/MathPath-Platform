@@ -21,6 +21,7 @@ import json
 import logging
 import secrets
 from datetime import datetime, time as dtime, timedelta, timezone
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, text
@@ -78,15 +79,48 @@ def QuietUntil(Settings_, Now: datetime) -> datetime | None:
     return datetime.combine(EndDay, End, tzinfo=INDIA).astimezone(timezone.utc)
 
 
-def _Lock(Db: Session) -> bool:
-    if Db.bind is None or Db.bind.dialect.name != "postgresql":
+def _Lock(Db: Session) -> Any:
+    """One sender at a time across the server's workers.
+
+    2026-12-02 fix: the lock is a Postgres *session* lock, so it must be
+    taken and released on the same database connection. It used to be taken
+    through the ORM session, which hands its connection back to the pool at
+    every commit; the unlock then often ran on another connection, did
+    nothing, and the lock stayed on an idle pooled connection until a
+    restart, so messages waited in the queue (seen on live, 2 Dec, 20:21).
+    Now a connection of its own holds it from start to finish.
+
+    Returns the holder to pass to _Unlock, True where there is nothing to
+    lock (SQLite in tests), or None when another worker is sending."""
+    Bind = Db.get_bind()
+    if Bind is None or Bind.dialect.name != "postgresql":
         return True
-    return bool(Db.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": LOCK_KEY}).scalar())
+    Engine = getattr(Bind, "engine", Bind)
+    Holder = Engine.connect()
+    try:
+        Got = bool(Holder.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": LOCK_KEY}).scalar())
+        Holder.commit()
+    except Exception:
+        Holder.close()
+        raise
+    if not Got:
+        Holder.close()
+        return None
+    return Holder
 
 
-def _Unlock(Db: Session) -> None:
-    if Db.bind is not None and Db.bind.dialect.name == "postgresql":
-        Db.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
+def _Unlock(Holder: Any) -> None:
+    if Holder is True or Holder is None:
+        return
+    try:
+        Holder.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
+        Holder.commit()
+    except Exception:
+        # Could not say it: drop the connection, which frees the lock.
+        logger.warning("WhatsApp sender: unlock failed, dropping the connection")
+        Holder.invalidate()
+    finally:
+        Holder.close()
 
 
 def _RecipientsLast24h(Db: Session, Now: datetime) -> set[str]:
@@ -214,7 +248,8 @@ def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetim
         if not wa_client.KeysReady():
             return 0
         Client = wa_client.GetClient()
-    if not _Lock(Db):
+    Holder = _Lock(Db)
+    if not Holder:
         return 0
     try:
         Settings_ = outbox.GetSettings(Db)
@@ -267,11 +302,7 @@ def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetim
         Db.rollback()
         raise
     finally:
-        try:
-            _Unlock(Db)
-            Db.commit()
-        except Exception:
-            Db.rollback()
+        _Unlock(Holder)
 
 
 def QueueCounts(Db: Session) -> dict[str, int]:
