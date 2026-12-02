@@ -130,10 +130,10 @@ def _Document(Db: Session, Row: WhatsAppMessage) -> tuple[bytes, str]:
         from app.services.payments.invoice_pdf import RenderInvoicesPdf
         from app.services.payments.invoices_service import InvoicesForPdf
 
-        from app.services.payments.collect_service import PayDetailsForInvoices
+        from app.services.payments.pay_details import PayDetails
 
         Rows = InvoicesForPdf(Db, InvoiceIds=[Row.document_ref_id])
-        return RenderInvoicesPdf(Rows, Title=f"Tax Invoice {Rows[0].invoice_number}", PayDetails=PayDetailsForInvoices(Db, Rows)), f"{Rows[0].invoice_number}.pdf"
+        return RenderInvoicesPdf(Rows, Title=f"Tax Invoice {Rows[0].invoice_number}", PayDetails=PayDetails(Db)), f"{Rows[0].invoice_number}.pdf"
     if Row.document_kind == "RECEIPT":
         from app.services.payments.invoice_pdf import RenderReceiptsPdf
         from app.services.payments.receipts_service import PaymentPayload, PaymentsForPdf

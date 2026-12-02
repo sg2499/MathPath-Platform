@@ -14,7 +14,7 @@ import { useUrlTabState } from "@/hooks/useUrlTabState";
 import { AppShell } from "@/components/common/AppShell";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
-import { BankTransferCard } from "@/components/fees/BankTransferCard";
+import { PayDetailsCard } from "@/components/fees/PayDetailsCard";
 import { DueLine, FeeInvoicePicker, PayFlowDialog, usePayFlow, type PayFlowApi } from "@/components/fees/PayFlow";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
@@ -139,7 +139,7 @@ function StudentFeesPageContent() {
             <div className="math-block-header mb-2"><Wallet size={14} /> Fees</div>
             <h1 className="math-title">My Fees</h1>
             <p className="math-subtitle">
-              {Due ? (Data.bankTransfer ? (Data.online.live ? "What is due, and every invoice and receipt. Pay online, by UPI or bank transfer, or at the centre." : "What is due, and every invoice and receipt. Pay by UPI or bank transfer, or at the centre.") : "What is due, and every invoice and receipt. Pay online in a minute, or at the centre.") : "You are all paid up. Your invoices and receipts are below."}
+              {Due ? (Data.payDetails ? (Data.online.live ? "What is due, and every invoice and receipt. Pay online, by UPI or bank transfer, or at the centre." : "What is due, and every invoice and receipt. Pay by UPI or bank transfer, or at the centre.") : "What is due, and every invoice and receipt. Pay online in a minute, or at the centre.") : "You are all paid up. Your invoices and receipts are below."}
             </p>
           </div>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -175,9 +175,9 @@ function StudentFeesPageContent() {
                 SetLastPick(Ids);
                 void Flow.Pay(Ids);
               }}
-              offlineNote={Data.bankTransfer ? "" : "Online payment is not available right now. Please pay at the centre; your receipt will show here."}
+              offlineNote={Data.payDetails ? "" : "Online payment is not available right now. Please pay at the centre; your receipt will show here."}
             />
-            {Data.bankTransfer ? <div className="mt-5"><BankTransferCard box={Data.bankTransfer} studentName={Data.student.name} /></div> : null}
+            {Data.payDetails ? <div className="mt-5"><PayDetailsCard box={Data.payDetails} /></div> : null}
           </section>
         ) : (
           <section className="flex items-center gap-4 rounded-[28px] border border-emerald-200 bg-emerald-50/80 p-5 dark:border-emerald-900 dark:bg-emerald-950/30">

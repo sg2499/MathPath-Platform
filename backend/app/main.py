@@ -365,9 +365,9 @@ def _EnsureSchema():
     # 2026-11-30: WhatsApp template wording and new templates on the platform.
     from app.services.schema_migration import ensure_whatsapp_template_columns
     ensure_whatsapp_template_columns()
-    # 2026-12-02: each student's own bank account and UPI ID for fees.
-    from app.services.schema_migration import ensure_bank_transfer_columns
-    ensure_bank_transfer_columns()
+    # 2026-12-02: the business's UPI ID and bank account on unpaid invoices.
+    from app.services.schema_migration import ensure_pay_details_columns
+    ensure_pay_details_columns()
     # 2026-11-28 (several phones on one admin login): each account's existing
     # authenticator becomes its first phone, once, under the startup lock.
     from app.services.two_factor_devices import BackfillFirstDevices

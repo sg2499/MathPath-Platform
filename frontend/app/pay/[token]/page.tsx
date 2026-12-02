@@ -11,7 +11,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import "@/components/fees/fees.css";
-import { BankTransferCard } from "@/components/fees/BankTransferCard";
+import { PayDetailsCard } from "@/components/fees/PayDetailsCard";
 import { FeeInvoicePicker, PayFlowDialog, usePayFlow, type PayFlowApi } from "@/components/fees/PayFlow";
 import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
 import {
@@ -147,9 +147,9 @@ export default function PayLinkPage() {
                 SetLastPick(Ids);
                 void Flow.Pay(Ids);
               }}
-              offlineNote={Data.bankTransfer ? "" : "Online payment is not available right now. Please pay at the centre."}
+              offlineNote={Data.payDetails ? "" : "Online payment is not available right now. Please pay at the centre."}
             />
-            {Data.bankTransfer ? <div className="mt-5"><BankTransferCard box={Data.bankTransfer} studentName={Data.student.name} /></div> : null}
+            {Data.payDetails ? <div className="mt-5"><PayDetailsCard box={Data.payDetails} /></div> : null}
           </div>
         ) : (
           <p className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Nothing is due right now. Thank you.</p>

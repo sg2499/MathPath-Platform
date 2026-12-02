@@ -9,6 +9,7 @@
 import { HeroSearch } from "@/components/payments/CommandPalette";
 import { ErrorState } from "@/components/common/ErrorState";
 import { FieldError, FieldLabel, InlineError, PaymentsDialog, PaymentsHistoryList, PaymentsMetric, StatusPill, PaymentsLoading } from "@/components/payments/PaymentsUi";
+import { PayDetailsSection } from "@/components/payments/panels/PayDetailsSection";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import {
   assignStudentsToCentre,
@@ -109,7 +110,7 @@ export function SettingsPanel({ tab }: { tab: SettingsPanelTab }) {
             <h1 className="math-title">{{ business: "Business Details", centres: "Centres", numbering: "Document Numbering", history: "History" }[tab]}</h1>
             <p className="math-subtitle">
               {{
-                business: "What every invoice and receipt shows at the top: the legal name, GSTIN, address and contact details.",
+                business: "What every invoice and receipt shows: the legal name, GSTIN, address, contact details, and how to pay by UPI or bank transfer.",
                 centres: "The centres students attend, their addresses, and which students go where.",
                 numbering: "How invoices, receipts and expenses are numbered. Numbers are never reused.",
                 history: "Every change in Payments: who made it, when, and what changed.",
@@ -138,7 +139,12 @@ export function SettingsPanel({ tab }: { tab: SettingsPanelTab }) {
         <div className="mt-6"><ErrorState message="Payment settings could not be loaded. Refresh the page to try again." /></div>
       ) : (
         <>
-          {tab === "business" ? <BusinessSection business={settings.business} onSaved={refresh} /> : null}
+          {tab === "business" ? (
+            <>
+              <BusinessSection business={settings.business} onSaved={refresh} />
+              <PayDetailsSection business={settings.business} previewQr={settings.payDetailsPreviewQr} onSaved={refresh} />
+            </>
+          ) : null}
           {tab === "centres" ? <CentresSection centres={settings.centres} withoutCentre={settings.activeStudentsWithoutCentre} onSaved={refresh} /> : null}
           {tab === "numbering" ? <NumberingSection sequences={settings.numbering} onSaved={refresh} /> : null}
           {tab === "history" ? (

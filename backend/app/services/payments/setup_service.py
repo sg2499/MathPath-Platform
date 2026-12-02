@@ -394,6 +394,13 @@ def BusinessPayload(Profile: PaymentBusinessProfile) -> dict[str, Any]:
         "phone": Profile.phone,
         "logoUrl": Profile.logo_url,
         "invoiceFooter": Profile.invoice_footer,
+        # 2026-12-02: the UPI ID and bank account on unpaid invoices.
+        "payDetailsEnabled": bool(Profile.pay_details_enabled),
+        "upiId": Profile.upi_id,
+        "bankAccountName": Profile.bank_account_name,
+        "bankAccountNumber": Profile.bank_account_number,
+        "bankIfsc": Profile.bank_ifsc,
+        "bankBranch": Profile.bank_branch,
         "updatedAt": Profile.updated_at.isoformat() if Profile.updated_at else None,
     }
 
@@ -433,8 +440,11 @@ def GetPaymentSettings(db: Session) -> dict[str, Any]:
     from app.services.demo_students import RealStudents
 
     StudentsWithoutCentre = RealStudents(db.query(Student)).filter(Student.centre_id.is_(None), Student.is_active == True).count()  # noqa: E712
+    from app.services.payments.pay_details import PreviewQr
+
     return {
         "business": BusinessPayload(Profile),
+        "payDetailsPreviewQr": PreviewQr(db),
         "centres": ListCentres(db),
         "numbering": ListNumberSequences(db),
         "activeStudentsWithoutCentre": StudentsWithoutCentre,
@@ -468,6 +478,7 @@ def UpdateBusinessProfile(db: Session, *, Fields: dict[str, Any], Actor: User | 
         Profile.logo_url = _Clean(Fields.get("logoUrl"))
     if "invoiceFooter" in Fields:
         Profile.invoice_footer = _CleanMultiline(Fields.get("invoiceFooter"))
+    _UpdatePayDetails(Profile, Fields)
     Profile.updated_by_user_id = Actor.id if Actor else None
     db.flush()
     After = BusinessPayload(Profile)
@@ -479,6 +490,26 @@ def UpdateBusinessProfile(db: Session, *, Fields: dict[str, Any], Actor: User | 
     db.commit()
     db.refresh(Profile)
     return BusinessPayload(Profile)
+
+
+def _UpdatePayDetails(Profile: PaymentBusinessProfile, Fields: dict[str, Any]) -> None:
+    from app.services.payments.pay_details import CheckPayDetails, CleanAccountNumber, CleanIfsc, CleanUpiId
+
+    if "upiId" in Fields:
+        Profile.upi_id = CleanUpiId(Fields.get("upiId"))
+    if "bankAccountName" in Fields:
+        Name = _Clean(Fields.get("bankAccountName"))
+        Profile.bank_account_name = Name[:120] if Name else None
+    if "bankAccountNumber" in Fields:
+        Profile.bank_account_number = CleanAccountNumber(Fields.get("bankAccountNumber"))
+    if "bankIfsc" in Fields:
+        Profile.bank_ifsc = CleanIfsc(Fields.get("bankIfsc"))
+    if "bankBranch" in Fields:
+        Branch = _Clean(Fields.get("bankBranch"))
+        Profile.bank_branch = Branch[:200] if Branch else None
+    if "payDetailsEnabled" in Fields and Fields["payDetailsEnabled"] is not None:
+        Profile.pay_details_enabled = bool(Fields["payDetailsEnabled"])
+    CheckPayDetails(Profile)
 
 
 def _CentreAuditShape(Centre: PaymentCentre) -> dict[str, Any]:

@@ -52,8 +52,7 @@ METHOD_LABELS = {
     "UPI": "UPI",
     "CHEQUE": "Cheque",
     "NET_BANKING": "Net Banking",
-    # 2026-12-02: paid with the UPI QR or the bank details on the invoice
-    # (the student's own account); recorded automatically, or by hand.
+    # 2026-12-02: NEFT, IMPS or RTGS into the bank account on the invoice.
     "BANK_TRANSFER": "Bank Transfer",
     "CREDIT_CARD": "Credit Card",
     "DEBIT_CARD": "Debit Card",
@@ -407,9 +406,7 @@ def PaidHow(Channel: str | None, Methods: list[str]) -> str:
     """"online", "by UPI", "in cash and by UPI", or "at the centre" when the
     method says nothing more (Others, or no method recorded)."""
     if Channel == "ONLINE":
-        # A bank transfer into the student's own account arrives online too,
-        # but the family paid it by bank transfer, not with Pay Now.
-        return "by bank transfer" if Methods and set(Methods) == {"BANK_TRANSFER"} else "online"
+        return "online"
     Parts = list(dict.fromkeys(PAID_HOW.get(Method) for Method in Methods))
     if not Parts or None in Parts:
         return "at the centre"
@@ -986,16 +983,7 @@ def StudentAccount(db: Session, StudentId: str) -> dict[str, Any]:
         "invoices": [InvoicePayload(Row, Today=Today, CreatedByName=Names.get(Row.created_by_user_id), CancelledByName=Names.get(Row.cancelled_by_user_id)) for Row in reversed(Invoices)],
         "payments": [PaymentPayload(db, Row, Names=Names) for Row in reversed(Payments)],
         "statement": list(reversed(Statement)),
-        # 2026-12-02: the student's own bank account and UPI ID (when made),
-        # so the office can read them out to a parent.
-        "bankTransferAccount": _BankTransferAccount(db, StudentRow.id),
     }
-
-
-def _BankTransferAccount(db: Session, StudentId: str) -> dict[str, Any] | None:
-    from app.services.payments.collect_service import AccountPayload, ActiveAccount
-
-    return AccountPayload(ActiveAccount(db, StudentId))
 
 
 def calendar_label(Invoice: PaymentInvoice) -> str:

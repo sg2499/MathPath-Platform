@@ -55,6 +55,16 @@ class PaymentBusinessProfile(Base):
     phone = Column(String(80), nullable=True)
     logo_url = Column(Text, nullable=True)
     invoice_footer = Column(Text, nullable=True)
+    # 2026-12-02: the business's own UPI ID and bank account, printed on
+    # unpaid invoices (with a UPI QR for the balance) and shown on the Fees
+    # page and pay links while pay_details_enabled is on. The office
+    # confirms each payment in Collections > UPI And Bank Payments.
+    pay_details_enabled = Column(Boolean, default=False, nullable=False, server_default=sa_false())
+    upi_id = Column(String(120), nullable=True)
+    bank_account_name = Column(String(120), nullable=True)
+    bank_account_number = Column(String(40), nullable=True)
+    bank_ifsc = Column(String(11), nullable=True)
+    bank_branch = Column(String(200), nullable=True)
     updated_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -325,7 +335,7 @@ class PaymentMethodLine(Base):
     __tablename__ = "payment_method_lines"
     id = Column(String, primary_key=True, default=uuid_str)
     payment_id = Column(String, ForeignKey("payment_receipts.id"), nullable=False, index=True)
-    # CASH | UPI | CHEQUE | NET_BANKING | CREDIT_CARD | DEBIT_CARD | RAZORPAY | OTHERS
+    # CASH | UPI | CHEQUE | NET_BANKING | BANK_TRANSFER | CREDIT_CARD | DEBIT_CARD | RAZORPAY | OTHERS
     method = Column(String(20), nullable=False)
     amount_paise = Column(Integer, nullable=False)
     reference = Column(String(120), nullable=True)
@@ -402,39 +412,9 @@ class PaymentOnlineSettings(Base):
     id = Column(String, primary_key=True, default="default")
     student_fees_enabled = Column(Boolean, default=False, nullable=False)
     online_payments_enabled = Column(Boolean, default=False, nullable=False)
-    # 2026-12-02: each student's own bank account and UPI ID (Razorpay Smart
-    # Collect) printed on invoices, with a UPI QR for the amount due.
-    # Payments into them are logged by themselves as Bank Transfer.
-    bank_transfer_enabled = Column(Boolean, default=False, nullable=False, server_default=sa_false())
     updated_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
-
-class PaymentCollectAccount(Base):
-    """A student's own bank account number and UPI ID for paying fees
-    (2026-12-02, Razorpay Smart Collect). Money paid into it settles to the
-    business's bank account, and Razorpay tells this site which student it
-    came from, so the payment is recorded with no one matching it by hand.
-
-    One per student per key mode: test-mode accounts are never shown once the
-    live keys are in. The details never change once made."""
-
-    __tablename__ = "payment_collect_accounts"
-    id = Column(String, primary_key=True, default=uuid_str)
-    student_id = Column(String, ForeignKey("students.id"), nullable=False, index=True)
-    key_mode = Column(String(10), nullable=False, default="TEST")  # TEST | LIVE
-    razorpay_va_id = Column(String(40), unique=True, nullable=False)
-    account_name = Column(String(120), nullable=True)
-    account_number = Column(String(40), nullable=True)
-    ifsc = Column(String(20), nullable=True)
-    bank_name = Column(String(120), nullable=True)
-    upi_id = Column(String(120), nullable=True)
-    status = Column(String(20), nullable=False, default="ACTIVE")  # ACTIVE | CLOSED
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    closed_at = Column(DateTime(timezone=True), nullable=True)
-
-    __table_args__ = (Index("ux_payment_collect_accounts_student_mode", "student_id", "key_mode", unique=True),)
 
 
 class PaymentLink(Base):
@@ -663,7 +643,6 @@ class PaymentInsightReview(Base):
 
 __all__ = [
     "PaymentOnlineSettings",
-    "PaymentCollectAccount",
     "PaymentLink",
     "OnlinePaymentOrder",
     "OnlinePaymentEvent",

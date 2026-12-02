@@ -37,6 +37,7 @@ import {
   FileSpreadsheet,
   FileText,
   HandCoins,
+  Landmark,
   Loader2,
   Printer,
   Search,
@@ -425,7 +426,10 @@ export function InvoicesPanel() {
                   <button type="button" className="math-button-secondary" onClick={() => { setCancelling(true); cancelMutation.reset(); }}><Ban size={17} />Cancel Invoice</button>
                 ) : null}
                 {opened.balancePaise > 0 ? (
-                  <Link href={`/admin/payments/collections?tab=student-fees&studentId=${encodeURIComponent(opened.studentId)}&pay=${encodeURIComponent(opened.invoiceId)}`} className="math-button-secondary"><HandCoins size={17} />Record Payment</Link>
+                  <>
+                    <Link href={`/admin/payments/collections?tab=upi-bank&search=${encodeURIComponent(opened.invoiceNumber)}&tick=${encodeURIComponent(opened.invoiceId)}`} className="math-button-secondary"><Landmark size={17} />Paid By UPI / Bank</Link>
+                    <Link href={`/admin/payments/collections?tab=student-fees&studentId=${encodeURIComponent(opened.studentId)}&pay=${encodeURIComponent(opened.invoiceId)}`} className="math-button-secondary"><HandCoins size={17} />Record Payment</Link>
+                  </>
                 ) : null}
                 <button type="button" className="math-button-primary" disabled={pdfOne.isPending} onClick={() => pdfOne.mutate(opened)}>
                   {pdfOne.isPending ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}Download PDF

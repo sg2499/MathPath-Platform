@@ -2004,15 +2004,34 @@ def ensure_whatsapp_template_columns() -> None:
                 connection.execute(text(f"ALTER TABLE whatsapp_settings ADD COLUMN {if_not_exists}marketing_rate_milli_paise INTEGER NOT NULL DEFAULT 78460"))
 
 
-def ensure_bank_transfer_columns() -> None:
-    """2026-12-02: each student's own bank account and UPI ID (Razorpay Smart
-    Collect). Adds the switch to payment_online_settings (the new
-    payment_collect_accounts table comes from create_all)."""
+def ensure_pay_details_columns() -> None:
+    """2026-12-02: the business's UPI ID and bank account on unpaid invoices,
+    confirmed by the office. Adds them to payment_business_profile, and
+    removes what the per-student Razorpay Smart Collect accounts (#661, never
+    switched on) left behind: payment_online_settings.bank_transfer_enabled
+    and the empty payment_collect_accounts table."""
     inspector = inspect(engine)
-    if "payment_online_settings" not in set(inspector.get_table_names()):
-        return
-    if_not_exists = "" if engine.dialect.name == "sqlite" else "IF NOT EXISTS "
-    existing = {column["name"] for column in inspector.get_columns("payment_online_settings")}
-    if "bank_transfer_enabled" not in existing:
+    tables = set(inspector.get_table_names())
+    sqlite = engine.dialect.name == "sqlite"
+    if_not_exists = "" if sqlite else "IF NOT EXISTS "
+    if "payment_business_profile" in tables:
+        existing = {column["name"] for column in inspector.get_columns("payment_business_profile")}
+        for name, ddl in (
+            ("pay_details_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("upi_id", "VARCHAR(120)"),
+            ("bank_account_name", "VARCHAR(120)"),
+            ("bank_account_number", "VARCHAR(40)"),
+            ("bank_ifsc", "VARCHAR(11)"),
+            ("bank_branch", "VARCHAR(200)"),
+        ):
+            if name not in existing:
+                with engine.begin() as connection:
+                    connection.execute(text(f"ALTER TABLE payment_business_profile ADD COLUMN {if_not_exists}{name} {ddl}"))
+    if "payment_online_settings" in tables:
+        existing = {column["name"] for column in inspector.get_columns("payment_online_settings")}
+        if "bank_transfer_enabled" in existing:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE payment_online_settings DROP COLUMN bank_transfer_enabled"))
+    if "payment_collect_accounts" in tables:
         with engine.begin() as connection:
-            connection.execute(text(f"ALTER TABLE payment_online_settings ADD COLUMN {if_not_exists}bank_transfer_enabled BOOLEAN NOT NULL DEFAULT FALSE"))
+            connection.execute(text("DROP TABLE IF EXISTS payment_collect_accounts" if sqlite else "DROP TABLE IF EXISTS payment_collect_accounts CASCADE"))
