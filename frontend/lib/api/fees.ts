@@ -174,7 +174,7 @@ export async function downloadStudentReceiptPdf(paymentId: string): Promise<Blob
 // --- Pay link (no login) ------------------------------------------------------------
 
 export type PayLinkPage = {
-  business: { name: string; legalName: string | null; phone: string | null; email: string | null };
+  business: { name: string; legalName: string | null; phone: string | null; email: string | null; address: string | null };
   student: { name: string; studentCode: string; levelCode: string | null; centreName: string | null };
   unpaidInvoices: FeeInvoice[];
   duePaise: number;

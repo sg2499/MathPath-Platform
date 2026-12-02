@@ -22,6 +22,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import {
   EmptyNote, Hero, KEY, Notice, Panel, Switch, formatPhone, useWhatsAppSettings,
 } from "@/components/payments/panels/WhatsAppShared";
+import { WhatsAppProfilePanel } from "@/components/payments/panels/WhatsAppProfilePanel";
 import { FieldLabel, InlineError, PaymentsDialog, PaymentsLoading, PaymentsMetric } from "@/components/payments/PaymentsUi";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { formatMathPathDateTime } from "@/lib/date";
@@ -354,6 +355,8 @@ export function WhatsAppSettingsPanel() {
           {saveRules.error ? <div className="md:col-span-2 xl:col-span-4"><InlineError error={saveRules.error} /></div> : null}
         </form>
       </Panel>
+
+      {settings.keysReady ? <WhatsAppProfilePanel /> : null}
 
       <details className="group mt-6 math-card p-5 sm:p-6">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 [&::-webkit-details-marker]:hidden">

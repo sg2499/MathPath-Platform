@@ -45,7 +45,7 @@ from app.models import (
 )
 from app.services.payments.audit import WritePaymentAudit
 from app.services.payments.money import MAX_AMOUNT_PAISE, FormatIndianRupees, PaiseToRupeesString
-from app.services.payments.numbering import EnsureNumberSequences, FormatDocumentNumber, TakeNextNumber
+from app.services.payments.numbering import EnsureNumberSequences, FormatDocumentNumber, TakeNextNumberFor
 
 METHOD_LABELS = {
     "CASH": "Cash",
@@ -582,7 +582,7 @@ def RecordPaymentInTransaction(db: Session, *, StudentRow: Student, Request: dic
         api_error(409, "PAYMENT_NUMBERING_NOT_SET", "The starting receipt number has not been set yet. Set it in Payments > Payment Settings > Document Numbering first.")
     Checked = _CheckedPayment(db, StudentRow, Request)
     Receiver = Checked["receiver"] or Actor
-    Number = TakeNextNumber(db, "RECEIPT")
+    Number = TakeNextNumberFor(db, "RECEIPT", StudentRow)
     Payment = PaymentReceipt(
         receipt_number=Number,
         student_id=StudentRow.id,

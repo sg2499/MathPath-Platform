@@ -114,6 +114,9 @@ class Client(Protocol):
     def EditTemplate(self, MetaId: str, Components: list[dict]) -> dict: ...
     def DeleteTemplate(self, Name: str, MetaId: str | None) -> dict: ...
     def ListTemplates(self) -> list[dict]: ...
+    def GetBusinessProfile(self) -> dict: ...
+    def UpdateBusinessProfile(self, Fields: dict) -> dict: ...
+    def UploadProfilePicture(self, Content: bytes, FileName: str, MimeType: str) -> str: ...
 
 
 class MetaClient:
@@ -187,6 +190,19 @@ class MetaClient:
         if Response.status_code >= 400:
             self._Raise(Response)
         return str(Response.json().get("h") or "")
+
+    def UploadProfilePicture(self, Content: bytes, FileName: str, MimeType: str) -> str:
+        """The profile picture goes up the same resumable way as a template
+        sample; the handle is then given to the business profile."""
+        return self.UploadSampleForTemplate(Content, FileName, MimeType)
+
+    def GetBusinessProfile(self) -> dict:
+        Result = self._Get(f"{config.WHATSAPP_PHONE_NUMBER_ID}/whatsapp_business_profile",
+                           {"fields": "about,address,description,email,profile_picture_url,websites,vertical"})
+        return ((Result.get("data") or [{}])[0]) or {}
+
+    def UpdateBusinessProfile(self, Fields: dict) -> dict:
+        return self._Post(f"{config.WHATSAPP_PHONE_NUMBER_ID}/whatsapp_business_profile", json={"messaging_product": "whatsapp", **Fields})
 
     def CreateTemplate(self, Definition: dict) -> dict:
         return self._Post(f"{config.WHATSAPP_BUSINESS_ACCOUNT_ID}/message_templates", json=Definition)

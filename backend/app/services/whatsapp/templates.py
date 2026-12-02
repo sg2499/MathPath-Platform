@@ -194,7 +194,7 @@ LEARNING: list[Template] = [
         body=(
             "Dear Parent,\n{{student_name}} ({{student_id}}) did not clear practice sheet {{sheet_name}} ({{level}}).\n\n"
             "Attempt: {{attempt_label}} on {{date}}\nScore: {{correct}} of {{total}} correct ({{accuracy}}%)\nClearing mark: 70%\n\n"
-            "A re-attempt is now open. Please make sure {{student_name}} completes it carefully."
+            "A re-attempt is now open. Please make sure your child completes it carefully."
         ),
         examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "sheet_name": "Lesson 4, DPS 2: Add/Less 3D,3R (Abacus)",
                   "level": "Preparatory Level 3", "attempt_label": "Original", "date": "5 Dec 2026", "correct": "12", "total": "20", "accuracy": "60"},
@@ -220,7 +220,7 @@ LEARNING: list[Template] = [
         body=(
             "Dear Parent,\n{{student_name}} ({{student_id}}) has been assigned the {{level}} assessment.\n\n"
             "Date and time: {{schedule}}\n\n"
-            "Please make sure {{student_name}} takes the assessment on time. If the date changes, we will send you the new one."
+            "Please make sure your child takes the assessment on time. If the date changes, we will send you the new one."
         ),
         examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "level": "Preparatory Level 3", "schedule": "12 Dec 2026, 10:00 am"},
     ),
@@ -258,7 +258,7 @@ LEARNING: list[Template] = [
         body=(
             "Dear Parent,\nA re-attempt of the {{level}} assessment has been assigned to {{student_name}} ({{student_id}}).\n\n"
             "Attempt: {{attempt_no}}\nDate and time: {{schedule}}\n\n"
-            "Please make sure {{student_name}} prepares well and takes it on time."
+            "Please make sure your child prepares well and takes it on time."
         ),
         examples={"level": "Preparatory Level 3", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "attempt_no": "2", "schedule": "19 Dec 2026, 10:00 am"},
     ),
@@ -270,7 +270,7 @@ LEARNING: list[Template] = [
         body=(
             "Dear Parent,\n{{student_name}} ({{student_id}}) scored below the {{benchmark}}% benchmark in the mock test {{mock_name}}.\n\n"
             "Taken on: {{date}}\nScore: {{score}} of {{max_score}} ({{percent}}%)\nAccuracy: {{accuracy}}%\n\n"
-            "Regular practice before the next mock will help {{student_name}} improve."
+            "Regular practice before the next mock will help your child improve."
         ),
         examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "benchmark": "70", "mock_name": "Intermediate Level 1 Mock 3",
                   "date": "12 Dec 2026", "score": "45", "max_score": "100", "percent": "45", "accuracy": "52"},
@@ -403,6 +403,11 @@ def CheckWording(Body: str, *, Footer: str | None, ButtonText: str | None, Allow
     if "{{" in Stray or "}}" in Stray:
         Problems.append("A field is written wrongly: use two curly brackets around a name, like {{student_name}}.")
     Fields = BodyFields(Body)
+    # 2026-12-02: Meta refuses a template that uses the same field twice
+    # ("BODY is missing expected field(s) (example)", subcode 2388043).
+    Repeated = [Name for Name in Fields if len(re.findall(r"\{\{" + re.escape(Name) + r"\}\}", Body)) > 1]
+    for Name in Repeated:
+        Problems.append(f"{{{{{Name}}}}} is used more than once. Meta refuses that: use it once and write the rest in words, like \"your child\".")
     for Name in Fields:
         if not FIELD_NAME.fullmatch(Name):
             Problems.append(f"{{{{{Name}}}}}: field names are small letters, digits and underscores, starting with a letter.")

@@ -553,7 +553,7 @@ def RecordOnlinePayment(db: Session, *, OrderRef: str, Entity: dict[str, Any], S
         _LockStudent,
         _Snapshot,
     )
-    from app.services.payments.numbering import TakeNextNumber
+    from app.services.payments.numbering import TakeNextNumberFor
 
     PaymentId = str(Entity.get("id") or "")
     Amount = int(Entity.get("amount") or 0)
@@ -594,7 +594,7 @@ def RecordOnlinePayment(db: Session, *, OrderRef: str, Entity: dict[str, Any], S
     SecondPayment = Order.status == "PAID" and Order.razorpay_payment_id not in (None, PaymentId)
     MethodDetail = _MethodDetail(Entity)
     Receipt = PaymentReceipt(
-        receipt_number=TakeNextNumber(db, "RECEIPT"),
+        receipt_number=TakeNextNumberFor(db, "RECEIPT", StudentRow),
         student_id=StudentRow.id,
         payment_date=_PaymentDate(Entity),
         pay_by=None,
@@ -1272,6 +1272,7 @@ def PublicPayPage(db: Session, Link: PaymentLink, *, CountOpen: bool) -> dict[st
             "legalName": Profile.legal_name if Profile else None,
             "phone": Profile.phone if Profile else None,
             "email": Profile.email if Profile else None,
+            "address": Profile.registered_address if Profile else None,
         },
         "student": {
             "name": UserRow.full_name if UserRow else "",
