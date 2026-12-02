@@ -26,6 +26,19 @@ from app.models import CompetitionMockExam
 ANNUAL_COMPETITION_SCOPE_PREFIX = "ANNUAL"
 
 
+# 2026-12-02: a mock closed to new assignments. Students who already have it
+# keep it -- it still shows on their, their teacher's and the admin's pages
+# with its results, and an unstarted one can still be taken -- but it can no
+# longer be assigned to anyone. Used for finished mocks whose questions no
+# longer follow the level's rules (unlike ARCHIVED, which hides the mock
+# from students' lists).
+MOCK_CLOSED_STATUS = "CLOSED"
+
+
+def IsMockClosed(ExamRecord: CompetitionMockExam | None) -> bool:
+    return str(getattr(ExamRecord, "status", "") or "").strip().upper() == MOCK_CLOSED_STATUS
+
+
 def IsAnnualCompetitionPaper(ExamRecord: CompetitionMockExam | None) -> bool:
     Scope = str(getattr(ExamRecord, "competition_scope", "") or "").strip().upper()
     return Scope.startswith(ANNUAL_COMPETITION_SCOPE_PREFIX)

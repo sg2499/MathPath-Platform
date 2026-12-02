@@ -32,7 +32,7 @@ function formatDuration(secondsValue: number | null | undefined) {
 
 function statusTone(status: string) {
   const text = String(status || "DRAFT").toUpperCase();
-  if (text === "ARCHIVED") return "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300";
+  if (text === "ARCHIVED" || text === "CLOSED") return "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300";
   if (text === "DRAFT") return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200";
   return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200";
 }
@@ -358,6 +358,9 @@ export default function AdminCompetitionMockDetailPage() {
                       {mock.mockCode ? <span className="math-admin-studio-chip rounded-full px-2.5 py-0.5 text-xs font-black">{mock.mockCode}</span> : null}
                     </div>
                     <p className="math-subtitle">Full-page mock preview with section coverage and generated question details.</p>
+                    {String(mock.status || "").toUpperCase() === "CLOSED" ? (
+                      <p className="math-subtitle">Closed to new assignments. Students who already have it keep it and their results.</p>
+                    ) : null}
                   </div>
                   <div className="mp-headbar-act flex flex-wrap gap-2 xl:justify-end">
                     <button type="button" className="math-button-secondary" onClick={() => setShowAnswers((current) => !current)}>
