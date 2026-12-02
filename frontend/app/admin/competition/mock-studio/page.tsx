@@ -81,7 +81,8 @@ function FormatDuration(SecondsValue: number | null | undefined) {
 
 function StatusChip({ status }: { status: string }) {
   const StatusValue = String(status || "DRAFT").toUpperCase();
-  const ChipClass = StatusValue === "ARCHIVED"
+  // CLOSED (2026-12-02): closed to new assignments; students who have it keep it.
+  const ChipClass = StatusValue === "ARCHIVED" || StatusValue === "CLOSED"
     ? "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
     : StatusValue === "DRAFT"
       ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
@@ -769,6 +770,7 @@ function AdminCompetitionMockStudioPageContent() {
                     <option value="ALL">All Statuses</option>
                     <option value="DRAFT">Draft</option>
                     <option value="ASSIGNED">Assigned</option>
+                    <option value="CLOSED">Closed</option>
                     <option value="ARCHIVED">Archived</option>
                   </select>
                   <select value={ManageLevelFilterId} onChange={(EventValue) => { SetManageLevelFilterId(EventValue.target.value); SetSelectedMockIds([]); SetSelectedStudentIds([]); }} disabled={ManageLevelsQuery.isLoading} className="math-input">
@@ -782,14 +784,18 @@ function AdminCompetitionMockStudioPageContent() {
                   {!MocksQuery.isLoading && FilteredMockExams.length === 0 && <EmptyState title="No mock papers found" description="Create a draft mock or adjust the search/filter values." />}
                   {FilteredMockExams.map((MockValue: CompetitionMockExamSummary) => {
                     const IsArchived = String(MockValue.status || "").toUpperCase() === "ARCHIVED";
+                    // A closed mock can't be assigned again; it can still be viewed, archived or deleted.
+                    const IsClosed = String(MockValue.status || "").toUpperCase() === "CLOSED";
+                    const CannotAssign = IsArchived || IsClosed;
                     return (
                       <article key={MockValue.mockExamId} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950/50">
                         <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-                          <label className={`flex min-w-0 flex-1 items-start gap-3 ${IsArchived ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
-                            <input type="checkbox" disabled={IsArchived} checked={SelectedMockIds.includes(MockValue.mockExamId)} onChange={() => ToggleMock(MockValue.mockExamId)} className="mt-1 h-4 w-4 accent-[var(--mp-role-primary)]" />
+                          <label className={`flex min-w-0 flex-1 items-start gap-3 ${CannotAssign ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                            <input type="checkbox" disabled={CannotAssign} checked={SelectedMockIds.includes(MockValue.mockExamId)} onChange={() => ToggleMock(MockValue.mockExamId)} className="mt-1 h-4 w-4 accent-[var(--mp-role-primary)]" />
                             <span className="min-w-0">
                               <span className="block text-sm font-black text-slate-950 dark:text-white">{MockValue.title}</span>
                               <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-slate-400">{MockValue.mockCode} · {MockValue.levelCode || "-"} · {MockValue.totalQuestions} Questions · {FormatDuration(MockValue.durationSeconds)}</span>
+                              {IsClosed && <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-slate-400">Closed to new assignments. Students who already have it keep it and their results.</span>}
                             </span>
                           </label>
                           <div className="flex flex-wrap items-center gap-2">
@@ -797,7 +803,7 @@ function AdminCompetitionMockStudioPageContent() {
                             <Link href={`/admin/competition/mock-studio/${MockValue.mockExamId}`} className={AdminRowActionButtonClass}>
                               <Eye size={14} className="mr-1 inline" /> View
                             </Link>
-                            <button disabled={IsArchived} onClick={() => ToggleMock(MockValue.mockExamId)} className={AdminRowActionButtonClass}>
+                            <button disabled={CannotAssign} onClick={() => ToggleMock(MockValue.mockExamId)} className={AdminRowActionButtonClass}>
                               <Send size={14} className="mr-1 inline" /> Assign
                             </button>
                             <button disabled={IsArchived} onClick={() => SetArchiveMockId(MockValue.mockExamId)} className={AdminRowActionButtonClass}>

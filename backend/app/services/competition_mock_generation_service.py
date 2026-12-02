@@ -3714,7 +3714,8 @@ def ListCompetitionMockDrafts(db: Session, LevelId: str | None = None) -> list[d
             db,
             Row,
             IncludeQuestions=False,
-            EffectiveStatus="ASSIGNED" if Row.id in AssignedMockIds and Row.status != "ARCHIVED" else None,
+            # A CLOSED mock (2026-12-02) keeps showing CLOSED, not ASSIGNED.
+            EffectiveStatus="ASSIGNED" if Row.id in AssignedMockIds and Row.status not in {"ARCHIVED", "CLOSED"} else None,
         )
         for Row in Rows
     ]

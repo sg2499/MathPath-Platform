@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
-from app.services.mock_paper_scope import EnsureMockPaper
+from app.services.mock_paper_scope import EnsureMockPaper, IsMockClosed
 from app.models import (
     CompetitionMockAssignment,
     CompetitionMockExam,
@@ -83,6 +83,14 @@ def _ValidatedMockExams(db: Session, MockExamIds: list[str]) -> list[Competition
     # 2026-11-02: an Annual Competition paper is never assigned as a mock.
     for Exam in Exams:
         EnsureMockPaper(Exam)
+    ClosedExams = [Exam for Exam in Exams if IsMockClosed(Exam)]
+    if ClosedExams:
+        api_error(
+            400,
+            "COMPETITION_MOCK_CLOSED",
+            "This mock is closed to new assignments. Students who already have it keep it and their results. Create a new mock instead.",
+            {"closedMockExamIds": [Exam.id for Exam in ClosedExams], "closedMockTitles": [Exam.title for Exam in ClosedExams]},
+        )
     ExamById = {Exam.id: Exam for Exam in Exams}
     MissingIds = [MockExamId for MockExamId in UniqueIds if MockExamId not in ExamById]
     if MissingIds:
