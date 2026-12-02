@@ -32,6 +32,8 @@ export type WhatsAppSettingsUpdate = Partial<{
   quietStart: string;
   quietEnd: string;
   centrePhone: string;
+  // 2026-12-02: a mock below this percentage sends mock_below_benchmark.
+  mockBenchmarkPercent: number;
   dailyRecipientLimit: number;
   ratePerMessage: string;
   marketingRatePerMessage: string;

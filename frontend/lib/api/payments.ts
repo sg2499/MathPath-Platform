@@ -380,13 +380,15 @@ export function saveBlob(blob: Blob, fileName: string) {
 // each student's account.
 // ---------------------------------------------------------------------------
 
-export type PaymentMethodCode = "CASH" | "UPI" | "CHEQUE" | "NET_BANKING" | "CREDIT_CARD" | "DEBIT_CARD" | "RAZORPAY" | "OTHERS";
+export type PaymentMethodCode = "CASH" | "UPI" | "CHEQUE" | "NET_BANKING" | "BANK_TRANSFER" | "CREDIT_CARD" | "DEBIT_CARD" | "RAZORPAY" | "OTHERS";
 
 export const COUNTER_METHODS: { value: PaymentMethodCode; label: string; needsReference: boolean }[] = [
   { value: "CASH", label: "Cash", needsReference: false },
   { value: "UPI", label: "UPI", needsReference: true },
   { value: "CHEQUE", label: "Cheque", needsReference: true },
   { value: "NET_BANKING", label: "Net Banking", needsReference: true },
+  // 2026-12-02: paid with the UPI QR or bank details on the invoice.
+  { value: "BANK_TRANSFER", label: "Bank Transfer", needsReference: true },
   { value: "CREDIT_CARD", label: "Credit Card", needsReference: false },
   { value: "DEBIT_CARD", label: "Debit Card", needsReference: false },
   { value: "OTHERS", label: "Others", needsReference: false },
@@ -498,7 +500,42 @@ export type StudentAccount = {
   invoices: Invoice[];
   payments: Payment[];
   statement: StatementEntry[];
+  bankTransferAccount: BankTransferAccount | null;
 };
+
+// 2026-12-02: a student's own bank account and UPI ID (Razorpay Smart Collect).
+export type BankTransferAccount = {
+  accountName: string | null;
+  accountNumber: string | null;
+  ifsc: string | null;
+  bankName: string | null;
+  upiId: string | null;
+  keyMode: string;
+};
+
+export type BankTransferStatus = {
+  enabled: boolean;
+  live: boolean;
+  problems: string[];
+  keyMode: "TEST" | "LIVE" | null;
+  activeStudents: number;
+  accountsReady: number;
+  accountsMissing: number;
+  recordedCount: number;
+  unmatched: { createdAt: string | null; detail: string | null; razorpayPaymentId: string | null }[];
+};
+
+export type BankTransferSetupResult = {
+  created: number;
+  failed: { studentCode: string; error: string }[];
+  remaining: number;
+  status: BankTransferStatus;
+};
+
+export async function setUpBankTransferAccounts(): Promise<BankTransferSetupResult> {
+  const { data } = await api.post<BankTransferSetupResult>("/admin/payments/online/bank-transfer/setup");
+  return data;
+}
 
 export type PaymentFilters = {
   status?: string;
@@ -833,6 +870,7 @@ export type OnlineSettings = {
   problems: string[];
   webhookPath: string;
   webhookEvents: string[];
+  bankTransfer: BankTransferStatus;
   updatedAt: string | null;
 };
 
@@ -891,7 +929,7 @@ export async function getOnlineSettings(): Promise<OnlineSettings> {
   return data;
 }
 
-export async function updateOnlineSettings(payload: { studentFeesEnabled?: boolean; onlinePaymentsEnabled?: boolean }): Promise<OnlineSettings> {
+export async function updateOnlineSettings(payload: { studentFeesEnabled?: boolean; onlinePaymentsEnabled?: boolean; bankTransferEnabled?: boolean }): Promise<OnlineSettings> {
   const { data } = await api.put<OnlineSettings>("/admin/payments/online/settings", payload);
   return data;
 }

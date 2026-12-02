@@ -532,10 +532,11 @@ def test_templates_are_submitted_with_a_sample_pdf_and_synced(_wa):
     db = _session()
     admin, monthly, bag = _world(db)
     result = wa_admin.SubmitTemplates(db, Names=None, Actor=admin)
-    assert len(_wa.created) == 10 and len(_wa.samples) == 3  # invoice, receipt, corrected receipt
+    # 10 payment + 8 learning templates (Release 2); only the 3 with a PDF need a sample.
+    assert len(_wa.created) == 18 and len(_wa.samples) == 3  # invoice, receipt, corrected receipt
     assert {row["status"] for row in result["results"]} == {"PENDING"}
     again = wa_admin.SubmitTemplates(db, Names=["invoice_issued"], Actor=admin)
-    assert again["results"][0]["skipped"] is True and len(_wa.created) == 10
+    assert again["results"][0]["skipped"] is True and len(_wa.created) == 18
     outbox.GetSettings(db).template_switches_json = json.dumps({"payment_receipt": True})
     db.commit()
     _wa.remote = [
@@ -612,7 +613,7 @@ def test_the_routes(_wa):
         assert client.post("/api/whatsapp/webhook", content=body, headers={"X-Hub-Signature-256": _signed(body)}).status_code == 200
         assert client.post("/api/whatsapp/webhook", content=body).status_code == 401
         assert client.get("/api/admin/payments/whatsapp/settings").json()["enabled"] is True
-        assert len(client.get("/api/admin/payments/whatsapp/templates").json()["templates"]) == 10
+        assert len(client.get("/api/admin/payments/whatsapp/templates").json()["templates"]) == 18
         assert client.get("/api/admin/payments/whatsapp/numbers").status_code == 200
         assert client.get("/api/admin/payments/whatsapp/students/s1").json()["numbers"][0]["slot"] == "FATHER"
         assert client.patch("/api/admin/payments/whatsapp/settings", json={"quietStart": "25:00"}).status_code == 422

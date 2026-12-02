@@ -179,7 +179,116 @@ PAYMENTS: list[Template] = [
     ),
 ]
 
-ALL: list[Template] = list(PAYMENTS)
+# Release 2 (2026-12-02): the 8 learning templates, as approved in the same
+# document. Two small changes for Meta and for how levels are named: a level
+# reads "Preparatory Level 3", so "the {{level}} assessment" (not "the
+# {{level}} level assessment"); the 70% mock benchmark is the Settings value,
+# {{benchmark}}; and assessment_cleared ends with a sentence, because a body
+# may not end with a field.
+LEARNING: list[Template] = [
+    Template(
+        name="practice_sheet_not_cleared",
+        title="Practice sheet not cleared",
+        group="LEARNING",
+        when="A practice sheet is submitted below 70% and a re-attempt is open.",
+        body=(
+            "Dear Parent,\n{{student_name}} ({{student_id}}) did not clear practice sheet {{sheet_name}} ({{level}}).\n\n"
+            "Attempt: {{attempt_label}} on {{date}}\nScore: {{correct}} of {{total}} correct ({{accuracy}}%)\nClearing mark: 70%\n\n"
+            "A re-attempt is now open. Please make sure {{student_name}} completes it carefully."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "sheet_name": "Lesson 4, DPS 2: Add/Less 3D,3R (Abacus)",
+                  "level": "Preparatory Level 3", "attempt_label": "Original", "date": "5 Dec 2026", "correct": "12", "total": "20", "accuracy": "60"},
+    ),
+    Template(
+        name="practice_sheet_tries_used",
+        title="Practice sheet: all tries used",
+        group="LEARNING",
+        when="A practice sheet is still below 70% after every automatic re-attempt.",
+        body=(
+            "Dear Parent,\n{{student_name}} ({{student_id}}) has not cleared practice sheet {{sheet_name}} ({{level}}) after {{attempt_count}} attempts.\n\n"
+            "Best score: {{best_accuracy}}%\nClearing mark: 70%\n\n"
+            "The teacher will review the work and decide the next step."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "sheet_name": "Lesson 4, DPS 2: Add/Less 3D,3R (Abacus)",
+                  "level": "Preparatory Level 3", "attempt_count": "3", "best_accuracy": "65"},
+    ),
+    Template(
+        name="assessment_assigned",
+        title="Assessment assigned",
+        group="LEARNING",
+        when="A level assessment is assigned, or its date or time is changed.",
+        body=(
+            "Dear Parent,\n{{student_name}} ({{student_id}}) has been assigned the {{level}} assessment.\n\n"
+            "Date and time: {{schedule}}\n\n"
+            "Please make sure {{student_name}} takes the assessment on time. If the date changes, we will send you the new one."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "level": "Preparatory Level 3", "schedule": "12 Dec 2026, 10:00 am"},
+    ),
+    Template(
+        name="assessment_cleared",
+        title="Assessment cleared",
+        group="LEARNING",
+        when="A submitted assessment scores 70% or more.",
+        body=(
+            "Dear Parent,\nWe are pleased to share that {{student_name}} ({{student_id}}) has cleared the {{level}} assessment.\n\n"
+            "Taken on: {{date}}\nScore: {{score}} of {{max_score}} ({{percent}}%)\nResult: {{result_band}}\n\n"
+            "Thank you for your support."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "level": "Preparatory Level 3", "date": "12 Dec 2026",
+                  "score": "86", "max_score": "100", "percent": "86", "result_band": "Excellent"},
+    ),
+    Template(
+        name="assessment_not_cleared",
+        title="Assessment not cleared",
+        group="LEARNING",
+        when="A submitted assessment scores below 70%.",
+        body=(
+            "Dear Parent,\n{{student_name}} ({{student_id}}) did not clear the {{level}} assessment.\n\n"
+            "Taken on: {{date}}\nScore: {{score}} of {{max_score}} ({{percent}}%)\nClearing mark: 70%\n\n"
+            "Our team will review the result and arrange a re-attempt. We will inform you of the date."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "level": "Preparatory Level 3", "date": "12 Dec 2026",
+                  "score": "58", "max_score": "100", "percent": "58"},
+    ),
+    Template(
+        name="assessment_reattempt_assigned",
+        title="Assessment re-attempt assigned",
+        group="LEARNING",
+        when="A re-attempt is approved and assigned, or its date or time is changed.",
+        body=(
+            "Dear Parent,\nA re-attempt of the {{level}} assessment has been assigned to {{student_name}} ({{student_id}}).\n\n"
+            "Attempt: {{attempt_no}}\nDate and time: {{schedule}}\n\n"
+            "Please make sure {{student_name}} prepares well and takes it on time."
+        ),
+        examples={"level": "Preparatory Level 3", "student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "attempt_no": "2", "schedule": "19 Dec 2026, 10:00 am"},
+    ),
+    Template(
+        name="mock_below_benchmark",
+        title="Mock test below benchmark",
+        group="LEARNING",
+        when="A submitted mock test scores below the benchmark set in Settings (70%).",
+        body=(
+            "Dear Parent,\n{{student_name}} ({{student_id}}) scored below the {{benchmark}}% benchmark in the mock test {{mock_name}}.\n\n"
+            "Taken on: {{date}}\nScore: {{score}} of {{max_score}} ({{percent}}%)\nAccuracy: {{accuracy}}%\n\n"
+            "Regular practice before the next mock will help {{student_name}} improve."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "benchmark": "70", "mock_name": "Intermediate Level 1 Mock 3",
+                  "date": "12 Dec 2026", "score": "45", "max_score": "100", "percent": "45", "accuracy": "52"},
+    ),
+    Template(
+        name="level_promoted",
+        title="Promoted to a new level",
+        group="LEARNING",
+        when="A student is promoted after clearing the level.",
+        body=(
+            "Dear Parent,\nCongratulations! {{student_name}} ({{student_id}}) has been promoted from {{old_level}} to {{new_level}} on {{date}}.\n\n"
+            "Lessons for the new level begin now. Thank you for your support."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "old_level": "Preparatory Level 3", "new_level": "Preparatory Level 4", "date": "12 Dec 2026"},
+    ),
+]
+
+ALL: list[Template] = list(PAYMENTS) + list(LEARNING)
 BY_NAME: dict[str, Template] = {Item.name: Item for Item in ALL}
 
 

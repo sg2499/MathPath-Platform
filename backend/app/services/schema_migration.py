@@ -2002,3 +2002,17 @@ def ensure_whatsapp_template_columns() -> None:
         if "marketing_rate_milli_paise" not in existing:
             with engine.begin() as connection:
                 connection.execute(text(f"ALTER TABLE whatsapp_settings ADD COLUMN {if_not_exists}marketing_rate_milli_paise INTEGER NOT NULL DEFAULT 78460"))
+
+
+def ensure_bank_transfer_columns() -> None:
+    """2026-12-02: each student's own bank account and UPI ID (Razorpay Smart
+    Collect). Adds the switch to payment_online_settings (the new
+    payment_collect_accounts table comes from create_all)."""
+    inspector = inspect(engine)
+    if "payment_online_settings" not in set(inspector.get_table_names()):
+        return
+    if_not_exists = "" if engine.dialect.name == "sqlite" else "IF NOT EXISTS "
+    existing = {column["name"] for column in inspector.get_columns("payment_online_settings")}
+    if "bank_transfer_enabled" not in existing:
+        with engine.begin() as connection:
+            connection.execute(text(f"ALTER TABLE payment_online_settings ADD COLUMN {if_not_exists}bank_transfer_enabled BOOLEAN NOT NULL DEFAULT FALSE"))

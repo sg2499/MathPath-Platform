@@ -145,6 +145,10 @@ def NotifyAssessmentAssignmentsCreated(
     assignment_ids: list[str],
     actor_user_id: str | None,
 ) -> None:
+    # 2026-12-02 (WhatsApp Release 2): assessment / re-attempt assigned.
+    from app.services.whatsapp.learning_events import AssessmentScheduled as WhatsAppAssessmentScheduled
+
+    WhatsAppAssessmentScheduled(db, list(assignment_ids))
     for assignment_id in assignment_ids:
         assignment = db.get(AssessmentAssignment, assignment_id)
         context = _assignment_context(db, assignment)
@@ -217,6 +221,10 @@ def NotifyAssessmentRescheduled(
     actor_user_id: str | None,
 ) -> None:
     """The teacher changed the date and time before the student started."""
+    # 2026-12-02 (WhatsApp Release 2): the new date and time go to the parent.
+    from app.services.whatsapp.learning_events import AssessmentScheduled as WhatsAppAssessmentScheduled
+
+    WhatsAppAssessmentScheduled(db, [assignment_id])
     assignment = db.get(AssessmentAssignment, assignment_id)
     context = _assignment_context(db, assignment)
     if not assignment or not context:

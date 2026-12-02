@@ -88,7 +88,7 @@ def _Shape(Row: WhatsAppSettings) -> dict[str, Any]:
         "enabled": bool(Row.enabled), "testMode": bool(Row.test_mode), "testNumbers": Row.test_numbers or "",
         "templateSwitches": outbox.TemplateSwitches(Row), "quietStart": Row.quiet_start, "quietEnd": Row.quiet_end,
         "centrePhone": Row.centre_phone, "dailyRecipientLimit": Row.daily_recipient_limit, "rateMilliPaise": Row.rate_milli_paise,
-        "marketingRateMilliPaise": Row.marketing_rate_milli_paise,
+        "marketingRateMilliPaise": Row.marketing_rate_milli_paise, "mockBenchmarkPercent": Row.mock_benchmark_percent,
     }
 
 
@@ -122,6 +122,15 @@ def UpdateSettings(Db: Session, *, Fields: dict[str, Any], Actor: User | None) -
         if not wa_numbers.Normalise(Value):
             api_error(422, "CENTRE_PHONE_INVALID", "The centre phone must be a phone number parents can call.")
         Row.centre_phone = Value[:30]
+    if "mockBenchmarkPercent" in Fields:
+        # 2026-12-02 (Release 2): a mock scored below this sends mock_below_benchmark.
+        try:
+            Benchmark = int(Fields["mockBenchmarkPercent"])
+        except (TypeError, ValueError):
+            api_error(422, "BENCHMARK_INVALID", "The mock benchmark must be a whole number from 1 to 100.")
+        if Benchmark < 1 or Benchmark > 100:
+            api_error(422, "BENCHMARK_INVALID", "The mock benchmark must be a whole number from 1 to 100.")
+        Row.mock_benchmark_percent = Benchmark
     if "dailyRecipientLimit" in Fields:
         try:
             Limit = int(Fields["dailyRecipientLimit"])

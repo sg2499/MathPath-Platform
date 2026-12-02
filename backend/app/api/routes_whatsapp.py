@@ -54,6 +54,7 @@ class SettingsRequest(BaseModel):
     quietEnd: str | None = None
     centrePhone: str | None = None
     dailyRecipientLimit: int | None = None
+    mockBenchmarkPercent: int | None = None
     ratePerMessage: str | float | None = None
     marketingRatePerMessage: str | float | None = None
 

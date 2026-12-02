@@ -2556,6 +2556,11 @@ def PromoteAssessmentStudentToNextLevel(Db: Session, AssessmentAssignmentId: str
     StudentItem.current_module_id = NextModule.id if NextModule else StudentItem.current_module_id
     StudentItem.current_level_id = NextLevel.id
     Db.flush()
+    # 2026-12-02 (WhatsApp Release 2): the promotion goes to the parent, in
+    # the same commit (never twice: one promotion row per assignment).
+    from app.services.whatsapp.learning_events import LevelPromoted as WhatsAppLevelPromoted
+
+    WhatsAppLevelPromoted(Db, Promotion)
     Db.commit()
     Db.refresh(Promotion)
     Db.refresh(StudentItem)
@@ -3525,6 +3530,10 @@ def _ProcessAssessmentCompletionNotification(Db: Session, Attempt: AssessmentAtt
         from app.services.assessment_notification_service import NotifyAssessmentAttemptSubmitted
 
         NotifyAssessmentAttemptSubmitted(Db, attempt_id=Attempt.id)
+        # 2026-12-02 (WhatsApp Release 2): cleared / not cleared, once per attempt.
+        from app.services.whatsapp.learning_events import AssessmentResult as WhatsAppAssessmentResult
+
+        WhatsAppAssessmentResult(Db, Attempt)
         Db.commit()
     except Exception as e:
         Db.rollback()

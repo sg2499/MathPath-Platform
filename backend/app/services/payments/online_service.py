@@ -150,6 +150,8 @@ def OnlinePaymentsLive(db: Session) -> bool:
 
 
 def OnlineSettingsPayload(db: Session) -> dict[str, Any]:
+    from app.services.payments.collect_service import BankTransferStatus
+
     Row = GetOnlineSettingsRow(db)
     Problems = OnlineProblems(db)
     return {
@@ -163,14 +165,15 @@ def OnlineSettingsPayload(db: Session) -> dict[str, Any]:
         "receiptNumberingReady": _ReceiptNumberingReady(db),
         "problems": Problems,
         "webhookPath": "/api/payments/razorpay/webhook",
-        "webhookEvents": ["payment.authorized", "payment.captured", "payment.failed", "order.paid"],
+        "webhookEvents": ["payment.authorized", "payment.captured", "payment.failed", "order.paid", "virtual_account.credited"],
+        "bankTransfer": BankTransferStatus(db),
         "updatedAt": _Iso(Row.updated_at),
     }
 
 
 def UpdateOnlineSettings(db: Session, *, Fields: dict[str, Any], Actor: User | None) -> dict[str, Any]:
     Row = GetOnlineSettingsRow(db)
-    Before = {"studentFeesEnabled": bool(Row.student_fees_enabled), "onlinePaymentsEnabled": bool(Row.online_payments_enabled)}
+    Before = {"studentFeesEnabled": bool(Row.student_fees_enabled), "onlinePaymentsEnabled": bool(Row.online_payments_enabled), "bankTransferEnabled": bool(Row.bank_transfer_enabled)}
     if "studentFeesEnabled" in Fields and Fields["studentFeesEnabled"] is not None:
         Row.student_fees_enabled = bool(Fields["studentFeesEnabled"])
     if "onlinePaymentsEnabled" in Fields and Fields["onlinePaymentsEnabled"] is not None:
@@ -180,8 +183,12 @@ def UpdateOnlineSettings(db: Session, *, Fields: dict[str, Any], Actor: User | N
             if Problems:
                 api_error(409, "ONLINE_NOT_READY", "Online payments cannot be switched on yet. " + " ".join(Problems))
         Row.online_payments_enabled = Wanted
+    if "bankTransferEnabled" in Fields and Fields["bankTransferEnabled"] is not None:
+        from app.services.payments.collect_service import SetBankTransferEnabled
+
+        SetBankTransferEnabled(db, Enabled=bool(Fields["bankTransferEnabled"]), Actor=Actor)
     Row.updated_by_user_id = Actor.id if Actor else None
-    After = {"studentFeesEnabled": bool(Row.student_fees_enabled), "onlinePaymentsEnabled": bool(Row.online_payments_enabled)}
+    After = {"studentFeesEnabled": bool(Row.student_fees_enabled), "onlinePaymentsEnabled": bool(Row.online_payments_enabled), "bankTransferEnabled": bool(Row.bank_transfer_enabled)}
     if After != Before:
         WritePaymentAudit(db, EntityType="ONLINE_SETTINGS", EntityId="default", Action="UPDATE", Actor=Actor, Before=Before, After=After)
     db.commit()
@@ -801,6 +808,11 @@ def HandleWebhook(db: Session, *, Body: bytes, Signature: str | None, EventId: s
     OrderEntity = ((Payload.get("order") or {}).get("entity")) or {}
     RazorpayOrderId = Entity.get("order_id") or OrderEntity.get("id")
     EventId = _Clean(EventId, 80)
+    if Event == "virtual_account.credited":
+        # 2026-12-02: money paid into a student's own bank account or UPI ID.
+        from app.services.payments.collect_service import HandleCreditWebhook
+
+        return HandleCreditWebhook(db, Data=Data, EventId=EventId)
     if not RazorpayOrderId:
         return 200, {"status": "ignored"}
     Order = db.query(OnlinePaymentOrder).filter(OnlinePaymentOrder.razorpay_order_id == str(RazorpayOrderId)).first()
@@ -1123,6 +1135,9 @@ def StudentFees(db: Session, StudentRow: Student) -> dict[str, Any]:
         "payments": [_StudentPayment(db, Row) for Row in Payments],
         "confirming": [{"orderRef": Row.id, "amountDisplay": FormatIndianRupees(Row.amount_paise), "createdAt": _Iso(Row.created_at)} for Row in Confirming],
         "online": {"live": Summary["onlinePaymentsLive"], "businessName": _BusinessName(db)},
+        # 2026-12-02: the student's own bank account and UPI ID, with a QR
+        # for everything due. None while switched off.
+        "bankTransfer": _PayBox(db, StudentRow, sum(InvoiceBalance(Row) for Row in Unpaid)),
     }
 
 
@@ -1239,6 +1254,15 @@ def ResolvePayLink(db: Session, Token: str) -> PaymentLink:
     return Link
 
 
+def _PayBox(db: Session, StudentRow: Student, DuePaise: int) -> dict[str, Any] | None:
+    from app.services.payments.collect_service import StudentPayBox
+
+    try:
+        return StudentPayBox(db, StudentRow, DuePaise=DuePaise)
+    except Exception:  # noqa: BLE001 -- the page still shows without the card
+        return None
+
+
 def PublicPayPage(db: Session, Link: PaymentLink, *, CountOpen: bool) -> dict[str, Any]:
     from app.services.payments.invoices_service import TodayInIndia
     from app.services.payments.receipts_service import InvoiceBalance
@@ -1279,6 +1303,7 @@ def PublicPayPage(db: Session, Link: PaymentLink, *, CountOpen: bool) -> dict[st
         "duePaise": Due,
         "dueDisplay": FormatIndianRupees(Due),
         "onlinePaymentsLive": OnlinePaymentsLive(db),
+        "bankTransfer": _PayBox(db, StudentRow, Due),
         "expiresAt": _Iso(Link.expires_at),
         "paidWithThisLink": [
             {"paymentId": Receipt.id, "receiptNumber": Receipt.receipt_number, "paymentDate": Receipt.payment_date.isoformat(), "amountDisplay": FormatIndianRupees(Receipt.amount_paise)}
