@@ -22,6 +22,9 @@ from app.services.payments.invoice_export import BuildCollectionsWorkbook, Build
 from tests.test_payments_phase2_invoices import _code, _req
 from tests.test_payments_phase3_receipts import _invoice, _pay, _setup
 
+# 2026-12-03: these build old-style history (part payments, advance) on purpose.
+pytestmark = pytest.mark.usefixtures("old_style_payments")
+
 TODAY = date(2026, 11, 20)
 
 

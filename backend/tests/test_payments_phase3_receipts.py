@@ -70,15 +70,32 @@ def test_full_payment_settles_the_invoice_and_issues_a_receipt():
     assert json.loads(entry.after_json)["appliedTo"].startswith("MP-INV-0010")
 
 
-def test_part_payments_and_split_methods():
+def test_part_payments_are_refused_and_split_methods_pay_in_full():
+    """2026-12-03 (Shailesh): "either the parent pays it completely or does not"."""
     db, admin, monthly, bag = _setup()
     fee = _invoice(db, "s1", "Monthly Fee")
-    _pay(db, admin, allocations=[(fee.id, 50000, 0)], methods=[("CASH", 20000, None), ("UPI", 30000, "UTR4312")])
+    with pytest.raises(HTTPException) as part:
+        _pay(db, admin, allocations=[(fee.id, 50000, 0)], methods=[("CASH", 20000, None), ("UPI", 30000, "UTR4312")])
+    assert _code(part) == "PART_PAYMENT_NOT_ALLOWED" and "MP-INV-" in part.value.detail["message"]
+    db.rollback()
     db.refresh(fee)
-    assert fee.status == "PART_PAID" and inv.InvoicePayload(fee)["balanceDisplay"] == "₹600.00"
-    second = _pay(db, admin, allocations=[(fee.id, 60000, 0)], methods=[("UPI", 60000, "UTR9")])
+    assert fee.status == "PENDING" and db.query(PaymentReceipt).count() == 0
+    # The whole amount, in cash and UPI together, is fine.
+    paid = _pay(db, admin, allocations=[(fee.id, 110000, 0)], methods=[("CASH", 50000, None), ("UPI", 60000, "UTR9")])
     db.refresh(fee)
-    assert fee.status == "PAID" and second["receiptNumber"] == "MP-MRCPT-632"
+    assert fee.status == "PAID" and paid["receiptNumber"] == "MP-MRCPT-631"
+
+
+def test_a_discount_with_the_rest_paid_settles_in_full_but_a_discount_alone_short_of_it_does_not():
+    db, admin, monthly, bag = _setup()
+    fee = _invoice(db, "s1", "Monthly Fee")
+    with pytest.raises(HTTPException) as short:
+        _pay(db, admin, allocations=[(fee.id, 90000, 10000)], methods=[("CASH", 90000, None)], discountReason="Sibling")
+    assert _code(short) == "PART_PAYMENT_NOT_ALLOWED"
+    db.rollback()
+    _pay(db, admin, allocations=[(fee.id, 100000, 10000)], methods=[("CASH", 100000, None)], discountReason="Sibling")
+    db.refresh(fee)
+    assert fee.status == "PAID"
 
 
 def test_one_payment_can_cover_several_invoices():
@@ -95,7 +112,8 @@ def test_one_payment_can_cover_several_invoices():
     [
         ([("FEE", 120000, 0)], [("CASH", 120000, None)], {}, "MORE_THAN_DUE"),
         ([("FEE", 110000, 0)], [("CASH", 100000, None)], {}, "METHODS_SHORT"),
-        ([("FEE", 100000, 0)], [("CASH", 110000, None)], {}, "EXTRA_NOT_ALLOWED"),
+        ([("FEE", 100000, 0)], [("CASH", 110000, None)], {}, "PART_PAYMENT_NOT_ALLOWED"),
+        ([("FEE", 110000, 0)], [("CASH", 120000, None)], {"keepAdvance": True}, "EXTRA_NOT_ALLOWED"),
         ([("FEE", 110000, 0)], [("UPI", 110000, None)], {}, "REFERENCE_REQUIRED"),
         ([("FEE", 110000, 0)], [], {}, "METHOD_REQUIRED"),
         ([("FEE", 110000, 0)], [("BITCOIN", 110000, None)], {}, "METHOD_INVALID"),
@@ -170,6 +188,27 @@ def test_discount_settles_the_invoice_and_shows_everywhere():
 
 # --- advance ---------------------------------------------------------------------
 
+def test_no_money_is_kept_as_advance_any_more():
+    db, admin, monthly, bag = _setup()
+    fee = _invoice(db, "s1", "Monthly Fee")
+    with pytest.raises(HTTPException) as extra:
+        _pay(db, admin, allocations=[(fee.id, 110000, 0)], methods=[("UPI", 330000, "UTR-ADV")], keepAdvance=True)
+    assert _code(extra) == "EXTRA_NOT_ALLOWED" and "exactly ₹1,100.00" in extra.value.detail["message"]
+    db.rollback()
+    with pytest.raises(HTTPException) as alone:
+        _pay(db, admin, allocations=[], methods=[("CASH", 50000, None)], keepAdvance=True)
+    assert _code(alone) == "NO_INVOICES_CHOSEN"
+
+
+def test_old_advance_pays_only_whole_invoices():
+    """Sarthak Das / Birbhadra Bouri, 3 Dec: an old ₹100 / ₹200 advance made
+    every new invoice part-paid. Advance now pays whole invoices or none."""
+    assert rec.PlanAdvance([20000], [110000]) == []
+    assert rec.PlanAdvance([150000], [110000, 110000]) == [(0, 0, 110000)]
+    assert rec.PlanAdvance([60000, 60000], [110000, 35000]) == [(0, 0, 60000), (1, 0, 50000)]
+
+
+@pytest.mark.usefixtures("old_style_payments")
 def test_extra_money_kept_as_advance_is_applied_to_the_next_invoices():
     db, admin, monthly, bag = _setup()
     fee = _invoice(db, "s1", "Monthly Fee")
@@ -192,6 +231,7 @@ def test_extra_money_kept_as_advance_is_applied_to_the_next_invoices():
     assert db.query(PaymentAuditLog).filter(PaymentAuditLog.action == "ADVANCE_APPLIED").count() == 2
 
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_advance_only_payment_and_apply_now_to_existing_invoices():
     db, admin, monthly, bag = _setup()
     advance = _pay(db, admin, allocations=[], methods=[("CASH", 50000, None)], keepAdvance=True)
@@ -220,6 +260,7 @@ def test_cancelling_a_paid_invoice_moves_the_money_to_advance():
 
 # --- edit ------------------------------------------------------------------------
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_edit_changes_amounts_keeps_the_number_and_records_why():
     db, admin, monthly, bag = _setup()
     fee = _invoice(db, "s1", "Monthly Fee")
@@ -239,6 +280,7 @@ def test_edit_changes_amounts_keeps_the_number_and_records_why():
     assert db.query(PaymentAllocation).filter(PaymentAllocation.released_at.isnot(None)).count() == 1
 
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_edit_can_move_a_payment_to_another_invoice():
     db, admin, monthly, bag = _setup()
     fee, bagi = _invoice(db, "s1", "Monthly Fee"), _invoice(db, "s1", "MathPath Bag")
@@ -249,6 +291,7 @@ def test_edit_can_move_a_payment_to_another_invoice():
     assert (fee.status, bagi.status) == ("PENDING", "PAID")
 
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_edit_cannot_take_back_advance_already_used():
     db, admin, monthly, bag = _setup()
     payment = _pay(db, admin, allocations=[], methods=[("CASH", 110000, None)], keepAdvance=True)
@@ -281,6 +324,7 @@ def test_cancel_puts_the_invoices_back_and_keeps_the_receipt():
     assert db.get(PaymentNumberSequence, "RECEIPT").next_number == 632
 
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_cancel_is_refused_while_its_advance_is_used():
     db, admin, monthly, bag = _setup()
     payment = _pay(db, admin, allocations=[], methods=[("CASH", 110000, None)], keepAdvance=True)
@@ -292,6 +336,7 @@ def test_cancel_is_refused_while_its_advance_is_used():
 
 # --- account ---------------------------------------------------------------------
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_student_account_totals_and_statement_agree():
     db, admin, monthly, bag = _setup()
     fee, bagi = _invoice(db, "s1", "Monthly Fee"), _invoice(db, "s1", "MathPath Bag")
@@ -313,6 +358,7 @@ def test_student_account_totals_and_statement_agree():
 
 # --- list, export, PDF -----------------------------------------------------------
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_list_filters_and_totals_by_method():
     db, admin, monthly, bag = _setup()
     fee1, fee2 = _invoice(db, "s1", "Monthly Fee"), _invoice(db, "s2", "Monthly Fee")
@@ -332,6 +378,7 @@ def test_list_filters_and_totals_by_method():
     assert [tuple(r) for r in book["By Method"].iter_rows(values_only=True)][-1] == ("Total", 2200.0)
 
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_receipt_pdf_has_everything():
     db, admin, monthly, bag = _setup()
     fee = _invoice(db, "s1", "Monthly Fee")
@@ -389,6 +436,7 @@ def test_payment_api_end_to_end():
         app.dependency_overrides.clear()
 
 
+@pytest.mark.usefixtures("old_style_payments")
 def test_advance_plan_is_first_in_first_out():
     assert rec.PlanAdvance([500, 300], [400, 200, 300]) == [(0, 0, 400), (0, 1, 100), (1, 1, 100), (1, 2, 200)]
     assert rec.PlanAdvance([], [100]) == [] and rec.PlanAdvance([100], []) == []

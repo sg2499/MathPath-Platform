@@ -607,6 +607,16 @@ def _LiveMonthly(db: Session, Period: str, StudentIds: list[str] | None = None) 
     return Result
 
 
+def _AdvanceFor(Advance: int, Amount: int) -> int:
+    """How much of a student's advance a new invoice takes: all of the
+    invoice when the advance covers it, else none (2026-12-03)."""
+    from app.services.payments import receipts_service
+
+    if receipts_service.ALLOW_OLD_STYLE_PAYMENTS:
+        return min(Advance, Amount)
+    return Amount if Amount and Advance >= Amount else 0
+
+
 def MonthBilling(db: Session, PeriodValue: Any = None) -> dict[str, Any]:
     from app.services.payments.invoices_service import _InvoiceNumbering
     from app.services.payments.receipts_service import AdvanceBalances
@@ -670,8 +680,9 @@ def MonthBilling(db: Session, PeriodValue: Any = None) -> dict[str, Any]:
             "status": Draft.status,
             "source": Draft.source,
             "issue": Issue,
-            "advanceToApply": _Money(min(Advance, Amount)),
-            "dueAfterAdvance": _Money(max(0, Amount - Advance)),
+            # 2026-12-03: advance pays a whole invoice or none of it.
+            "advanceToApply": _Money(_AdvanceFor(Advance, Amount)),
+            "dueAfterAdvance": _Money(Amount - _AdvanceFor(Advance, Amount)),
             "releasedInvoiceId": Draft.released_invoice_id,
             "releasedInvoiceNumber": Released.invoice_number if Released else None,
             "releasedAt": _Iso(Draft.released_at),

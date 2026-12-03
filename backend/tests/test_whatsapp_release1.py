@@ -252,10 +252,10 @@ def test_receipt_edit_and_cancel_messages_carry_the_balance():
     assert params["balance_due"] == "350.00" and params["payment_date"] == "8 Oct 2026"
     assert receipt[0].document_kind == "RECEIPT" and receipt[0].document_ref_id == paid["paymentId"]
     rec.EditPayment(db, PaymentId=paid["paymentId"], Request={
-        "paymentDate": "2026-10-08", "payBy": "Parent", "allocations": [{"invoiceId": monthly.id, "amountPaise": 100000, "discountPaise": 0}],
-        "methods": [{"method": "CASH", "amountPaise": 100000, "reference": None}]}, Reason="Typed the wrong amount", Actor=admin)
+        "paymentDate": "2026-10-08", "payBy": "Parent", "allocations": [{"invoiceId": monthly.id, "amountPaise": 100000, "discountPaise": 10000}],
+        "methods": [{"method": "CASH", "amountPaise": 100000, "reference": None}], "discountReason": "Sibling"}, Reason="Forgot the sibling discount", Actor=admin)
     corrected = json.loads(_messages(db, "receipt_corrected")[0].params_json)
-    assert corrected["amount"] == "1,000.00" and corrected["payment_mode"] == "in cash" and corrected["balance_due"] == "450.00"
+    assert corrected["amount"] == "1,000.00" and corrected["payment_mode"] == "in cash" and corrected["balance_due"] == "350.00"
     rec.CancelPayment(db, PaymentId=paid["paymentId"], Reason="Cheque bounced", Actor=admin)
     cancelled = json.loads(_messages(db, "receipt_cancelled")[0].params_json)
     assert cancelled["balance_due"] == "1,450.00" and cancelled["centre_phone"] == "+91 79809 18759"
@@ -264,6 +264,11 @@ def test_receipt_edit_and_cancel_messages_carry_the_balance():
 def test_an_invoice_paid_at_once_gets_no_please_pay_message_and_a_cancelled_one_says_so():
     db, admin = _world_on()
     monthly, bag = _invoices(db)
+    # The invoice message has gone (it waits 10 minutes first): cancelling
+    # it tells the parent.
+    for row in _messages(db, "invoice_issued"):
+        row.status, row.sent_at = "SENT", datetime.now(timezone.utc)
+    db.commit()
     inv.CancelInvoice(db, InvoiceId=bag.id, Reason="Bag not needed", Actor=admin)
     params = json.loads(_messages(db, "invoice_cancelled")[0].params_json)
     assert params["invoice_no"] == bag.invoice_number and params["amount"] == "350.00" and params["balance_due"] == "1,100.00"

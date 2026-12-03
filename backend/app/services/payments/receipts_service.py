@@ -1,15 +1,17 @@
 """Payments Phase 3 (2026-10-08): payments received at the counter, money
 receipts, advances and each student's account.
 
-  * RecordPayment -- tick invoices (part-payment allowed), split methods
-    with references, optional discount (with a reason), and optionally keep
-    money beyond what is due as the student's advance. Numbered MP-MRCPT-xxx.
+  * RecordPayment -- tick invoices, split methods with references, optional
+    discount (with a reason). Numbered MP-MRCPT-xxx. Since 3 Dec 2026
+    (Shailesh: "either the parent pays it completely or does not") every
+    ticked invoice is paid in full, and the money received must equal what
+    is due on them: no part payments, and no extra kept as advance.
   * EditPayment -- everything can be changed, with a reason; the receipt
     keeps its number and the history keeps before and after.
   * CancelPayment -- with a reason; the receipt stays, marked Cancelled.
-  * Advance -- a payment's money not applied to any invoice. It is applied
-    automatically to the student's next invoices (oldest payment first,
-    oldest invoice first), or on demand with ApplyAdvance.
+  * Advance -- a payment's money not applied to any invoice (only old
+    payments carry any). It is applied only where it pays a whole invoice
+    (oldest payment first, oldest invoice first), never part of one.
 
 What an invoice has received is always worked out again from its live
 allocations (RecomputeInvoice), never adjusted by hand, so it cannot drift.
@@ -144,6 +146,12 @@ def _AllocatedByPayment(db: Session, PaymentIds: list[str]) -> dict[str, int]:
     return {PaymentId: int(Total or 0) for PaymentId, Total in Rows}
 
 
+# 2026-12-03: part payments and money kept as advance are refused. Only code
+# that rebuilds old-platform history (and tests that build such history) may
+# switch this on; nothing a user does reaches it.
+ALLOW_OLD_STYLE_PAYMENTS = False
+
+
 def AdvanceRemaining(db: Session, Payment: PaymentReceipt) -> int:
     if Payment.status != "RECORDED":
         return 0
@@ -193,12 +201,19 @@ def _LockStudent(db: Session, StudentId: str) -> Student:
 # ----------------------------------------------------------------------------
 
 def PlanAdvance(Advances: list[int], Balances: list[int]) -> list[tuple[int, int, int]]:
-    """Pure FIFO: (advance index, invoice index, amount) applications."""
+    """FIFO, whole invoices only: (advance index, invoice index, amount)
+    applications. 2026-12-03: advance never pays part of an invoice (it left
+    December invoices part-paid for two students); it stops at the first
+    invoice it cannot pay in full."""
     Plan = []
     Left = list(Advances)
     Need = list(Balances)
     AdvanceIndex = 0
     for InvoiceIndex in range(len(Need)):
+        if Need[InvoiceIndex] <= 0:
+            continue
+        if sum(Left[AdvanceIndex:]) < Need[InvoiceIndex] and not ALLOW_OLD_STYLE_PAYMENTS:
+            break
         while Need[InvoiceIndex] > 0 and AdvanceIndex < len(Left):
             Take = min(Left[AdvanceIndex], Need[InvoiceIndex])
             if Take > 0:
@@ -343,6 +358,12 @@ def _CheckedPayment(db: Session, StudentRow: Student, Request: dict[str, Any], *
                 409, "MORE_THAN_DUE",
                 f"{Invoice.invoice_number} has {FormatIndianRupees(Open)} due; {FormatIndianRupees(Line['amount'] + Line['discount'])} cannot be applied to it.",
             )
+        if Line["amount"] + Line["discount"] < Open and not ALLOW_OLD_STYLE_PAYMENTS:
+            # 2026-12-03: no part payments. An invoice is paid in full or left out.
+            api_error(
+                422, "PART_PAYMENT_NOT_ALLOWED",
+                f"Part payments are not accepted: {Invoice.invoice_number} has {FormatIndianRupees(Open)} due. Receive all of it, or leave this invoice out.",
+            )
 
     Applied = sum(Line["amount"] for Line in Lines.values())
     Discount = sum(Line["discount"] for Line in Lines.values())
@@ -355,10 +376,17 @@ def _CheckedPayment(db: Session, StudentRow: Student, Request: dict[str, Any], *
             )
         api_error(422, "METHODS_SHORT", f"The payment methods add up to {FormatIndianRupees(Total)}, but {FormatIndianRupees(Applied)} is applied to invoices.")
     Advance = Total - Applied - OwnAdvanceUsed
-    if Advance > 0 and not Request.get("keepAdvance"):
+    if ALLOW_OLD_STYLE_PAYMENTS:
+        if Advance > 0 and not Request.get("keepAdvance"):
+            api_error(422, "EXTRA_NOT_ALLOWED", f"{FormatIndianRupees(Advance)} is more than is applied to the invoices.")
+    elif Advance > 0 and not (Editing and Request.get("keepAdvance") and Advance <= AdvanceRemaining(db, Editing)):
+        # 2026-12-03: no money is kept as advance any more. (Editing an old
+        # payment that already carries advance may keep it.)
+        if not Lines:
+            api_error(422, "NO_INVOICES_CHOSEN", "Tick the invoices being paid. Money is recorded only against invoices, each paid in full.")
         api_error(
             422, "EXTRA_NOT_ALLOWED",
-            f"{FormatIndianRupees(Advance)} is more than is applied to the invoices. Tick “Keep the extra as advance”, or correct the amounts.",
+            f"The amount received is {FormatIndianRupees(Advance)} more than is due on the ticked invoices. It must be exactly {FormatIndianRupees(Applied + OwnAdvanceUsed)}.",
         )
     DiscountReason = _Clean(Request.get("discountReason"), 300)
     if Discount and not DiscountReason:
@@ -720,12 +748,19 @@ def AdvanceWithDues(db: Session) -> list[dict[str, Any]]:
     if not Balances:
         return []
     Names = {Row.id: (UserRow.full_name, Row.student_code) for Row, UserRow in db.query(Student, User).join(User, Student.user_id == User.id).filter(Student.id.in_(list(Balances))).all()}
-    DueBy: dict[str, int] = defaultdict(int)
-    for Row in db.query(PaymentInvoice).filter(PaymentInvoice.student_id.in_(list(Balances)), PaymentInvoice.status.in_(("PENDING", "PART_PAID"))).all():
-        DueBy[Row.student_id] += InvoiceBalance(Row)
+    DueBy: dict[str, list[int]] = defaultdict(list)
+    Rows = (
+        db.query(PaymentInvoice)
+        .filter(PaymentInvoice.student_id.in_(list(Balances)), PaymentInvoice.status.in_(("PENDING", "PART_PAID")))
+        .order_by(PaymentInvoice.invoice_date.asc(), PaymentInvoice.invoice_number.asc())
+        .all()
+    )
+    for Row in Rows:
+        DueBy[Row.student_id].append(InvoiceBalance(Row))
     Result = []
     for StudentId, Advance in Balances.items():
-        Usable = min(Advance, DueBy.get(StudentId, 0))
+        # Only what pays whole invoices (2026-12-03).
+        Usable = sum(Amount for _, _, Amount in PlanAdvance([Advance], DueBy.get(StudentId, [])))
         if Usable <= 0:
             continue
         Name, Code = Names.get(StudentId, ("", None))

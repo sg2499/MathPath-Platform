@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -106,6 +106,8 @@ def Enqueue(
     else:
         Recipients = wa_numbers.SendableNumbers(Db, StudentRow) if StudentRow is not None else []
     Now = datetime.now(timezone.utc)
+    Base = wa_templates.BY_NAME.get(TemplateName)
+    GoesAt = Now + timedelta(minutes=Base.hold_minutes) if Base is not None and Base.hold_minutes else Now
     Queued: list[WhatsAppMessage] = []
     for Number in Recipients:
         EventKey = f"{'test:' if TestOnly else ''}{Key}"[:200]
@@ -126,7 +128,7 @@ def Enqueue(
             button_student_id=ButtonStudentId if Template.button else None,
             status="QUEUED",
             test_mode=TestOnly,
-            next_attempt_at=Now,
+            next_attempt_at=GoesAt,
             attempts=0,
         )
         try:

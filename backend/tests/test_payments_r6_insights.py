@@ -18,6 +18,9 @@ from app.services.payments import invoices_service as inv
 from app.services.payments import numbering, receipts_service as rec
 from tests.test_payments_phase2_invoices import _code, _req, _session, _world
 
+# 2026-12-03: these build old-style history (part payments, advance) on purpose.
+pytestmark = pytest.mark.usefixtures("old_style_payments")
+
 TODAY = {"value": date(2026, 11, 20)}
 
 

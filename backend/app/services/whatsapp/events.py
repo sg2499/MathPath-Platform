@@ -15,6 +15,7 @@ from typing import Callable
 from sqlalchemy.orm import Session
 
 from app.models.models import Student
+from app.models.whatsapp import WhatsAppMessage
 from app.models.payments import OnlinePaymentOrder, PaymentAllocation, PaymentInvoice, PaymentInvoiceLine, PaymentMethodLine, PaymentReceipt
 from app.services.payments.money import FormatIndianRupees
 from app.services.whatsapp import outbox
@@ -170,10 +171,27 @@ def OnlinePaymentFailed(Db: Session, Order: OnlinePaymentOrder) -> None:
     _Safely(Db, "online_payment_failed", Work)
 
 
+def WithdrawInvoiceMessages(Db: Session, Invoice: PaymentInvoice) -> bool:
+    """2026-12-03: drops the invoice's "invoice issued" messages that have not
+    gone yet (they wait 10 minutes). Returns True when one did reach Meta, so
+    the parent needs the cancellation."""
+    Keys = [f"invoice:{Invoice.id}", f"test:invoice:{Invoice.id}"]
+    Rows = Db.query(WhatsAppMessage).filter(WhatsAppMessage.event_key.in_(Keys)).all()
+    Went = any(Row.sent_at is not None for Row in Rows)
+    for Row in Rows:
+        if Row.status == "QUEUED" and Row.sent_at is None:
+            Db.delete(Row)
+    Db.flush()
+    return Went
+
+
 def InvoiceCancelled(Db: Session, Invoice: PaymentInvoice) -> None:
     def Work() -> None:
         StudentRow = Db.get(Student, Invoice.student_id)
         if StudentRow is None:
+            return
+        # Cancelled before its message went: the parent hears nothing at all.
+        if not WithdrawInvoiceMessages(Db, Invoice):
             return
         outbox.Enqueue(
             Db, "invoice_cancelled", StudentRow,

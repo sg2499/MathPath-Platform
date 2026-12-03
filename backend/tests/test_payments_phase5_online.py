@@ -32,6 +32,9 @@ from app.services.payments import razorpay_client as rzp
 from app.services.payments import receipts_service as rec
 from tests.test_payments_phase2_invoices import _code, _req, _session, _world
 
+# 2026-12-03: these build old-style history (part payments, advance) on purpose.
+pytestmark = pytest.mark.usefixtures("old_style_payments")
+
 KEY_SECRET = "test_key_secret_123"
 WEBHOOK_SECRET = "whsec_test_456"
 PAID_AT = int(datetime(2026, 11, 20, 4, 30, tzinfo=timezone.utc).timestamp())  # 10:00 IST

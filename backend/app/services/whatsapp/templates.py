@@ -40,6 +40,10 @@ class Template:
     category: str = "UTILITY"
     # Made on the platform (2026-11-30) and sent by hand, not by an event.
     custom: bool = False
+    # 2026-12-03: minutes a message waits before it may go. The invoice
+    # message waits 10, so an invoice cancelled straight after it is made
+    # (a slip corrected) never reaches the parent, nor does its cancellation.
+    hold_minutes: int = 0
 
     def Fields(self) -> list[str]:
         return list(dict.fromkeys(re.findall(r"\{\{(\w+)\}\}", self.body)))
@@ -50,6 +54,7 @@ PAYMENTS: list[Template] = [
         name="invoice_issued",
         title="Tax invoice issued",
         group="PAYMENTS",
+        hold_minutes=10,
         when="An invoice is raised: monthly fee, books, late fee or any one-off.",
         document="INVOICE",
         document_label="Invoice PDF",

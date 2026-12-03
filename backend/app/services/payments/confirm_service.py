@@ -13,8 +13,10 @@ presses Record. Each row becomes an ordinary receipt through the same path as
 Record Payment: its own receipt number and PDF, the WhatsApp receipt, the
 student's notification and the audit entry.
 
-  * The ticked invoice is paid first, then the student's other unpaid
-    invoices oldest first; anything left is the student's advance.
+  * The amount is the ticked invoice's whole balance (2026-12-03: no part
+    payments, nothing kept as advance). A parent who sent a different amount
+    is asked for the rest, and both references go on one receipt through
+    Record Payment.
   * The UPI or bank reference is required, and one reference can be on only
     one receipt, so the same payment can never be recorded twice.
   * Each row has its own idempotency key: a double click or a retry after a
@@ -57,26 +59,6 @@ def _ReceiptWithReference(db: Session, Reference: str) -> PaymentReceipt | None:
         )
         .first()
     )
-
-
-def _Allocations(db: Session, StudentId: str, InvoiceId: str, Amount: int) -> list[dict[str, Any]]:
-    """The ticked invoice first, then the other unpaid invoices oldest first.
-    What is left over stays as the student's advance."""
-    from app.services.payments.online_service import _UnpaidInvoices
-    from app.services.payments.receipts_service import InvoiceBalance, RecomputeInvoice
-
-    Unpaid = _UnpaidInvoices(db, StudentId, Lock=True)
-    for Invoice in Unpaid:
-        RecomputeInvoice(db, Invoice)
-    Order = sorted(Unpaid, key=lambda Invoice: Invoice.id != InvoiceId)
-    Left = Amount
-    Allocations = []
-    for Invoice in Order:
-        Take = min(InvoiceBalance(Invoice), Left)
-        if Take > 0:
-            Allocations.append({"invoiceId": Invoice.id, "amountPaise": Take})
-            Left -= Take
-    return Allocations
 
 
 def _Result(db: Session, Payment: PaymentReceipt, InvoiceId: str, *, Replayed: bool) -> dict[str, Any]:
@@ -129,12 +111,22 @@ def _ConfirmOne(db: Session, Row: dict[str, Any], Actor: User | None) -> dict[st
     if Used:
         api_error(409, "REFERENCE_ALREADY_USED", f"Reference {Reference} is already on receipt {Used.receipt_number}.")
 
-    Allocations = _Allocations(db, StudentRow.id, Invoice.id, Amount)
+    from app.services.payments.receipts_service import InvoiceBalance, RecomputeInvoice
+
+    RecomputeInvoice(db, Invoice)
+    Due = InvoiceBalance(Invoice)
+    from app.services.payments import receipts_service
+
+    if Amount != Due and not receipts_service.ALLOW_OLD_STYLE_PAYMENTS:
+        api_error(
+            422, "AMOUNT_NOT_FULL",
+            f"{Invoice.invoice_number} has {FormatIndianRupees(Due)} due and only the full amount is accepted. "
+            "If the parent sent a different amount, ask for the rest and record both references together in Record Payment.",
+        )
     Request = {
         "paymentDate": Row.get("paymentDate"),
         "methods": [{"method": Method, "amountPaise": Amount, "reference": Reference}],
-        "allocations": Allocations,
-        "keepAdvance": True,
+        "allocations": [{"invoiceId": Invoice.id, "amountPaise": Amount}],
     }
     Payment = RecordPaymentInTransaction(db, StudentRow=StudentRow, Request=Request, IdempotencyKey=Key, Actor=Actor)
     if Payment is None:
