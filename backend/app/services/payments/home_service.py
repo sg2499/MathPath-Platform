@@ -90,9 +90,6 @@ def PaymentsHome(db: Session) -> dict[str, Any]:
     if WithoutCentre:
         Setup.append({"key": "centres", "text": f"{WithoutCentre} active student{'s' if WithoutCentre != 1 else ''} have no centre, so their invoices print every centre's address.", "href": "/admin/payments/settings?tab=centres"})
 
-    from app.services.payments.dayclose_service import HomeDayClose
-
-    DayClose = HomeDayClose(db)
     from app.services.payments.billing_service import EnsureMonthlyDrafts, HomeBilling
 
     # The automatic monthly drafts also run here, in case the background
@@ -111,7 +108,6 @@ def PaymentsHome(db: Session) -> dict[str, Any]:
     LatestActivity = Activity(db, Limit=8)["items"]
     return {
         "today": Base["today"],
-        "dayClose": DayClose,
         "billing": Billing,
         "followUps": FollowUpsSummary,
         "insights": InsightsSummary,

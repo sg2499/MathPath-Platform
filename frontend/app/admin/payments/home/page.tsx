@@ -121,24 +121,20 @@ function AdvanceItem({ advance }: { advance: NonNullable<PaymentsHome["attention
 
 function HomeBody({ data }: { data: PaymentsHome }) {
   const quickPay = useQuickPay();
-  const close = data.dayClose;
-  const pendingDays = close.pendingDays;
   const billing = data.billing;
   const billingItems: { key: string; text: string }[] = [];
   if (!billing.feesReady) billingItems.push({ key: "fees", text: "Choose the monthly fee for India and International students before the next billing month." });
   if (billing.waiting) billingItems.push({ key: "waiting", text: `${billing.periodLabel}: ${billing.waiting} fee draft${billing.waiting === 1 ? "" : "s"} waiting to be released.` });
+  // 2026-12-03: students held back from the month's draft (unpaid or missing earlier months).
+  if (billing.held) billingItems.push({ key: "held", text: `${billing.periodLabel}: ${billing.held} student${billing.held === 1 ? "" : "s"} held back (fees unpaid or not billed last month). Check and bill or skip.` });
   if (billing.notBilled) billingItems.push({ key: "not-billed", text: `${billing.periodLabel} not billed for ${billing.notBilled} active student${billing.notBilled === 1 ? "" : "s"}.` });
   const follow = data.followUps;
   const followItems: { key: string; text: string; view: string }[] = [];
   if (follow.promisedToday) followItems.push({ key: "today", view: "today", text: `${follow.promisedToday} promised payment${follow.promisedToday === 1 ? "" : "s"} due today (${follow.promisedTodayAmount.display}).` });
   if (follow.promiseMissed) followItems.push({ key: "missed", view: "missed", text: `${follow.promiseMissed} promise${follow.promiseMissed === 1 ? "" : "s"} to pay missed.` });
   const unusualOpen = data.insights.unusualOpen;
-  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + pendingDays.length + billingItems.length + (data.attention.advance ? 1 : 0);
+  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0);
   const monthUp = data.lastMonthToDateCollected.paise > 0 ? Math.round(((data.thisMonthCollected.paise - data.lastMonthToDateCollected.paise) / data.lastMonthToDateCollected.paise) * 100) : null;
-  const todayClosed = close.todayState === "CLOSED" && !close.todayChangedAfterClose;
-  const dayLine = close.todayState === "CLOSED"
-    ? close.todayChangedAfterClose ? "Today was closed, then payments changed." : "Today is closed."
-    : `${close.expectedCash.display} cash expected in hand.`;
 
   return (
     <>
@@ -147,7 +143,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
           <div className="min-w-0">
             <p className="math-block-header"><Wallet size={14} />Payments</p>
             <h1 className="math-title">{Greeting()}</h1>
-            <p className="math-subtitle">{LongDate(data.today)}. {data.todayPaymentCount ? `${data.todayPaymentCount} payment${data.todayPaymentCount === 1 ? "" : "s"} so far today.` : "No payments yet today."} {dayLine}</p>
+            <p className="math-subtitle">{LongDate(data.today)}. {data.todayPaymentCount ? `${data.todayPaymentCount} payment${data.todayPaymentCount === 1 ? "" : "s"} so far today.` : "No payments yet today."}</p>
             <HeroSearch />
           </div>
           <div className="flex flex-wrap gap-2 lg:justify-end">
@@ -160,9 +156,6 @@ function HomeBody({ data }: { data: PaymentsHome }) {
             <Link href="/admin/payments/invoices?tab=admission" className="math-button-secondary whitespace-nowrap"><GraduationCap size={17} />New Admission</Link>
             <Link href="/admin/payments/invoices?tab=new" className="math-button-secondary whitespace-nowrap"><FilePlus2 size={17} />New Invoice</Link>
             <Link href="/admin/payments/invoices?tab=monthly" className="math-button-secondary whitespace-nowrap"><FilePlus2 size={17} />{billing.waiting ? `Bill ${billing.periodLabel.split(" ")[0]} (${billing.waiting})` : "Monthly Billing"}</Link>
-            <Link href="/admin/payments/collections?tab=day-close" className="math-button-secondary whitespace-nowrap">
-              {todayClosed ? <CheckCircle2 size={17} className="text-emerald-600 dark:text-emerald-400" /> : <CalendarCheck size={17} />}{todayClosed ? "Day Closed" : "Close The Day"}
-            </Link>
           </div>
         </div>
       </section>
@@ -209,7 +202,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
             icon={attentionCount ? <AlertTriangle size={18} className="text-amber-600" /> : <CheckCircle2 size={18} className="text-emerald-600" />}
           >
             {attentionCount === 0 ? (
-              <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">All clear: nothing unusual to review, no promises due or missed, billing is up to date, earlier days are closed, no online payments are waiting, and nothing needs setting up.</p>
+              <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">All clear: nothing unusual to review, no promises due or missed, billing is up to date, no online payments are waiting, and nothing needs setting up.</p>
             ) : (
               <ul className="grid gap-2">
                 {unusualOpen ? (
@@ -230,15 +223,6 @@ function HomeBody({ data }: { data: PaymentsHome }) {
                   <li key={item.key}>
                     <Link href={item.key === "fees" ? "/admin/payments/settings?tab=billing" : "/admin/payments/invoices?tab=monthly"} className="flex items-center gap-3 rounded-2xl border border-cyan-200 bg-cyan-50/80 px-4 py-3 text-sm font-bold text-cyan-900 transition hover:border-cyan-300 dark:border-cyan-900/60 dark:bg-cyan-950/30 dark:text-cyan-100">
                       <FilePlus2 size={16} className="shrink-0" /><span className="min-w-0 flex-1">{item.text}</span><ArrowRight size={15} className="shrink-0" />
-                    </Link>
-                  </li>
-                ))}
-                {pendingDays.map((day) => (
-                  <li key={day.date}>
-                    <Link href={`/admin/payments/collections?tab=day-close&date=${day.date}`} className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm font-bold text-amber-900 transition hover:border-amber-300 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
-                      <CalendarCheck size={16} className="shrink-0" />
-                      <span className="min-w-0 flex-1">{FormatDate(day.date)} {day.changedAfterClose ? "changed after it was closed. Check and close it again." : `was not closed (${day.total.display} taken).`}</span>
-                      <ArrowRight size={15} className="shrink-0" />
                     </Link>
                   </li>
                 ))}

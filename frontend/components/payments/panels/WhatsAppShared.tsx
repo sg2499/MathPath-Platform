@@ -1,11 +1,12 @@
 "use client";
 
 // 2026-12-01: pieces shared by the five Payments > WhatsApp tabs
-// (WhatsAppPanels.tsx and WhatsAppTemplatePanels.tsx).
+// (WhatsAppPanels.tsx and WhatsAppTemplatePanels.tsx). 2026-12-03: sub-tabs
+// inside a tab (Settings, Automatic Messages, Message Log).
 
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Link2, Loader2, MessageCircle } from "lucide-react";
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import { getWhatsAppSettings, type WhatsAppTemplate } from "@/lib/api/whatsapp";
 
@@ -81,6 +82,58 @@ export function Panel({
       </header>
       {children ? <div className="mt-5">{children}</div> : null}
     </section>
+  );
+}
+
+export type SubTab<T extends string> = { key: T; label: string; icon: ReactNode; count?: number | string; flag?: boolean };
+
+/** The sub-tab inside a WhatsApp tab, kept in the address as ?view= so a
+ * link can open it (for example the Message Log's failed messages). */
+export function useSubTab<T extends string>(keys: readonly T[], fallback: T): [T, (key: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    if (typeof window === "undefined") return fallback;
+    const fromUrl = new URLSearchParams(window.location.search).get("view");
+    return (keys as readonly string[]).includes(fromUrl ?? "") ? (fromUrl as T) : fallback;
+  });
+  const choose = useCallback((key: T) => {
+    setValue(key);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    params.set("view", key);
+    window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+  }, []);
+  return [value, choose];
+}
+
+/** A row of sub-tabs: icon, name and, where useful, a count. Wraps to a grid on a phone. */
+export function SubTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: SubTab<T>[]; value: T; onChange: (key: T) => void }) {
+  return (
+    <div role="tablist" aria-label={label} className="mt-6 flex flex-wrap gap-2 rounded-3xl border border-slate-200 bg-white/70 p-1.5 dark:border-slate-800 dark:bg-slate-950/50">
+      {tabs.map((tab) => {
+        const active = tab.key === value;
+        return (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(tab.key)}
+            className={`inline-flex min-h-[2.5rem] flex-1 basis-[9.5rem] items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-3.5 py-2 text-sm font-black transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 dark:focus-visible:ring-blue-900 sm:flex-none sm:basis-auto ${
+              active
+                ? "bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-950"
+                : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"
+            }`}
+          >
+            <span className="shrink-0">{tab.icon}</span>
+            <span>{tab.label}</span>
+            {tab.count !== undefined ? (
+              <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${active ? "bg-white/20 dark:bg-slate-900/10" : "bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400"}`}>{tab.count}</span>
+            ) : null}
+            {tab.flag ? <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-label="needs attention" /> : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

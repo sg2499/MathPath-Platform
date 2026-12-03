@@ -685,13 +685,13 @@ def RenderReceiptsPdf(Items: Iterable[tuple[dict[str, Any], dict[str, Any]]], *,
 
 
 # ----------------------------------------------------------------------------
-# Collection summary / day close (Payments Phase 4, 2026-10-08)
+# Collection summary / day summary (Payments Phase 4, 2026-10-08)
 # ----------------------------------------------------------------------------
 
-def RenderCollectionSummaryPdf(Business: dict[str, Any], Report: dict[str, Any], *, FilterText: str = "", DayClose: dict[str, Any] | None = None) -> bytes:
-    """One summary for a date range (a single day = the day-close sheet):
-    totals by method, by staff, and every payment, with sign-off lines for
-    counting the cash drawer."""
+def RenderCollectionSummaryPdf(Business: dict[str, Any], Report: dict[str, Any], *, FilterText: str = "") -> bytes:
+    """One summary for a date range (a single day = the day summary):
+    totals by method, by staff, and every payment, with sign-off lines.
+    The cash count went with Close Out Day (removed 2026-12-03)."""
     from datetime import date as _date
 
     Buffer = BytesIO()
@@ -703,7 +703,7 @@ def RenderCollectionSummaryPdf(Business: dict[str, Any], Report: dict[str, Any],
     From = _date.fromisoformat(Report["dateFrom"])
     To = _date.fromisoformat(Report["dateTo"])
     Period = _FormatDate(From) if From == To else f"{_FormatDate(From)} to {_FormatDate(To)}"
-    Title = "DAY CLOSE" if From == To else "COLLECTIONS"
+    Title = "DAY SUMMARY" if From == To else "COLLECTIONS"
     Story: list = [_StatusMark("SUMMARY", f"Collection summary · {Period}")]
     Story += _BusinessHeader(Business, [
         Paragraph(Title, S["title"]),
@@ -730,42 +730,6 @@ def RenderCollectionSummaryPdf(Business: dict[str, Any], Report: dict[str, Any],
     Table1.setStyle(TableStyle(Grid))
     Table1.hAlign = "LEFT"
     Story += [Paragraph("BY METHOD", S["label"]), Spacer(1, 1.5 * mm), Table1, Spacer(1, 5 * mm)]
-
-    # Revamp R2 (2026-10-09): the cash count. DayClose carries the live
-    # figures ("figures") and, once closed, the close record ("close").
-    if DayClose is not None:
-        Figures = DayClose["figures"]
-        Close = DayClose.get("close") if DayClose.get("state") == "CLOSED" else None
-        Count = [
-            [Paragraph("CASH", S["cellHead"]), Paragraph("AMOUNT", S["cellHeadRight"])],
-            [Paragraph("Opening cash in the drawer", S["cell"]), Paragraph(Money((Close or {}).get("openingCash", Figures.get("openingCash", {"paise": 0}))["paise"]), S["cellRight"])],
-            [Paragraph("Cash received", S["cell"]), Paragraph(Money(Figures["cashReceived"]["paise"]), S["cellRight"])],
-            [Paragraph(f"Less cash paid for expenses ({Figures['expenseCount']})", S["cell"]), Paragraph(Money(Figures["cashSpent"]["paise"]), S["cellRight"])],
-            [Paragraph("<b>Expected cash in hand</b>", S["cell"]), Paragraph(f"<b>{Money((Close or {}).get('expectedCash', Figures['expectedCash'])['paise'])}</b>", S["cellRight"])],
-        ]
-        if Close:
-            Diff = Close["difference"]["paise"]
-            DiffText = "Matches" if not Diff else (f"{Money(abs(Diff))} more" if Diff > 0 else f"{Money(abs(Diff))} short")
-            Count += [
-                [Paragraph("<b>Cash counted</b>", S["cell"]), Paragraph(f"<b>{Money(Close['countedCash']['paise'])}</b>", S["cellRight"])],
-                [Paragraph("Difference", S["cell"]), Paragraph(_T(DiffText), S["cellRight"])],
-            ]
-            if Close.get("handedOver", {}).get("paise"):
-                Count += [
-                    [Paragraph(f"Taken out at close ({_T(Close.get('handoverTo') or '')})", S["cell"]), Paragraph(Money(Close["handedOver"]["paise"]), S["cellRight"])],
-                    [Paragraph("<b>Left in the drawer</b>", S["cell"]), Paragraph(f"<b>{Money(Close['keptInDrawer']['paise'])}</b>", S["cellRight"])],
-                ]
-        Table4 = Table(Count, colWidths=[W * 0.42, W * 0.2])
-        Table4.setStyle(TableStyle(Grid[:-1] + [("LINEBELOW", (0, -1), (-1, -1), 0.6, RULE)]))
-        Table4.hAlign = "LEFT"
-        Story += [Paragraph("CASH COUNT", S["label"]), Spacer(1, 1.5 * mm), Table4]
-        if Close and Close.get("note"):
-            Story += [Spacer(1, 1.5 * mm), Paragraph(f"Note: {_T(Close['note'])}", S["body"])]
-        if Close and Close.get("changedAfterClose"):
-            Story += [Spacer(1, 1.5 * mm), Paragraph("<b>Changed after closing:</b> payments or expenses for this day changed after it was closed. The figures above the cash count are the current ones.", S["body"])]
-        if not Close:
-            Story += [Spacer(1, 1.5 * mm), Paragraph("This day has not been closed yet." if DayClose.get("state") == "OPEN" else "This day was reopened and has not been closed again.", S["body"])]
-        Story += [Spacer(1, 5 * mm)]
 
     # By staff (staff x method).
     if Report["byStaff"]:
@@ -796,15 +760,7 @@ def RenderCollectionSummaryPdf(Business: dict[str, Any], Report: dict[str, Any],
     else:
         Story += [Paragraph("No payments in this period.", S["body"])]
 
-    Closed = (DayClose or {}).get("close") if (DayClose or {}).get("state") == "CLOSED" else None
-    if Closed:
-        from datetime import datetime as _dt
-        from zoneinfo import ZoneInfo as _Zone
-
-        When = _dt.fromisoformat(Closed["closedAt"]).astimezone(_Zone("Asia/Kolkata")).strftime("%d %b %Y, %I:%M %p").replace(" 0", " ") if Closed.get("closedAt") else ""
-        CountedBy = f"Closed by: <b>{_T(Closed.get('closedByName') or 'Not recorded')}</b>" + (f", {_T(When)}" if When else "")
-    else:
-        CountedBy = "Cash counted by: ____________________"
+    CountedBy = "Checked by: ____________________"
     Sign = Table(
         [[Paragraph(CountedBy, S["body"]), Paragraph("Verified by: ____________________", S["right"])]],
         colWidths=[W * 0.5, W * 0.5],

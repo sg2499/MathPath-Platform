@@ -66,7 +66,7 @@ def test_editing_an_approved_template_sends_it_to_meta_and_its_messages_wait_for
         row.next_attempt_at = NOON_IST
     db.commit()
     assert sender.SendDue(db, Now=NOON_IST + timedelta(minutes=1)) == 2
-    assert wa_admin.MessageLog(db, Filters={"template": "invoice_cancelled"})["items"][0]["text"].endswith("Thank you for your understanding.")
+    assert wa_admin.MessageLog(db, Filters={"template": "invoice_cancelled", "period": "all"})["events"][0]["text"].endswith("Thank you for your understanding.")
 
 
 def test_meta_allows_one_edit_a_day_and_ten_in_thirty_days(_wa):

@@ -687,8 +687,9 @@ def _Describe(Row: PaymentAuditLog) -> dict[str, Any]:
         if Action == "CANCEL":
             Icon = "cancel"
     elif Kind == "DAY_CLOSE":
+        # Close Out Day was removed on 2026-12-03; past closes stay listed, unlinked.
         Icon = "dayclose"
-        Href = f"/admin/payments/collections?tab=day-close&date={Row.entity_id}"
+        Href = None
         try:
             Day = _ShortDate(date.fromisoformat(Row.entity_id))
         except ValueError:
@@ -708,9 +709,11 @@ def _Describe(Row: PaymentAuditLog) -> dict[str, Any]:
         if Action == "RELEASE":
             Text = f"Released {Period} billing: {_Plural(After.get('released', 0), 'invoice')}"
         elif Action == "DRAFT":
-            Text = f"Added {_Plural(After.get('drafts', 0), Period + ' draft')}"
+            Text = f"Added {_Plural(After.get('drafts', 0), Period + ' draft')}" + (f", {After.get('held')} held back" if After.get("held") else "")
         elif Action == "AUTO_DRAFT":
-            Text = f"Drafted {Period} billing automatically ({_Students(After.get('drafts', 0))})"
+            Text = f"Drafted {Period} billing automatically ({_Students(After.get('drafts', 0))})" + (f"; {After.get('held')} held back for unpaid or missing months" if After.get("held") else "")
+        elif Action == "CLEAR_DRAFTS":
+            Text = f"Cleared {Period} drafts: {After.get('reason') or 'billed by hand'}"
         elif Action == "SET_MODE":
             Text = f"Set {_Students(After.get('changed', 0))} to {str(After.get('mode') or '').title()} billing"
         elif Action == "PREFILL":
@@ -725,7 +728,7 @@ def _Describe(Row: PaymentAuditLog) -> dict[str, Any]:
         Icon = "invoice"
         Period = _Period(After.get("period") or "")
         Href = f"/admin/payments/invoices?tab=monthly&period={After.get('period')}" if After.get("period") else None
-        Text = f"Took a student off {Period} billing" if Action == "DROP" else f"Put a student back on {Period} billing"
+        Text = {"DROP": f"Took a student off {Period} billing", "BILL_ANYWAY": f"Billed a held-back student for {Period}"}.get(Action, f"Put a student back on {Period} billing")
     elif Kind == "STUDENT_CENTRE":
         Text = f"Moved {After.get('student') or 'a student'} to {After.get('centre') or 'no centre'}"
         Href = "/admin/payments/settings?tab=centres"

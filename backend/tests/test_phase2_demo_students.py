@@ -134,10 +134,10 @@ def test_demo_accounts_are_not_billed_unless_shown_and_never_auto_drafted(world)
     demo_students.SetIncludeDemo(world, True)
     assert sorted(StudentRow.id for StudentRow, _ in _ActiveStudents(world)) == ["demo", "real"]
     # The automatic run on the 1st skips demo accounts even with the switch on...
-    assert _CreateDrafts(world, "2026-11", None, "AUTO", None) == 1
+    assert _CreateDrafts(world, "2026-11", None, "AUTO", None) == (1, 0)  # (made, of which held)
     assert [Row.student_id for Row in world.query(PaymentInvoiceDraft).all()] == ["real"]
     # ...but a draft made by hand with the switch on can be for a demo account.
-    assert _CreateDrafts(world, "2026-11", ["demo"], "MANUAL", None) == 1
+    assert _CreateDrafts(world, "2026-11", ["demo"], "MANUAL", None) == (1, 0)
 
 
 def test_payments_reads_hide_demo_rows_only_when_scoped(world):

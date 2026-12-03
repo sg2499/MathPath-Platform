@@ -1,35 +1,38 @@
 "use client";
 
 // 2026-11-29 (WhatsApp Release 1), reorganised 2026-12-01 into five tabs,
-// one job each (Shailesh: "everything belongs exactly where it should"):
-//   Settings           -- readiness checks first, then the switches with the
-//                         test phones, the sending rules and prices, and the
-//                         Meta connection folded away at the bottom.
-//   Automatic Messages -- WhatsAppTemplatePanels.tsx
+// one job each (Shailesh: "everything belongs exactly where it should"), and
+// tidied 2026-12-03 ("clean, neat, professional, top notch"):
+//   Settings           -- sub-tabs: Overview (ready checks and the two
+//                         switches), Sending Rules, Business Profile, Meta
+//                         Connection.
+//   Automatic Messages -- WhatsAppTemplatePanels.tsx (Payments / Learning)
 //   Send To Parents    -- WhatsAppTemplatePanels.tsx
-//   Message Log        -- every message with its ticks and this month's cost.
-//   Parent Numbers     -- each parent number and its consent, 50 a page.
+//   Message Log        -- one row per event, sub-tabs by kind, day headings,
+//                         Send Again for every failed message at once.
+//   Parent Numbers     -- one row per student, father and mother side by side.
 // The WhatsApp keys live only on the server (backend/.env).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Ban, Check, CheckCheck, CheckCircle2, ChevronDown, Clock3, Copy, FileText, ListChecks, Loader2, MessageCircle,
-  Phone, RotateCcw, Search, Send, ShieldCheck, SlidersHorizontal, Users, Wallet, Webhook, X, XCircle,
+  AlertTriangle, Ban, BellRing, BookOpenCheck, Check, CheckCheck, CheckCircle2, ChevronDown, Clock3, Copy, FileText, FlaskConical, Inbox, ListChecks,
+  Loader2, MessageCircle, PencilLine, Phone, RotateCcw, Search, Send, ShieldCheck, SlidersHorizontal, UserRound, Users, Wallet, Webhook, X, XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/common/ErrorState";
 import {
-  EmptyNote, Hero, KEY, Notice, Panel, Switch, formatPhone, useWhatsAppSettings,
+  EmptyNote, Hero, KEY, Notice, Panel, SubTabs, Switch, formatPhone, useSubTab, useWhatsAppSettings,
 } from "@/components/payments/panels/WhatsAppShared";
 import { WhatsAppProfilePanel } from "@/components/payments/panels/WhatsAppProfilePanel";
 import { FieldLabel, InlineError, PaymentsDialog, PaymentsLoading, PaymentsMetric } from "@/components/payments/PaymentsUi";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
-import { formatMathPathDateTime } from "@/lib/date";
+import { formatMathPathDateTime, formatMathPathTime } from "@/lib/date";
 import {
-  getStudentWhatsApp, getWhatsAppNumbers, getWhatsAppTemplates, listWhatsAppMessages, retryWhatsAppMessage,
+  getStudentWhatsApp, getWhatsAppNumbers, getWhatsAppTemplates, listWhatsAppMessages, recheckWhatsAppNumber, retryWhatsAppMessage, retryWhatsAppMessages,
   setWhatsAppConsent, setWhatsAppStopped, updateWhatsAppSettings,
-  type NumberProblem, type WhatsAppMessage, type WhatsAppNumber, type WhatsAppSettings, type WhatsAppSettingsUpdate,
+  type NumberProblem, type WhatsAppCategory, type WhatsAppEvent, type WhatsAppLogFilters, type WhatsAppMessage, type WhatsAppNumber,
+  type WhatsAppSettings, type WhatsAppSettingsUpdate,
 } from "@/lib/api/whatsapp";
 
 export { WhatsAppAutomaticPanel, WhatsAppSendPanel } from "@/components/payments/panels/WhatsAppTemplatePanels";
@@ -107,6 +110,8 @@ function modeLabel(settings: WhatsAppSettings): string {
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
+// 2026-12-03: four sub-tabs instead of one long page. Overview (is it ready,
+// the two switches), Sending Rules, Business Profile and Meta Connection.
 
 type Confirm = { title: string; body: ReactNode; change: WhatsAppSettingsUpdate; action: string };
 
@@ -119,13 +124,20 @@ const KEY_NAMES: { key: keyof WhatsAppSettings["keys"]; name: string; label: str
   { key: "webhookVerifyToken", name: "WHATSAPP_WEBHOOK_VERIFY_TOKEN", label: "Webhook verify token" },
 ];
 
+const SETTINGS_VIEWS = ["overview", "rules", "profile", "meta"] as const;
+type SettingsView = (typeof SETTINGS_VIEWS)[number];
+const DEFAULT_QUIET = { quietStart: "21:30", quietEnd: "07:30" };
+
 export function WhatsAppSettingsPanel() {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const queryClient = useQueryClient();
   const query = useWhatsAppSettings(ready);
   const templates = useQuery({ queryKey: [...KEY, "templates"], queryFn: getWhatsAppTemplates, enabled: ready });
+  const [view, setView] = useSubTab<SettingsView>(SETTINGS_VIEWS, "overview");
   const [confirming, setConfirming] = useState<Confirm | null>(null);
   const [phones, setPhones] = useState("");
+  const [editPhones, setEditPhones] = useState(false);
+  const [showChecks, setShowChecks] = useState(false);
   const [rules, setRules] = useState({ centrePhone: "", quietStart: "", quietEnd: "", dailyRecipientLimit: "", ratePerMessage: "", marketingRatePerMessage: "", mockBenchmarkPercent: "" });
   const [phonesSaved, flashPhones] = useSavedFlash();
   const [rulesSaved, flashRules] = useSavedFlash();
@@ -158,7 +170,7 @@ export function WhatsAppSettingsPanel() {
   });
   const savePhones = useMutation({
     mutationFn: () => updateWhatsAppSettings({ testNumbers: phones }),
-    onSuccess: (data) => { afterSave(data); flashPhones(); },
+    onSuccess: (data) => { afterSave(data); flashPhones(); setEditPhones(false); },
   });
   const saveRules = useMutation({
     mutationFn: () => updateWhatsAppSettings({ ...rules, dailyRecipientLimit: Number(rules.dailyRecipientLimit), mockBenchmarkPercent: Number(rules.mockBenchmarkPercent) }),
@@ -170,35 +182,36 @@ export function WhatsAppSettingsPanel() {
   if (query.error || !query.data) return <ErrorState message="WhatsApp settings could not be loaded. Refresh the page to try again." />;
   const settings = query.data;
   const approved = (templates.data?.templates ?? []).filter((item) => item.status === "APPROVED").length;
-  const total = templates.data?.templates.length ?? 18;
+  const total = templates.data?.templates.length ?? 19;
   const queued = (settings.queue.QUEUED ?? 0) + (settings.queue.SENDING ?? 0);
   const heard = settings.webhookReady && Boolean(settings.lastWebhookAt);
+  const quietOff = rules.quietStart === rules.quietEnd;
 
   const checks: { ok: boolean; title: string; text: ReactNode }[] = [
     {
       ok: settings.keysReady,
       title: "Connected To Meta",
-      text: settings.keysReady ? "The WhatsApp keys are on the server." : "Some WhatsApp keys are missing on the server: see Meta Connection below.",
+      text: settings.keysReady ? "The WhatsApp keys are on the server." : "Some WhatsApp keys are missing on the server: see Meta Connection.",
     },
     {
       ok: heard,
       title: "Delivery Ticks From Meta",
-      text: heard ? <>Last heard from Meta {formatMathPathDateTime(settings.lastWebhookAt)}.</> : "Meta has not called back yet: see Meta Connection below.",
+      text: heard ? <>Last heard from Meta {formatMathPathDateTime(settings.lastWebhookAt)}.</> : "Meta has not called back yet: see Meta Connection.",
     },
     {
       ok: approved > 0,
       title: "Messages Approved By Meta",
-      text: `${approved} of ${total} approved. ${approved < total ? "Their review is on Automatic Messages." : ""}`,
+      text: `${approved} of ${total} approved.${approved < total ? " The rest are on Automatic Messages." : ""}`,
     },
     {
       ok: settings.testNumbers.length > 0,
       title: "A Test Phone",
-      text: settings.testNumbers.length ? settings.testNumbers.map(formatPhone).join(", ") : "Add your own phone under Test Mode below, to try each message first.",
+      text: settings.testNumbers.length ? settings.testNumbers.map(formatPhone).join(", ") : "Add your own phone under Test Phones, to try each message first.",
     },
     {
       ok: Boolean(settings.keys.appId),
       title: "PDF Attachments",
-      text: settings.keys.appId ? "Invoices and receipts go with their PDF." : "The App ID is missing on the server: see Meta Connection below.",
+      text: settings.keys.appId ? "Invoices and receipts go with their PDF." : "The App ID is missing on the server: see Meta Connection.",
     },
     {
       ok: settings.onlinePaymentsLive,
@@ -207,6 +220,7 @@ export function WhatsAppSettingsPanel() {
     },
   ];
   const readyCount = checks.filter((check) => check.ok).length;
+  const allReady = readyCount === checks.length;
 
   const askEnabled = () => {
     mutation.reset();
@@ -246,168 +260,236 @@ export function WhatsAppSettingsPanel() {
 
   const switchRow = "flex items-start justify-between gap-4";
   const rowCard = "rounded-3xl border border-slate-200 bg-white/80 p-5 dark:border-slate-800 dark:bg-slate-950/60";
+  const phonesForm = (
+    <form
+      className="flex flex-col gap-3 sm:flex-row sm:items-end"
+      onSubmit={(event) => { event.preventDefault(); savePhones.mutate(); }}
+    >
+      <label className="min-w-0 flex-1">
+        <FieldLabel hint="Up to 5, separated by commas">Test Phones</FieldLabel>
+        <input className="math-input" value={phones} onChange={(event) => setPhones(event.target.value)} placeholder="98123 45678, 98765 43210" />
+      </label>
+      <div className="flex items-center gap-3">
+        <SavedNote show={phonesSaved} />
+        <button type="submit" className="math-button-secondary whitespace-nowrap" disabled={savePhones.isPending}>
+          {savePhones.isPending ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}Save Phones
+        </button>
+      </div>
+    </form>
+  );
 
   return (
     <>
-      <Hero title="WhatsApp Settings" subtitle="Fee messages and learning updates go to parents on WhatsApp from +91 89810 13400. Check what is ready, switch sending on, and set when messages may go.">
+      <Hero title="WhatsApp Settings" subtitle="Messages to parents go from +91 89810 13400. Check what is ready, switch sending on, and set when messages may go.">
         <PaymentsMetric label="Status" value={modeLabel(settings)} icon={<MessageCircle size={14} />} tone={!settings.enabled ? "slate" : settings.testMode ? "amber" : "emerald"} />
-        <PaymentsMetric label="Ready" value={`${readyCount} / ${checks.length}`} icon={<ListChecks size={14} />} tone={readyCount === checks.length ? "emerald" : "amber"} />
+        <PaymentsMetric label="Ready" value={`${readyCount} / ${checks.length}`} icon={<ListChecks size={14} />} tone={allReady ? "emerald" : "amber"} />
         <PaymentsMetric label="Waiting" value={queued} icon={<Clock3 size={14} />} tone={queued ? "amber" : "slate"} />
       </Hero>
 
-      <Panel icon={<ListChecks size={14} />} kicker="Checklist" title="Ready To Send" description="What WhatsApp needs before messages go out. Each line turns green on its own.">
-        <ul className="grid gap-3 md:grid-cols-2">
-          {checks.map((check) => <CheckRow key={check.title} ok={check.ok} title={check.title}>{check.text}</CheckRow>)}
-        </ul>
-      </Panel>
+      <SubTabs<SettingsView>
+        label="Settings sections"
+        value={view}
+        onChange={setView}
+        tabs={[
+          { key: "overview", label: "Overview", icon: <ShieldCheck size={15} />, flag: !allReady },
+          { key: "rules", label: "Sending Rules", icon: <SlidersHorizontal size={15} /> },
+          { key: "profile", label: "Business Profile", icon: <UserRound size={15} /> },
+          { key: "meta", label: "Meta Connection", icon: <Webhook size={15} />, flag: !(settings.keysReady && heard) },
+        ]}
+      />
 
-      <Panel icon={<ShieldCheck size={14} />} kicker="Switches" title="Sending">
-        <div className="grid gap-3">
-          <div className={rowCard}>
-            <div className={switchRow}>
-              <div className="min-w-0">
-                <h3 className="text-lg font-black text-slate-950 dark:text-white">Send WhatsApp Messages</h3>
-                <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">The main switch. While it is off nothing is sent or even queued, so switching on later never sends old events.</p>
-                {!settings.keysReady ? <p className="mt-2 text-sm font-bold text-amber-700 dark:text-amber-300">Can be switched on once WhatsApp is connected to Meta.</p> : null}
+      {view === "overview" ? (
+        <>
+          <Panel icon={<ListChecks size={14} />} kicker="Checklist" title="Ready To Send">
+            {allReady && !showChecks ? (
+              <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 dark:border-emerald-900/60 dark:bg-emerald-950/30 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-start gap-2 text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
+                  <span>All {checks.length} checks pass: connected to Meta, ticks coming back, {approved} of {total} messages approved, PDFs attached.</span>
+                </p>
+                <button type="button" className="math-role-action-button h-9 shrink-0 px-3 text-xs" onClick={() => setShowChecks(true)}>Show Checks</button>
               </div>
-              <Switch label="Send WhatsApp Messages" on={settings.enabled} disabled={!settings.enabled && !settings.keysReady} busy={mutation.isPending && mutation.variables?.enabled !== undefined} onToggle={askEnabled} />
-            </div>
-          </div>
-          <div className={rowCard}>
-            <div className={switchRow}>
-              <div className="min-w-0">
-                <h3 className="text-lg font-black text-slate-950 dark:text-white">Test Mode</h3>
-                <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">While it is on, every message goes only to the test phones, never to a parent. Keep it on for the first week.</p>
+            ) : (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {checks.map((check) => <CheckRow key={check.title} ok={check.ok} title={check.title}>{check.text}</CheckRow>)}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel icon={<ShieldCheck size={14} />} kicker="Switches" title="Sending">
+            <div className="grid gap-3">
+              <div className={rowCard}>
+                <div className={switchRow}>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-black text-slate-950 dark:text-white">Send WhatsApp Messages</h3>
+                    <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">The main switch. While it is off nothing is sent or even queued, so switching on later never sends old events.</p>
+                    {!settings.keysReady ? <p className="mt-2 text-sm font-bold text-amber-700 dark:text-amber-300">Can be switched on once WhatsApp is connected to Meta.</p> : null}
+                  </div>
+                  <Switch label="Send WhatsApp Messages" on={settings.enabled} disabled={!settings.enabled && !settings.keysReady} busy={mutation.isPending && mutation.variables?.enabled !== undefined} onToggle={askEnabled} />
+                </div>
               </div>
-              <Switch label="Test Mode" on={settings.testMode} busy={mutation.isPending && mutation.variables?.testMode !== undefined} onToggle={askTestMode} />
-            </div>
-            <form
-              className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800 sm:flex-row sm:items-end"
-              onSubmit={(event) => { event.preventDefault(); savePhones.mutate(); }}
-            >
-              <label className="min-w-0 flex-1">
-                <FieldLabel hint="Up to 5, separated by commas. Also used by Send A Test.">Test Phones</FieldLabel>
-                <input className="math-input" value={phones} onChange={(event) => setPhones(event.target.value)} placeholder="98123 45678, 98765 43210" />
-              </label>
-              <div className="flex items-center gap-3">
-                <SavedNote show={phonesSaved} />
-                <button type="submit" className="math-button-secondary whitespace-nowrap" disabled={savePhones.isPending}>
-                  {savePhones.isPending ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}Save Phones
-                </button>
-              </div>
-            </form>
-            {savePhones.error ? <div className="mt-3"><InlineError error={savePhones.error} /></div> : null}
-          </div>
-        </div>
-        {!confirming && mutation.error ? <div className="mt-3"><InlineError error={mutation.error} /></div> : null}
-      </Panel>
-
-      <Panel icon={<SlidersHorizontal size={14} />} kicker="Rules" title="Sending Rules And Prices" description="When messages may go, how many a day, the phone parents are asked to call, the mock score that counts as low, and Meta's prices for the cost estimates.">
-        <form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={(event) => { event.preventDefault(); saveRules.mutate(); }}>
-          <SubCard title="Quiet Hours">
-            <div className="grid grid-cols-2 gap-3">
-              <label className="min-w-0">
-                <FieldLabel>From</FieldLabel>
-                <input className="math-input tabular-nums" value={rules.quietStart} onChange={(event) => setRules({ ...rules, quietStart: event.target.value })} placeholder="21:30" />
-              </label>
-              <label className="min-w-0">
-                <FieldLabel>Until</FieldLabel>
-                <input className="math-input tabular-nums" value={rules.quietEnd} onChange={(event) => setRules({ ...rules, quietEnd: event.target.value })} placeholder="07:30" />
-              </label>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">India time. Messages wait until the morning; money receipts still go at once.</p>
-          </SubCard>
-          <SubCard title="Limit And Contact">
-            <label className="min-w-0">
-              <FieldLabel hint="Meta's limit for this number">Different Numbers A Day</FieldLabel>
-              <input className="math-input tabular-nums" inputMode="numeric" value={rules.dailyRecipientLimit} onChange={(event) => setRules({ ...rules, dailyRecipientLimit: event.target.value })} />
-            </label>
-            <label className="min-w-0">
-              <FieldLabel hint="In messages that say “call us”">Centre Phone</FieldLabel>
-              <input className="math-input" value={rules.centrePhone} onChange={(event) => setRules({ ...rules, centrePhone: event.target.value })} />
-            </label>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Over the limit, the rest go the next hour, so nobody is skipped.</p>
-          </SubCard>
-          <SubCard title="Meta Prices (₹ Per Message)">
-            <label className="min-w-0">
-              <FieldLabel hint="Payment messages">Utility</FieldLabel>
-              <input className="math-input tabular-nums" inputMode="decimal" value={rules.ratePerMessage} onChange={(event) => setRules({ ...rules, ratePerMessage: event.target.value })} />
-            </label>
-            <label className="min-w-0">
-              <FieldLabel hint="Your own offers">Marketing</FieldLabel>
-              <input className="math-input tabular-nums" inputMode="decimal" value={rules.marketingRatePerMessage} onChange={(event) => setRules({ ...rules, marketingRatePerMessage: event.target.value })} />
-            </label>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Before GST. Used only for the cost estimates.</p>
-          </SubCard>
-          <SubCard title="Mock Benchmark">
-            <label className="min-w-0">
-              <FieldLabel hint="1 to 100">Below This Score (%)</FieldLabel>
-              <input className="math-input tabular-nums" inputMode="numeric" value={rules.mockBenchmarkPercent} onChange={(event) => setRules({ ...rules, mockBenchmarkPercent: event.target.value })} />
-            </label>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">A mock scored below this sends the parent the &ldquo;Mock below benchmark&rdquo; message.</p>
-          </SubCard>
-          <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-2 xl:col-span-4">
-            <SavedNote show={rulesSaved} />
-            <button type="submit" className="math-button-primary" disabled={saveRules.isPending}>
-              {saveRules.isPending ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}Save Changes
-            </button>
-          </div>
-          {saveRules.error ? <div className="md:col-span-2 xl:col-span-4"><InlineError error={saveRules.error} /></div> : null}
-        </form>
-      </Panel>
-
-      {settings.keysReady ? <WhatsAppProfilePanel /> : null}
-
-      <details className="group mt-6 math-card p-5 sm:p-6">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0">
-            <span className="math-block-header"><Webhook size={14} />Meta Connection</span>
-            <span className="block text-xl font-black text-slate-950 dark:text-white sm:text-2xl">Keys And Webhook</span>
-            <span className="mt-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">
-              {settings.keysReady && heard ? "Connected. Only needed again if the keys or the webhook change." : "Setup for whoever manages the server and the Meta app."}
-            </span>
-          </span>
-          <ChevronDown size={20} className="shrink-0 text-slate-400 transition group-open:rotate-180" />
-        </summary>
-        <div className="mt-5 grid gap-5 lg:grid-cols-2">
-          <div className="min-w-0">
-            <p className="mb-2 text-sm font-black text-slate-700 dark:text-slate-200">Keys On The Server</p>
-            <ul className="grid gap-2">
-              {KEY_NAMES.map((row) => (
-                <li key={row.key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-black text-slate-800 dark:text-slate-100">{row.label}</span>
-                    <code className="block truncate text-[11px] font-bold text-slate-400">{row.name}</code>
-                  </span>
-                  {settings.keys[row.key] ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-black text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={14} />Set</span>
-                  ) : (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-black text-amber-700 dark:text-amber-300"><XCircle size={14} />Missing</span>
+              <div className={rowCard}>
+                <div className={switchRow}>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-black text-slate-950 dark:text-white">Test Mode</h3>
+                    <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                      {settings.testMode ? "On: every message goes only to the test phones, never to a parent." : "Off: messages go to parents. Test students' messages still go only to the test phones."}
+                    </p>
+                  </div>
+                  <Switch label="Test Mode" on={settings.testMode} busy={mutation.isPending && mutation.variables?.testMode !== undefined} onToggle={askTestMode} />
+                </div>
+                <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  {settings.testMode || editPhones || !settings.testNumbers.length ? phonesForm : (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="min-w-0 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                        <span className="font-black text-slate-800 dark:text-slate-100">Test phones: </span>
+                        <span className="tabular-nums">{settings.testNumbers.map(formatPhone).join(", ")}</span>
+                        <span className="block text-xs text-slate-500 dark:text-slate-400">Used by Send A Test and for the test students.</span>
+                      </p>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <SavedNote show={phonesSaved} />
+                        <button type="button" className="math-role-action-button h-9 px-3 text-xs" onClick={() => setEditPhones(true)}><PencilLine size={14} />Change</button>
+                      </div>
+                    </div>
                   )}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">They live only in the backend&apos;s .env and are never shown here. After changing one, restart the backend.</p>
-          </div>
-          <div className="grid min-w-0 content-start gap-4">
-            <div className="min-w-0">
-              <p className="mb-1.5 text-sm font-black text-slate-700 dark:text-slate-200">Callback URL</p>
-              <CopyField value={settings.webhookUrl} label="Copy the callback URL" />
-            </div>
-            <div className="min-w-0">
-              <p className="mb-1.5 text-sm font-black text-slate-700 dark:text-slate-200">Fields To Subscribe</p>
-              <div className="flex flex-wrap gap-2">
-                {["messages", "message_template_status_update"].map((field) => (
-                  <code key={field} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-black text-slate-700 dark:bg-slate-900 dark:text-slate-200">{field}</code>
-                ))}
+                  {savePhones.error ? <div className="mt-3"><InlineError error={savePhones.error} /></div> : null}
+                </div>
               </div>
             </div>
-            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              In Meta: the app MathPath Updates &gt; WhatsApp &gt; Configuration &gt; Webhook &gt; Edit. Paste the callback URL, use the same phrase as WHATSAPP_WEBHOOK_VERIFY_TOKEN as the verify token, then subscribe to the two fields.
-            </p>
+            {!confirming && mutation.error ? <div className="mt-3"><InlineError error={mutation.error} /></div> : null}
+          </Panel>
+        </>
+      ) : null}
+
+      {view === "rules" ? (
+        <Panel icon={<SlidersHorizontal size={14} />} kicker="Rules" title="Sending Rules And Prices" description="When messages may go, how many a day, the phone parents are asked to call, the mock score that counts as low, and Meta's prices for the cost estimates.">
+          <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); saveRules.mutate(); }}>
+            <SubCard title="Quiet Hours">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">{quietOff ? "No quiet hours" : "Quiet hours on"}</span>
+                <Switch
+                  label="Quiet hours"
+                  on={!quietOff}
+                  onToggle={() => setRules(quietOff ? { ...rules, ...DEFAULT_QUIET } : { ...rules, quietStart: "00:00", quietEnd: "00:00" })}
+                />
+              </div>
+              {!quietOff ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="min-w-0">
+                    <FieldLabel>From</FieldLabel>
+                    <input type="time" className="math-input tabular-nums" value={rules.quietStart} onChange={(event) => setRules({ ...rules, quietStart: event.target.value })} />
+                  </label>
+                  <label className="min-w-0">
+                    <FieldLabel>Until</FieldLabel>
+                    <input type="time" className="math-input tabular-nums" value={rules.quietEnd} onChange={(event) => setRules({ ...rules, quietEnd: event.target.value })} />
+                  </label>
+                </div>
+              ) : null}
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {quietOff
+                  ? "Messages go at any time of day."
+                  : `India time. Between ${rules.quietStart} and ${rules.quietEnd} messages wait until ${rules.quietEnd}.`}
+                {" "}Money receipts and the 9 pm practice message always go at once.
+              </p>
+            </SubCard>
+            <SubCard title="Limit And Contact">
+              <label className="min-w-0">
+                <FieldLabel hint="Meta's limit for this number">Different Numbers A Day</FieldLabel>
+                <input className="math-input tabular-nums" inputMode="numeric" value={rules.dailyRecipientLimit} onChange={(event) => setRules({ ...rules, dailyRecipientLimit: event.target.value })} />
+              </label>
+              <label className="min-w-0">
+                <FieldLabel hint="In messages that say “call us”">Centre Phone</FieldLabel>
+                <input className="math-input" value={rules.centrePhone} onChange={(event) => setRules({ ...rules, centrePhone: event.target.value })} />
+              </label>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Over the limit, the rest go the next hour, so nobody is skipped.</p>
+            </SubCard>
+            <SubCard title="Meta Prices (₹ Per Message)">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="min-w-0">
+                  <FieldLabel hint="Payments, learning">Utility</FieldLabel>
+                  <input className="math-input tabular-nums" inputMode="decimal" value={rules.ratePerMessage} onChange={(event) => setRules({ ...rules, ratePerMessage: event.target.value })} />
+                </label>
+                <label className="min-w-0">
+                  <FieldLabel hint="Your offers">Marketing</FieldLabel>
+                  <input className="math-input tabular-nums" inputMode="decimal" value={rules.marketingRatePerMessage} onChange={(event) => setRules({ ...rules, marketingRatePerMessage: event.target.value })} />
+                </label>
+              </div>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Before GST. Used only for the cost estimates.</p>
+            </SubCard>
+            <SubCard title="Mock Benchmark">
+              <label className="min-w-0">
+                <FieldLabel hint="1 to 100">Below This Score (%)</FieldLabel>
+                <input className="math-input tabular-nums" inputMode="numeric" value={rules.mockBenchmarkPercent} onChange={(event) => setRules({ ...rules, mockBenchmarkPercent: event.target.value })} />
+              </label>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">A mock scored below this sends the parent the &ldquo;Mock below benchmark&rdquo; message.</p>
+            </SubCard>
+            <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-2">
+              <SavedNote show={rulesSaved} />
+              <button type="submit" className="math-button-primary" disabled={saveRules.isPending}>
+                {saveRules.isPending ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}Save Changes
+              </button>
+            </div>
+            {saveRules.error ? <div className="md:col-span-2"><InlineError error={saveRules.error} /></div> : null}
+          </form>
+        </Panel>
+      ) : null}
+
+      {view === "profile" ? (
+        settings.keysReady ? <WhatsAppProfilePanel /> : (
+          <Panel icon={<UserRound size={14} />} kicker="What Parents See" title="Business Profile">
+            <Notice tone="amber">The profile can be set once WhatsApp is connected to Meta: see Meta Connection.</Notice>
+          </Panel>
+        )
+      ) : null}
+
+      {view === "meta" ? (
+        <Panel
+          icon={<Webhook size={14} />}
+          kicker="Meta Connection"
+          title="Keys And Webhook"
+          description={settings.keysReady && heard ? "Connected. Only needed again if the keys or the webhook change." : "Setup for whoever manages the server and the Meta app."}
+        >
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="min-w-0">
+              <p className="mb-2 text-sm font-black text-slate-700 dark:text-slate-200">Keys On The Server</p>
+              <ul className="grid gap-2">
+                {KEY_NAMES.map((row) => (
+                  <li key={row.key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-black text-slate-800 dark:text-slate-100">{row.label}</span>
+                      <code className="block truncate text-[11px] font-bold text-slate-400">{row.name}</code>
+                    </span>
+                    {settings.keys[row.key] ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-black text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={14} />Set</span>
+                    ) : (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-black text-amber-700 dark:text-amber-300"><XCircle size={14} />Missing</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">They live only in the backend&apos;s .env and are never shown here. After changing one, restart the backend.</p>
+            </div>
+            <div className="grid min-w-0 content-start gap-4">
+              <div className="min-w-0">
+                <p className="mb-1.5 text-sm font-black text-slate-700 dark:text-slate-200">Callback URL</p>
+                <CopyField value={settings.webhookUrl} label="Copy the callback URL" />
+              </div>
+              <div className="min-w-0">
+                <p className="mb-1.5 text-sm font-black text-slate-700 dark:text-slate-200">Fields To Subscribe</p>
+                <div className="flex flex-wrap gap-2">
+                  {["messages", "message_template_status_update"].map((field) => (
+                    <code key={field} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-black text-slate-700 dark:bg-slate-900 dark:text-slate-200">{field}</code>
+                  ))}
+                </div>
+              </div>
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                In Meta: the app MathPath Updates &gt; WhatsApp &gt; Configuration &gt; Webhook &gt; Edit. Paste the callback URL, use the same phrase as WHATSAPP_WEBHOOK_VERIFY_TOKEN as the verify token, then subscribe to the two fields.
+              </p>
+              {heard ? <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Last heard from Meta {formatMathPathDateTime(settings.lastWebhookAt)}.</p> : null}
+            </div>
           </div>
-        </div>
-      </details>
+        </Panel>
+      ) : null}
 
       <PaymentsDialog
         open={Boolean(confirming)}
@@ -434,143 +516,354 @@ export function WhatsAppSettingsPanel() {
 // ---------------------------------------------------------------------------
 // Message Log
 // ---------------------------------------------------------------------------
+// 2026-12-03 (Shailesh: "sub tabs in that tab so that we can select different
+// categories and then see the logs for those message groups only"). One row
+// per event (an invoice, a receipt, a reminder ...) with every parent number
+// under it, grouped by day; sub-tabs by kind, a period and status chips. The
+// failed view can send every failed message again in one go.
 
-function Ticks({ message }: { message: WhatsAppMessage }) {
-  const map: Record<string, { icon: ReactNode; label: string; className: string }> = {
-    QUEUED: { icon: <Clock3 size={14} />, label: "Waiting", className: "text-slate-500" },
-    SENDING: { icon: <Loader2 size={14} className="animate-spin" />, label: "Sending", className: "text-slate-500" },
-    SENT: { icon: <Check size={14} />, label: "Sent", className: "text-slate-600 dark:text-slate-300" },
-    DELIVERED: { icon: <CheckCheck size={14} />, label: "Delivered", className: "text-slate-700 dark:text-slate-200" },
-    READ: { icon: <CheckCheck size={14} />, label: "Read", className: "text-sky-600 dark:text-sky-300" },
-    FAILED: { icon: <AlertTriangle size={14} />, label: "Failed", className: "text-rose-600 dark:text-rose-300" },
-  };
-  const style = map[message.status] ?? map.QUEUED;
-  return <span className={`inline-flex items-center gap-1 text-xs font-black ${style.className}`}>{style.icon}{style.label}</span>;
+const TICKS: Record<string, { icon: ReactNode; label: string; className: string }> = {
+  QUEUED: { icon: <Clock3 size={14} />, label: "Waiting", className: "text-slate-500 dark:text-slate-400" },
+  SENDING: { icon: <Loader2 size={14} className="animate-spin" />, label: "Sending", className: "text-slate-500 dark:text-slate-400" },
+  SENT: { icon: <Check size={14} />, label: "Sent", className: "text-slate-600 dark:text-slate-300" },
+  DELIVERED: { icon: <CheckCheck size={14} />, label: "Delivered", className: "text-slate-700 dark:text-slate-200" },
+  READ: { icon: <CheckCheck size={14} />, label: "Read", className: "text-sky-600 dark:text-sky-300" },
+  FAILED: { icon: <AlertTriangle size={14} />, label: "Failed", className: "text-rose-600 dark:text-rose-300" },
+};
+
+function Ticks({ message }: { message: Pick<WhatsAppMessage, "status"> }) {
+  const style = TICKS[message.status] ?? TICKS.QUEUED;
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap text-xs font-black ${style.className}`}>{style.icon}{style.label}</span>;
 }
 
-const STATUS_FILTERS: { value: string; label: string }[] = [
+const CATEGORY_TABS: { key: WhatsAppCategory; label: string; icon: ReactNode }[] = [
+  { key: "ALL", label: "All", icon: <Inbox size={15} /> },
+  { key: "DOCUMENTS", label: "Invoices & Receipts", icon: <FileText size={15} /> },
+  { key: "REMINDERS", label: "Reminders", icon: <BellRing size={15} /> },
+  { key: "LEARNING", label: "Learning", icon: <BookOpenCheck size={15} /> },
+  { key: "BY_HAND", label: "Sent By Hand", icon: <Send size={15} /> },
+  { key: "TESTS", label: "Tests", icon: <FlaskConical size={15} /> },
+];
+const CATEGORY_KEYS = CATEGORY_TABS.map((tab) => tab.key);
+
+const STATUS_CHIPS: { value: string; label: string }[] = [
+  { value: "", label: "Every status" },
+  { value: "FAILED", label: "Needs attention" },
   { value: "QUEUED", label: "Waiting" },
   { value: "SENT", label: "Sent" },
   { value: "DELIVERED", label: "Delivered" },
   { value: "READ", label: "Read" },
-  { value: "FAILED", label: "Failed" },
 ];
+
+function monthOptions(): { value: string; label: string }[] {
+  const now = new Date();
+  const rows: { value: string; label: string }[] = [];
+  for (let back = 1; back <= 11; back += 1) {
+    const day = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    rows.push({ value: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}`, label: day.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) });
+  }
+  return rows;
+}
+
+const IST = "Asia/Kolkata";
+function istDayKey(value: string | null): string {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+}
+function dayHeading(key: string): string {
+  if (!key) return "Earlier";
+  const today = istDayKey(new Date().toISOString());
+  const yesterday = istDayKey(new Date(Date.now() - 86_400_000).toISOString());
+  if (key === today) return "Today";
+  if (key === yesterday) return "Yesterday";
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day, 6)).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: IST });
+}
+
+function eventTimeline(message: WhatsAppMessage): { label: string; at: string | null }[] {
+  return [
+    { label: "Queued", at: message.createdAt },
+    { label: "Sent", at: message.sentAt },
+    { label: "Delivered", at: message.deliveredAt },
+    { label: "Read", at: message.readAt },
+    { label: "Failed", at: message.failedAt },
+  ].filter((row) => row.at);
+}
 
 export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState("");
-  const [template, setTemplate] = useState("");
+  const [category, setCategory] = useSubTab<WhatsAppCategory>(CATEGORY_KEYS, "ALL");
+  const [status, setStatus] = useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("status") === "FAILED" ? "FAILED" : ""));
+  const [period, setPeriod] = useState("month");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [allInFilter, setAllInFilter] = useState(false);
+  const [confirmRetry, setConfirmRetry] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => { setQ(search.trim()); setPage(1); }, 350);
     return () => window.clearTimeout(timer);
   }, [search]);
-  const filters = { status: status || undefined, template: template || undefined, q: q || undefined, studentId };
+  const filters: WhatsAppLogFilters = { category, status: status || undefined, period, q: q || undefined, studentId };
+  useEffect(() => { setChosen(new Set()); setAllInFilter(false); }, [category, status, period, q]);
   const query = useQuery({ queryKey: [...KEY, "messages", filters, page], queryFn: () => listWhatsAppMessages(filters, page), enabled: ready, refetchInterval: 20_000 });
-  const templates = useQuery({ queryKey: [...KEY, "templates"], queryFn: getWhatsAppTemplates, enabled: ready });
-  const retry = useMutation({ mutationFn: retryWhatsAppMessage, onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, "messages"] }) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: [...KEY, "messages"] });
+  const retryOne = useMutation({ mutationFn: retryWhatsAppMessage, onSuccess: refresh });
+  const retryBody = () => (allInFilter ? { filters: { category, period, q: q || undefined, studentId } } : { messageIds: [...chosen] });
+  const preview = useMutation({ mutationFn: () => retryWhatsAppMessages({ ...retryBody(), preview: true }) });
+  const retryMany = useMutation({
+    mutationFn: () => retryWhatsAppMessages(retryBody()),
+    onSuccess: (data) => {
+      setConfirmRetry(false);
+      setChosen(new Set());
+      setAllInFilter(false);
+      setNote(`${data.retried} message${data.retried === 1 ? "" : "s"} queued to go again.`);
+      refresh();
+    },
+  });
+  const months = useMemo(() => monthOptions(), []);
 
   if (!ready) return null;
   const data = query.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const filtered = Boolean(status || template || q);
-  const ownTemplates = templates.data?.custom ?? [];
+  const filtered = Boolean(status || q || period !== "month");
+  const failedView = status === "FAILED";
+  const failedIdsOf = (event: WhatsAppEvent) => event.messages.filter((message) => message.status === "FAILED").map((message) => message.id);
+  const pageFailedIds = (data?.events ?? []).flatMap(failedIdsOf);
+  const pageAllChosen = pageFailedIds.length > 0 && pageFailedIds.every((id) => chosen.has(id));
+  const chosenCount = allInFilter ? (data?.statusCounts.FAILED ?? 0) : chosen.size;
+  const groups: { key: string; events: WhatsAppEvent[] }[] = [];
+  for (const event of data?.events ?? []) {
+    const key = istDayKey(event.createdAt);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.events.push(event);
+    else groups.push({ key, events: [event] });
+  }
+  const month = data?.month;
+  const readRate = month && month.delivered ? Math.round((month.read / month.delivered) * 100) : null;
 
   return (
     <>
-      <Hero title="Message Log" subtitle="Every WhatsApp message to a parent or a test phone, with its ticks from Meta. A failed message shows Meta's reason and can be sent again.">
-        <PaymentsMetric label="Sent" value={data?.month.sent ?? "…"} icon={<Send size={14} />} />
-        <PaymentsMetric label="Delivered" value={data?.month.delivered ?? "…"} icon={<CheckCheck size={14} />} tone="emerald" />
-        <PaymentsMetric label="Cost" value={data ? `₹${data.month.estimatedCost}` : "…"} icon={<Wallet size={14} />} tone="cyan" />
+      <Hero title="Message Log" subtitle="Every message to parents, one row per invoice, receipt or reminder, with each parent number's ticks from Meta.">
+        <PaymentsMetric label="Sent" value={month?.sent ?? "…"} icon={<Send size={14} />} />
+        <PaymentsMetric label="Read" value={readRate === null ? "…" : `${readRate}%`} icon={<CheckCheck size={14} />} tone="emerald" />
+        <PaymentsMetric label="Cost" value={month ? `₹${month.estimatedCost}` : "…"} icon={<Wallet size={14} />} tone="cyan" />
       </Hero>
 
-      <section className="mt-6 math-card p-5 sm:p-6">
-        {data ? (
-          <p className="mb-4 text-sm font-semibold text-slate-500 dark:text-slate-400">
-            {data.month.monthLabel}: an estimate of Meta&apos;s charge, ₹{data.month.ratePerMessage} for each delivered payment message plus 18% GST.{data.month.failed ? ` ${data.month.failed} failed (not charged).` : ""}
-          </p>
-        ) : null}
-        <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <SubTabs<WhatsAppCategory>
+        label="Kinds of message"
+        value={category}
+        onChange={(key) => { setCategory(key); setPage(1); setOpen(null); }}
+        tabs={CATEGORY_TABS.map((tab) => ({ ...tab, count: data ? data.counts[tab.key] : undefined }))}
+      />
+
+      <section className="mt-4 math-card p-5 sm:p-6">
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem]">
           <label className="relative min-w-0">
             <span className="sr-only">Search</span>
             <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             <input className="math-input pl-11" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Student name, code, or phone" />
           </label>
-          <select className="math-input" aria-label="Status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
-            <option value="">Every status</option>
-            {STATUS_FILTERS.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
-          </select>
-          <select className="math-input" aria-label="Message" value={template} onChange={(event) => { setTemplate(event.target.value); setPage(1); }}>
-            <option value="">Every message</option>
-            <optgroup label="Automatic messages">
-              {(templates.data?.templates ?? []).map((item) => <option key={item.name} value={item.name}>{item.title}</option>)}
-            </optgroup>
-            {ownTemplates.length ? (
-              <optgroup label="Your own templates">
-                {ownTemplates.map((item) => <option key={item.name} value={item.name}>{item.title}</option>)}
-              </optgroup>
-            ) : null}
+          <select className="math-input" aria-label="Period" value={period} onChange={(event) => { setPeriod(event.target.value); setPage(1); }}>
+            <option value="today">Today</option>
+            <option value="7d">Last 7 days</option>
+            <option value="month">This month</option>
+            {months.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
+            <option value="all">All time</option>
           </select>
         </div>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Status">
+          {STATUS_CHIPS.map((chip) => {
+            const count = chip.value && data ? data.statusCounts[chip.value as keyof typeof data.statusCounts] + (chip.value === "QUEUED" ? data.statusCounts.SENDING : 0) : null;
+            const active = status === chip.value;
+            const alert = chip.value === "FAILED" && Boolean(count);
+            return (
+              <button
+                key={chip.value || "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => { setStatus(chip.value); setPage(1); setNote(null); }}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-black transition ${
+                  active ? (alert ? "bg-rose-600 text-white" : "bg-slate-900 text-white dark:bg-white dark:text-slate-950")
+                    : alert ? "bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-200" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-300"
+                }`}
+              >
+                {chip.label}{count !== null ? <span className="ml-1.5 tabular-nums opacity-70">{count}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {note ? <div className="mt-4"><Notice>{note}</Notice></div> : null}
+
+        {failedView && data && data.statusCounts.FAILED > 0 ? (
+          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 dark:border-rose-900/60 dark:bg-rose-950/25 sm:flex-row sm:items-center">
+            <label className="inline-flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100 sm:mr-auto">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-rose-600"
+                checked={allInFilter || pageAllChosen}
+                onChange={() => {
+                  if (allInFilter || pageAllChosen) { setAllInFilter(false); setChosen(new Set()); return; }
+                  setChosen(new Set(pageFailedIds));
+                }}
+              />
+              {allInFilter ? `All ${data.statusCounts.FAILED} failed chosen` : chosen.size ? `${chosen.size} chosen` : "Choose failed messages"}
+            </label>
+            {!allInFilter && pageAllChosen && data.total > data.events.length ? (
+              <button type="button" className="text-left text-sm font-black text-rose-700 underline underline-offset-2 dark:text-rose-300" onClick={() => setAllInFilter(true)}>
+                Choose all {data.statusCounts.FAILED} failed in this view
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="math-button-primary h-10 whitespace-nowrap"
+              disabled={!chosenCount}
+              onClick={() => { preview.reset(); retryMany.reset(); setConfirmRetry(true); preview.mutate(); }}
+            >
+              <RotateCcw size={16} />Send Again{chosenCount ? ` (${chosenCount})` : ""}
+            </button>
+          </div>
+        ) : null}
 
         {query.isLoading ? <div className="mt-5"><PaymentsLoading label="Loading messages..." /></div> : null}
         {query.error ? <div className="mt-5"><ErrorState message="Messages could not be loaded. Refresh the page to try again." /></div> : null}
-        {data && !data.items.length ? (
-          <div className="mt-5"><EmptyNote>{filtered ? "No messages for this search." : "No messages yet. They appear here as soon as one is queued."}</EmptyNote></div>
+        {data && !data.events.length ? (
+          <div className="mt-5"><EmptyNote>{filtered ? `No messages here for ${data.periodLabel.toLowerCase()}${q ? " and this search" : ""}.` : "No messages of this kind this month."}</EmptyNote></div>
         ) : null}
-        {data?.items.length ? (
-          <ul className="mt-5 grid gap-2">
-            {data.items.map((message) => (
-              <li key={message.id} className="rounded-2xl border border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-950/60">
-                <button type="button" className="flex w-full flex-col gap-2 px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between" aria-expanded={open === message.id} onClick={() => setOpen(open === message.id ? null : message.id)}>
-                  <span className="min-w-0">
-                    <span className="block font-black text-slate-950 dark:text-white">
-                      {message.templateTitle}
-                      {message.testMode ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Test</span> : null}
-                    </span>
-                    <span className="block truncate text-sm font-semibold text-slate-600 dark:text-slate-300">
-                      {message.studentName ? `${message.studentName} (${message.studentCode}) · ` : ""}{formatPhone(message.to)}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-3">
-                    <Ticks message={message} />
-                    <span className="text-xs font-bold tabular-nums text-slate-400">{formatMathPathDateTime(message.readAt || message.deliveredAt || message.sentAt || message.failedAt || message.createdAt)}</span>
-                  </span>
-                </button>
-                {open === message.id ? (
-                  <div className="grid gap-3 border-t border-slate-100 px-4 py-4 dark:border-slate-800 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                    <div className="min-w-0 max-w-xl rounded-2xl rounded-tl-md bg-[#e7fbe0] p-3 text-[13px] leading-relaxed text-slate-900 dark:bg-emerald-950/40 dark:text-emerald-50">
-                      {message.document ? <p className="mb-2 flex items-center gap-2 text-xs font-black"><FileText size={14} className="text-rose-600" />{message.document}</p> : null}
-                      <p className="whitespace-pre-line font-medium">{message.text}</p>
-                    </div>
-                    <dl className="grid content-start gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                      <div><dt className="inline font-black text-slate-800 dark:text-slate-100">Queued: </dt><dd className="inline">{formatMathPathDateTime(message.createdAt)}</dd></div>
-                      {message.sentAt ? <div><dt className="inline font-black text-slate-800 dark:text-slate-100">Sent: </dt><dd className="inline">{formatMathPathDateTime(message.sentAt)}</dd></div> : null}
-                      {message.deliveredAt ? <div><dt className="inline font-black text-slate-800 dark:text-slate-100">Delivered: </dt><dd className="inline">{formatMathPathDateTime(message.deliveredAt)}</dd></div> : null}
-                      {message.readAt ? <div><dt className="inline font-black text-slate-800 dark:text-slate-100">Read: </dt><dd className="inline">{formatMathPathDateTime(message.readAt)}</dd></div> : null}
-                      {message.nextAttemptAt ? <div><dt className="inline font-black text-slate-800 dark:text-slate-100">Goes: </dt><dd className="inline">{formatMathPathDateTime(message.nextAttemptAt)}</dd></div> : null}
-                      {message.errorText ? <div className="text-rose-700 dark:text-rose-300"><dt className="inline font-black">Meta&apos;s reason: </dt><dd className="inline">{message.errorText}{message.errorCode ? ` (${message.errorCode})` : ""}</dd></div> : null}
-                      {message.status === "FAILED" ? (
-                        <div className="mt-2">
-                          <button type="button" className="math-role-action-button h-9 px-3 text-xs" disabled={retry.isPending} onClick={() => retry.mutate(message.id)}>
-                            {retry.isPending && retry.variables === message.id ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}Send Again
-                          </button>
-                        </div>
+
+        {groups.map((group) => (
+          <div key={group.key || "earlier"} className="mt-5">
+            <h3 className="mb-2 text-xs font-black uppercase tracking-[0.12em] text-slate-400">{dayHeading(group.key)}</h3>
+            <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white/80 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+              {group.events.map((event) => {
+                const failedIds = failedIdsOf(event);
+                const isOpen = open === event.eventKey;
+                const picked = allInFilter || (failedIds.length > 0 && failedIds.every((id) => chosen.has(id)));
+                return (
+                  <li key={event.eventKey} className={picked && failedView ? "bg-rose-50/50 dark:bg-rose-950/15" : undefined}>
+                    <div className="flex items-start gap-3 px-4 py-3">
+                      {failedView ? (
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-4 w-4 shrink-0 accent-rose-600"
+                          aria-label={`Choose ${event.templateTitle} for ${event.studentName || "this message"}`}
+                          disabled={!failedIds.length || allInFilter}
+                          checked={picked}
+                          onChange={() => {
+                            const next = new Set(chosen);
+                            failedIds.forEach((id) => (picked ? next.delete(id) : next.add(id)));
+                            setChosen(next);
+                          }}
+                        />
                       ) : null}
-                    </dl>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                      <button type="button" className="grid min-w-0 flex-1 gap-1 text-left sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-4" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : event.eventKey)}>
+                        <span className="text-xs font-black tabular-nums text-slate-400 sm:pt-0.5">{formatMathPathTime(event.createdAt)}</span>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-black text-slate-950 dark:text-white">{event.templateTitle}</span>
+                            {event.testMode ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Test</span> : null}
+                          </span>
+                          <span className="block truncate text-sm font-semibold text-slate-600 dark:text-slate-300">
+                            {event.studentName ? `${event.studentName} (${event.studentCode})` : "No student"}
+                          </span>
+                          <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                            {event.messages.map((message) => (
+                              <span key={message.id} className="inline-flex items-center gap-1.5 text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
+                                {formatPhone(message.to)} <Ticks message={message} />
+                              </span>
+                            ))}
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-2 sm:pt-0.5">
+                          <Ticks message={event} />
+                          <ChevronDown size={16} className={`text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} />
+                        </span>
+                      </button>
+                    </div>
+                    {isOpen ? (
+                      <div className="grid gap-4 border-t border-slate-100 bg-slate-50/60 px-4 py-4 dark:border-slate-800 dark:bg-slate-900/30 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                        <div className="min-w-0 max-w-xl rounded-2xl rounded-tl-md bg-[#e7fbe0] p-3 text-[13px] leading-relaxed text-slate-900 dark:bg-emerald-950/40 dark:text-emerald-50">
+                          {event.document ? <p className="mb-2 flex items-center gap-2 text-xs font-black"><FileText size={14} className="text-rose-600" />{event.document}</p> : null}
+                          <p className="whitespace-pre-line font-medium">{event.text}</p>
+                        </div>
+                        <ul className="grid content-start gap-3">
+                          {event.messages.map((message) => (
+                            <li key={message.id} className="rounded-2xl border border-slate-200 bg-white/80 p-3 text-sm dark:border-slate-800 dark:bg-slate-950/60">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-black tabular-nums text-slate-800 dark:text-slate-100">{formatPhone(message.to)}</span>
+                                <Ticks message={message} />
+                              </div>
+                              <dl className="mt-1.5 grid gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                {eventTimeline(message).map((row) => (
+                                  <div key={row.label}><dt className="inline font-black">{row.label}: </dt><dd className="inline">{formatMathPathDateTime(row.at)}</dd></div>
+                                ))}
+                                {message.nextAttemptAt ? <div><dt className="inline font-black">Goes: </dt><dd className="inline">{formatMathPathDateTime(message.nextAttemptAt)}</dd></div> : null}
+                              </dl>
+                              {message.errorText ? (
+                                <p className="mt-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+                                  {message.errorHelp ?? `Meta's reason: ${message.errorText}`}{message.errorCode ? ` (${message.errorCode})` : ""}
+                                </p>
+                              ) : null}
+                              {message.status === "FAILED" ? (
+                                <button type="button" className="math-role-action-button mt-2 h-9 px-3 text-xs" disabled={retryOne.isPending} onClick={() => retryOne.mutate(message.id)}>
+                                  {retryOne.isPending && retryOne.variables === message.id ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}Send Again
+                                </button>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        <div className="mt-3"><InlineError error={retryOne.error} /></div>
+        {data && pages > 1 ? <Pager page={page} pages={pages} total={data.total} noun="messages" onPage={(next) => { setPage(next); setOpen(null); }} /> : null}
+        {month ? (
+          <p className="mt-5 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            {month.monthLabel}: {month.delivered} delivered, an estimated ₹{month.estimatedCost} with 18% GST (₹{month.ratePerMessage} a delivered utility message).
+            {Object.entries(month.costByCategory).length ? ` By kind: ${CATEGORY_TABS.filter((tab) => month.costByCategory[tab.key]).map((tab) => `${tab.label} ₹${month.costByCategory[tab.key]}`).join(", ")}.` : ""}
+            {month.failed ? ` ${month.failed} failed (not charged).` : ""}
+          </p>
         ) : null}
-        <div className="mt-3"><InlineError error={retry.error} /></div>
-        {data && pages > 1 ? <Pager page={page} pages={pages} total={data.total} noun="messages" onPage={setPage} /> : null}
       </section>
+
+      <PaymentsDialog
+        open={confirmRetry}
+        title="Send these messages again?"
+        onClose={() => setConfirmRetry(false)}
+        footer={
+          <>
+            <button type="button" className="math-button-secondary" onClick={() => setConfirmRetry(false)}>Cancel</button>
+            <button type="button" className="math-button-primary" disabled={retryMany.isPending || !preview.data?.ready} onClick={() => retryMany.mutate()}>
+              {retryMany.isPending ? <Loader2 size={17} className="animate-spin" /> : <RotateCcw size={17} />}Send {preview.data?.ready ?? ""} Again
+            </button>
+          </>
+        }
+      >
+        <div className="grid gap-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+          {preview.isPending ? <p><Loader2 size={15} className="mr-1 inline animate-spin" />Checking the messages...</p> : null}
+          {preview.data ? (
+            <>
+              <p>{preview.data.ready} failed message{preview.data.ready === 1 ? "" : "s"} will go again, with the details as they were.</p>
+              {preview.data.skippedOld ? <p className="text-slate-500">{preview.data.skippedOld} left out: failed more than 7 days ago, or past its cut-off time, so the details may be out of date.</p> : null}
+              {preview.data.skippedStopped ? <p className="text-slate-500">{preview.data.skippedStopped} left out: the parent asked to stop messages.</p> : null}
+              {preview.data.undeliverable ? (
+                <Notice tone="amber">{preview.data.undeliverable} could not be delivered last time (the number may not be on WhatsApp, or WhatsApp needs updating). They fail again until the parent updates WhatsApp.</Notice>
+              ) : null}
+            </>
+          ) : null}
+          <InlineError error={preview.error || retryMany.error} />
+        </div>
+      </PaymentsDialog>
     </>
   );
 }
@@ -590,11 +883,14 @@ function Pager({ page, pages, total, noun, onPage }: { page: number; pages: numb
 // ---------------------------------------------------------------------------
 // Parent Numbers
 // ---------------------------------------------------------------------------
+// 2026-12-03: one row per student (father and mother side by side), problems
+// first. Meta's 131026 is "Couldn't deliver", with Try Again once the parent
+// has updated WhatsApp.
 
 const PROBLEM_LABEL: Record<Exclude<NumberProblem, null>, string> = {
   NO_CONSENT: "No consent yet",
   UNREADABLE: "Number can't be read",
-  NOT_ON_WHATSAPP: "Not on WhatsApp",
+  NOT_ON_WHATSAPP: "Couldn't deliver",
   STOPPED: "Parent asked to stop",
 };
 
@@ -604,7 +900,7 @@ function NumberStatus({ row }: { row: WhatsAppNumber }) {
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-black ${tone}`}>{PROBLEM_LABEL[row.problem]}</span>;
 }
 
-const NUMBERS_PAGE_SIZE = 50;
+const STUDENTS_PAGE_SIZE = 50;
 const NO_NUMBER = "NO_NUMBER";
 
 export function WhatsAppNumbersPanel() {
@@ -629,13 +925,21 @@ export function WhatsAppNumbersPanel() {
   };
   const consent = useMutation({ mutationFn: ({ ids, on }: { ids: string[]; on: boolean }) => setWhatsAppConsent(ids, on), onSuccess: done });
   const stop = useMutation({ mutationFn: ({ id, on }: { id: string; on: boolean }) => setWhatsAppStopped(id, on), onSuccess: done });
+  const recheck = useMutation({ mutationFn: recheckWhatsAppNumber, onSuccess: done });
   useEffect(() => { setChosen(new Set()); setPage(1); }, [filter, q]);
 
-  const items = useMemo(() => query.data?.items ?? [], [query.data]);
-  const pages = Math.max(1, Math.ceil(items.length / NUMBERS_PAGE_SIZE));
-  const shown = items.slice((page - 1) * NUMBERS_PAGE_SIZE, page * NUMBERS_PAGE_SIZE);
-  const choosable = shown.filter((row) => row.number);
-  const allChosen = choosable.length > 0 && choosable.every((row) => chosen.has(row.id));
+  const students = useMemo(() => {
+    const rows = query.data?.items ?? [];
+    const byStudent = new Map<string, WhatsAppNumber[]>();
+    rows.forEach((row) => byStudent.set(row.studentId, [...(byStudent.get(row.studentId) ?? []), row]));
+    const list = [...byStudent.values()].map((numbers) => ({ numbers: numbers.sort((a, b) => a.slot.localeCompare(b.slot)), first: numbers[0] }));
+    // Students with a problem first, then by code.
+    return list.sort((a, b) => Number(a.numbers.every((row) => !row.problem)) - Number(b.numbers.every((row) => !row.problem)) || a.first.studentCode.localeCompare(b.first.studentCode));
+  }, [query.data]);
+  const pages = Math.max(1, Math.ceil(students.length / STUDENTS_PAGE_SIZE));
+  const shown = students.slice((page - 1) * STUDENTS_PAGE_SIZE, page * STUDENTS_PAGE_SIZE);
+  const choosable = shown.flatMap((student) => student.numbers.filter((row) => row.number).map((row) => row.id));
+  const allChosen = choosable.length > 0 && choosable.every((id) => chosen.has(id));
   const withoutNumber = useMemo(() => {
     const rows = query.data?.studentsWithoutNumber ?? [];
     const needle = q.toLowerCase();
@@ -646,37 +950,37 @@ export function WhatsAppNumbersPanel() {
   if (query.isLoading && !query.data) return <PaymentsLoading label="Loading parent numbers..." variant="cards" />;
   if (query.error || !query.data) return <ErrorState message="Parent numbers could not be loaded. Refresh the page to try again." />;
   const summary = query.data.summary;
+  const toFix = summary.unreadable + summary.notOnWhatsApp + summary.studentsWithoutNumber;
   const chips: { key: string; label: string; count: number }[] = [
     { key: "", label: "All", count: summary.numbers },
     { key: "NO_CONSENT", label: "No consent", count: summary.noConsent },
+    { key: "NOT_ON_WHATSAPP", label: "Couldn't deliver", count: summary.notOnWhatsApp },
     { key: "UNREADABLE", label: "Can't be read", count: summary.unreadable },
-    { key: "NOT_ON_WHATSAPP", label: "Not on WhatsApp", count: summary.notOnWhatsApp },
     { key: "STOPPED", label: "Stopped", count: summary.stopped },
     { key: NO_NUMBER, label: "No number", count: summary.studentsWithoutNumber },
   ];
 
   return (
     <>
-      <Hero title="Parent Numbers" subtitle="Each student's father and mother numbers, from the student record (the WhatsApp number, or the mobile when that is empty). A message goes only to a number with consent.">
+      <Hero title="Parent Numbers" subtitle="Each student's father and mother numbers, from the student record. A message goes only to a number with consent.">
         <PaymentsMetric label="Ready" value={summary.ready} icon={<CheckCircle2 size={14} />} tone="emerald" />
         <PaymentsMetric label="No Consent" value={summary.noConsent} icon={<Users size={14} />} tone={summary.noConsent ? "amber" : "slate"} />
-        <PaymentsMetric label="To Fix" value={summary.unreadable + summary.notOnWhatsApp + summary.studentsWithoutNumber} icon={<AlertTriangle size={14} />} tone={summary.unreadable + summary.notOnWhatsApp + summary.studentsWithoutNumber ? "amber" : "slate"} />
+        <PaymentsMetric label="To Fix" value={toFix} icon={<AlertTriangle size={14} />} tone={toFix ? "amber" : "slate"} />
       </Hero>
 
       <Panel
         icon={<Phone size={14} />}
         kicker="Consent"
         title="Numbers And Consent"
-        description="Tick the numbers whose parent agreed to WhatsApp updates (on the admission form or a call), then press Consent Given. To fix a number, correct it on the student's record: changing a number clears its consent."
+        description="Tick the numbers whose parent agreed to WhatsApp updates, then press Consent Given. To fix a number, correct it on the student's record: changing a number clears its consent."
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Show">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
             {chips.map((chip) => (
               <button
                 key={chip.key || "all"}
                 type="button"
-                role="tab"
-                aria-selected={filter === chip.key}
+                aria-pressed={filter === chip.key}
                 onClick={() => setFilter(chip.key)}
                 className={`rounded-full px-3.5 py-2 text-sm font-black transition ${filter === chip.key ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-300"}`}
               >
@@ -690,61 +994,54 @@ export function WhatsAppNumbersPanel() {
             <input className="math-input pl-11" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Student, parent, or phone" />
           </label>
         </div>
-        <div className="mt-3"><InlineError error={consent.error || stop.error} /></div>
+        {filter === "NOT_ON_WHATSAPP" && summary.notOnWhatsApp ? (
+          <div className="mt-4"><Notice tone="amber">WhatsApp could not deliver to these numbers: they may not be on WhatsApp, or the parent needs to update WhatsApp and accept its latest terms. Ask them by call or SMS, then press Try Again.</Notice></div>
+        ) : null}
+        <div className="mt-3"><InlineError error={consent.error || stop.error || recheck.error} /></div>
 
         {filter === NO_NUMBER ? (
           withoutNumber.length ? (
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full min-w-[480px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-black uppercase tracking-[0.08em] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-                  <tr><th className="px-3 py-3">Student</th><th className="px-3 py-3">What To Do</th></tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {withoutNumber.map((row) => (
-                    <tr key={row.studentId} className="bg-white/80 dark:bg-slate-950/60">
-                      <td className="px-3 py-3"><p className="font-black text-slate-950 dark:text-white">{row.studentName}</p><p className="text-xs font-bold text-slate-400">{row.studentCode}</p></td>
-                      <td className="px-3 py-3 font-semibold text-slate-600 dark:text-slate-300">Add the father&apos;s or mother&apos;s mobile on the student&apos;s record.</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white/80 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+              {withoutNumber.map((row) => (
+                <li key={row.studentId} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span><span className="font-black text-slate-950 dark:text-white">{row.studentName}</span> <span className="text-xs font-bold text-slate-400">{row.studentCode}</span></span>
+                  <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">Add the father&apos;s or mother&apos;s mobile on the student&apos;s record.</span>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="mt-4"><EmptyNote>Every student has at least one parent number{q ? " for this search" : ""}.</EmptyNote></div>
           )
-        ) : !items.length ? (
+        ) : !students.length ? (
           <div className="mt-4"><EmptyNote>Nothing here{filter || q ? " for this filter" : ""}.</EmptyNote></div>
         ) : (
           <>
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-black uppercase tracking-[0.08em] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-                  <tr>
-                    <th className="w-10 px-3 py-3">
-                      <input
-                        type="checkbox"
-                        aria-label="Choose every number on this page"
-                        checked={allChosen}
-                        onChange={() => {
-                          const next = new Set(chosen);
-                          choosable.forEach((row) => (allChosen ? next.delete(row.id) : next.add(row.id)));
-                          setChosen(next);
-                        }}
-                      />
-                    </th>
-                    <th className="px-3 py-3">Student</th>
-                    <th className="px-3 py-3">Parent</th>
-                    <th className="px-3 py-3">Number</th>
-                    <th className="px-3 py-3">Status</th>
-                    <th className="px-3 py-3 text-right">Messages</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {shown.map((row) => (
-                    <tr key={row.id} className={chosen.has(row.id) ? "bg-blue-50/70 dark:bg-blue-950/20" : "bg-white/80 dark:bg-slate-950/60"}>
-                      <td className="px-3 py-3">
+            <label className="mt-4 inline-flex items-center gap-2 text-sm font-black text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={allChosen}
+                onChange={() => {
+                  const next = new Set(chosen);
+                  choosable.forEach((id) => (allChosen ? next.delete(id) : next.add(id)));
+                  setChosen(next);
+                }}
+              />
+              Choose every number on this page
+            </label>
+            <ul className="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white/80 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+              {shown.map(({ numbers, first }) => (
+                <li key={first.studentId} className="grid gap-3 px-4 py-3 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-center">
+                  <div className="min-w-0">
+                    <p className="truncate font-black text-slate-950 dark:text-white">{first.studentName}</p>
+                    <p className="text-xs font-bold text-slate-400">{first.studentCode}</p>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {numbers.map((row) => (
+                      <div key={row.id} className={`flex min-w-0 items-start gap-3 rounded-xl px-3 py-2 ${chosen.has(row.id) ? "bg-blue-50/80 dark:bg-blue-950/25" : "bg-slate-50 dark:bg-slate-900/60"}`}>
                         <input
                           type="checkbox"
+                          className="mt-1 h-4 w-4 shrink-0"
                           aria-label={`Choose ${row.studentName}'s ${row.slot.toLowerCase()} number`}
                           disabled={!row.number}
                           checked={chosen.has(row.id)}
@@ -755,39 +1052,39 @@ export function WhatsAppNumbersPanel() {
                             setChosen(next);
                           }}
                         />
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="font-black text-slate-950 dark:text-white">{row.studentName}</p>
-                        <p className="text-xs font-bold text-slate-400">{row.studentCode}</p>
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="font-bold text-slate-800 dark:text-slate-100">{row.parentName || "—"}</p>
-                        <p className="text-xs font-bold text-slate-400">{row.slot === "FATHER" ? "Father" : "Mother"}</p>
-                      </td>
-                      <td className="px-3 py-3 tabular-nums">
-                        <p className="font-bold text-slate-800 dark:text-slate-100">{row.number ? formatPhone(row.number) : row.raw}</p>
-                        {row.lastError ? <p className="max-w-[260px] truncate text-xs font-bold text-rose-600 dark:text-rose-300" title={row.lastError}>{row.lastError}</p> : null}
-                      </td>
-                      <td className="px-3 py-3"><NumberStatus row={row} /></td>
-                      <td className="px-3 py-3 text-right">
-                        {row.number ? (
-                          <button
-                            type="button"
-                            className="math-role-action-button h-9 whitespace-nowrap px-3 text-xs"
-                            disabled={stop.isPending}
-                            onClick={() => stop.mutate({ id: row.id, on: !row.stopped })}
-                            title={row.stopped ? row.stoppedReason ?? "" : "Stop every message to this number"}
-                          >
-                            {row.stopped ? <><Phone size={14} />Resume</> : <><Ban size={14} />Stop</>}
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {pages > 1 ? <Pager page={page} pages={pages} total={items.length} noun="numbers" onPage={setPage} /> : null}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
+                            {row.parentName || (row.slot === "FATHER" ? "Father" : "Mother")}
+                            <span className="ml-1.5 text-xs font-semibold text-slate-400">{row.slot === "FATHER" ? "Father" : "Mother"}</span>
+                          </p>
+                          <p className="text-sm font-bold tabular-nums text-slate-700 dark:text-slate-200">{row.number ? formatPhone(row.number) : row.raw}</p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <NumberStatus row={row} />
+                            {row.problem === "NOT_ON_WHATSAPP" ? (
+                              <button type="button" className="math-role-action-button h-8 px-2.5 text-xs" disabled={recheck.isPending} onClick={() => recheck.mutate(row.id)} title="The parent has updated WhatsApp: try this number again">
+                                {recheck.isPending && recheck.variables === row.id ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}Try Again
+                              </button>
+                            ) : null}
+                            {row.number ? (
+                              <button
+                                type="button"
+                                className="math-role-action-button h-8 px-2.5 text-xs"
+                                disabled={stop.isPending}
+                                onClick={() => stop.mutate({ id: row.id, on: !row.stopped })}
+                                title={row.stopped ? row.stoppedReason ?? "" : "Stop every message to this number"}
+                              >
+                                {row.stopped ? <><Phone size={13} />Resume</> : <><Ban size={13} />Stop</>}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {pages > 1 ? <Pager page={page} pages={pages} total={students.length} noun="students" onPage={setPage} /> : null}
           </>
         )}
       </Panel>

@@ -88,6 +88,8 @@ export type WhatsAppMessage = {
   attempts: number;
   errorCode: string | null;
   errorText: string | null;
+  // 2026-12-03: Meta's 131026 in plain words, with what to do.
+  errorHelp?: string | null;
   text: string;
   document: string | null;
   createdAt: string | null;
@@ -98,9 +100,52 @@ export type WhatsAppMessage = {
   failedAt: string | null;
 };
 
-export type WhatsAppMonth = { monthLabel: string; sent: number; delivered: number; failed: number; estimatedCost: string; ratePerMessage: string };
+export type WhatsAppCategory = "ALL" | "DOCUMENTS" | "REMINDERS" | "LEARNING" | "BY_HAND" | "TESTS";
 
-export type WhatsAppMessageList = { items: WhatsAppMessage[]; total: number; page: number; pageSize: number; month: WhatsAppMonth };
+export type WhatsAppMonth = {
+  monthLabel: string;
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  estimatedCost: string;
+  costByCategory: Partial<Record<WhatsAppCategory, string>>;
+  ratePerMessage: string;
+};
+
+/** 2026-12-03: one row per event (an invoice, a receipt ...) with every parent number's ticks. */
+export type WhatsAppEvent = {
+  eventKey: string;
+  template: string;
+  templateTitle: string;
+  category: WhatsAppCategory;
+  studentId: string | null;
+  studentCode: string;
+  studentName: string;
+  testMode: boolean;
+  status: WhatsAppMessageStatus;
+  createdAt: string | null;
+  text: string;
+  document: string | null;
+  messages: WhatsAppMessage[];
+};
+
+export type WhatsAppLogFilters = { category?: WhatsAppCategory; status?: string; period?: string; template?: string; studentId?: string; q?: string };
+
+export type WhatsAppMessageList = {
+  events: WhatsAppEvent[];
+  total: number;
+  page: number;
+  pageSize: number;
+  category: WhatsAppCategory;
+  status: string | null;
+  periodLabel: string;
+  counts: Record<WhatsAppCategory, number>;
+  statusCounts: Record<WhatsAppMessageStatus, number>;
+  month: WhatsAppMonth;
+};
+
+export type WhatsAppRetryResult = { ready: number; skippedStopped: number; skippedOld: number; undeliverable: number; retried: number };
 
 export type NumberProblem = "UNREADABLE" | "STOPPED" | "NOT_ON_WHATSAPP" | "NO_CONSENT" | null;
 
@@ -161,8 +206,17 @@ export async function syncWhatsAppTemplates(): Promise<WhatsAppTemplates & { tur
   return (await api.post(`${BASE}/templates/sync`)).data;
 }
 
-export async function listWhatsAppMessages(filters: { status?: string; template?: string; studentId?: string; q?: string }, page = 1, pageSize = 50): Promise<WhatsAppMessageList> {
+export async function listWhatsAppMessages(filters: WhatsAppLogFilters, page = 1, pageSize = 25): Promise<WhatsAppMessageList> {
   return (await api.get<WhatsAppMessageList>(`${BASE}/messages`, { params: { ...filters, page, pageSize } })).data;
+}
+
+/** Send Again for many failed messages: chosen ids, or every failed one matching the filters. */
+export async function retryWhatsAppMessages(body: { messageIds?: string[]; filters?: WhatsAppLogFilters; preview?: boolean }): Promise<WhatsAppRetryResult> {
+  return (await api.post<WhatsAppRetryResult>(`${BASE}/messages/retry`, body)).data;
+}
+
+export async function recheckWhatsAppNumber(numberId: string): Promise<WhatsAppNumber> {
+  return (await api.post<WhatsAppNumber>(`${BASE}/numbers/${encodeURIComponent(numberId)}/recheck`)).data;
 }
 
 export async function retryWhatsAppMessage(messageId: string): Promise<WhatsAppMessage> {

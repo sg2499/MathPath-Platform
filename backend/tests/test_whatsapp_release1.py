@@ -534,11 +534,11 @@ def test_templates_are_submitted_with_a_sample_pdf_and_synced(_wa):
     db = _session()
     admin, monthly, bag = _world(db)
     result = wa_admin.SubmitTemplates(db, Names=None, Actor=admin)
-    # 10 payment + 8 learning templates (Release 2); only the 3 with a PDF need a sample.
-    assert len(_wa.created) == 18 and len(_wa.samples) == 3  # invoice, receipt, corrected receipt
+    # 10 payment + 9 learning templates (the 9 pm sheet one since 3 Dec); only the 3 with a PDF need a sample.
+    assert len(_wa.created) == 19 and len(_wa.samples) == 3  # invoice, receipt, corrected receipt
     assert {row["status"] for row in result["results"]} == {"PENDING"}
     again = wa_admin.SubmitTemplates(db, Names=["invoice_issued"], Actor=admin)
-    assert again["results"][0]["skipped"] is True and len(_wa.created) == 18
+    assert again["results"][0]["skipped"] is True and len(_wa.created) == 19
     outbox.GetSettings(db).template_switches_json = json.dumps({"payment_receipt": True})
     db.commit()
     _wa.remote = [
@@ -577,8 +577,9 @@ def test_a_test_send_goes_only_to_a_test_phone(_wa):
     assert _code(excinfo) == "NOT_A_TEST_NUMBER"
     result = wa_admin.SendTest(db, TemplateName="invoice_issued", To=TEST_PHONE, Actor=admin)
     assert result["status"] == "SENT" and _wa.sent[0]["to"] == TEST_PHONE and _wa.uploads == ["MP-INV-0001227.pdf"]
-    log = wa_admin.MessageLog(db, Filters={})
-    assert log["total"] == 1 and log["items"][0]["text"].startswith("Dear Parent")
+    log = wa_admin.MessageLog(db, Filters={"category": "TESTS"})
+    assert log["total"] == 1 and log["events"][0]["text"].startswith("Dear Parent") and log["events"][0]["category"] == "TESTS"
+    assert log["counts"]["TESTS"] == 1 and log["counts"]["ALL"] == 0  # a test send is kept apart from real messages
     assert log["month"]["sent"] == 1
 
 
@@ -615,7 +616,8 @@ def test_the_routes(_wa):
         assert client.post("/api/whatsapp/webhook", content=body, headers={"X-Hub-Signature-256": _signed(body)}).status_code == 200
         assert client.post("/api/whatsapp/webhook", content=body).status_code == 401
         assert client.get("/api/admin/payments/whatsapp/settings").json()["enabled"] is True
-        assert len(client.get("/api/admin/payments/whatsapp/templates").json()["templates"]) == 18
+        assert len(client.get("/api/admin/payments/whatsapp/templates").json()["templates"]) == 19
+        assert client.get("/api/admin/payments/whatsapp/messages", params={"category": "TESTS", "period": "all"}).json()["counts"]["ALL"] == 0
         assert client.get("/api/admin/payments/whatsapp/numbers").status_code == 200
         assert client.get("/api/admin/payments/whatsapp/students/s1").json()["numbers"][0]["slot"] == "FATHER"
         assert client.patch("/api/admin/payments/whatsapp/settings", json={"quietStart": "25:00"}).status_code == 422

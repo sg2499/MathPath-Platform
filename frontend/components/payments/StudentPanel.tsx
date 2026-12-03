@@ -151,6 +151,8 @@ function StudentPanel({ studentId, onClose }: { studentId: string | null; onClos
                     ? `${billing.data.periodLabel} invoiced (${billing.data.invoiceNumber})`
                     : billing.data.state === "DRAFT"
                       ? `${billing.data.periodLabel} draft waiting to be released`
+                      : billing.data.state === "HELD"
+                        ? `${billing.data.periodLabel} held back${billing.data.holdReason ? `: ${billing.data.holdReason}` : ""}`
                       : billing.data.state === "DROPPED"
                         ? `Not billed for ${billing.data.periodLabel}${billing.data.dropReason ? `: ${billing.data.dropReason}` : ""}`
                         : billing.data.state === "EXEMPT"

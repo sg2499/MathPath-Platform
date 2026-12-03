@@ -206,7 +206,8 @@ def _StartBirthdayCheck() -> None:
 def _StartWhatsAppSender() -> None:
     """2026-11-29 (WhatsApp Release 1): every 15 seconds, send the queued
     WhatsApp messages; once a day from 10:00 India time, queue the fee
-    reminders. Does nothing until the WhatsApp keys are on the server and
+    reminders; and (2026-12-03) once a day from 21:00 India time, the
+    practice sheets scheduled for today and not submitted. Does nothing until the WhatsApp keys are on the server and
     WhatsApp is switched on in Payments > WhatsApp. Safe on several workers:
     only the worker holding the Postgres advisory lock sends, and every
     reminder is queued once (unique per stage, student and due date)."""
@@ -221,11 +222,13 @@ def _StartWhatsAppSender() -> None:
         from datetime import datetime
 
         from app.services.whatsapp import client as wa_client
+        from app.services.whatsapp.learning_events import MissedSheetsTimeReached, QueueMissedSheets
         from app.services.whatsapp.reminders import QueueReminders, ReminderTimeReached
         from app.services.whatsapp.sender import INDIA, SendDue
 
         time.sleep(45)
         RemindedOn = None
+        MissedSheetsOn = None
         while True:
             if wa_client.KeysReady():
                 Session_ = SessionLocal()
@@ -236,6 +239,12 @@ def _StartWhatsAppSender() -> None:
                         RemindedOn = Today
                         if Queued:
                             logger.info("WhatsApp: %s fee reminders queued", Queued)
+                    # 2026-12-03: 9 pm, today's practice sheets not submitted.
+                    if MissedSheetsOn != Today and MissedSheetsTimeReached():
+                        Queued = QueueMissedSheets(Session_)
+                        MissedSheetsOn = Today
+                        if Queued:
+                            logger.info("WhatsApp: %s practice-not-submitted messages queued", Queued)
                     SendDue(Session_)
                 except Exception:
                     Session_.rollback()
@@ -368,6 +377,9 @@ def _EnsureSchema():
     # 2026-12-02: the business's UPI ID and bank account on unpaid invoices.
     from app.services.schema_migration import ensure_pay_details_columns
     ensure_pay_details_columns()
+    # 2026-12-03: Message Log events, held monthly drafts, Close Out Day removed.
+    from app.services.schema_migration import ensure_whatsapp_log_and_billing_holds
+    ensure_whatsapp_log_and_billing_holds()
     # 2026-11-28 (several phones on one admin login): each account's existing
     # authenticator becomes its first phone, once, under the startup lock.
     from app.services.two_factor_devices import BackfillFirstDevices

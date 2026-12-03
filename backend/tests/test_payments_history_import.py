@@ -8,7 +8,6 @@ from datetime import date
 import pytest
 
 from app.models import Level, PaymentInvoice, PaymentMethodLine, PaymentNumberSequence, PaymentReceipt, Student, User
-from app.services.payments import dayclose_service as dc
 from app.services.payments import history_import as hi
 from app.services.payments.numbering import FormatDocumentNumber
 from tests.test_payments_phase2_invoices import _session, _world
@@ -129,10 +128,10 @@ def test_import_old_history(old_folder, monkeypatch):
     assert FormatDocumentNumber(sequences["RECEIPT"].prefix, sequences["RECEIPT"].pad_width, sequences["RECEIPT"].next_number) == "MP-MRCPT-703"
     assert sequences["INVOICE"].is_configured and sequences["RECEIPT"].is_configured
 
-    # Day Close starts with this site's own money.
-    assert dc.DayFigures(db, date(2026, 10, 10))["paymentCount"] == 0
-    monkeypatch.setattr(dc, "_Today", lambda: date(2026, 10, 10))
-    assert all(day["paymentCount"] == 0 for day in dc.RecentDays(db)["days"])
+    # The day summary counts this site's own money only.
+    from app.services.payments import reports_service as reports
+
+    assert reports.CollectionsReport(db, Filters={"dateFrom": "2026-10-10", "dateTo": "2026-10-10", "excludeOldHistory": True})["paymentCount"] == 0
 
     # A second run changes nothing.
     with pytest.raises(hi.ImportProblem):

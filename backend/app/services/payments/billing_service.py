@@ -677,6 +677,7 @@ def MonthBilling(db: Session, PeriodValue: Any = None) -> dict[str, Any]:
             "releasedAt": _Iso(Draft.released_at),
             "releasedByName": UserNames.get(Draft.released_by_user_id or ""),
             "dropReason": Draft.drop_reason,
+            "holdReason": Draft.hold_reason,
             "droppedAt": _Iso(Draft.dropped_at),
             "droppedByName": UserNames.get(Draft.dropped_by_user_id or ""),
             "createdAt": _Iso(Draft.created_at),
@@ -719,6 +720,7 @@ def MonthBilling(db: Session, PeriodValue: Any = None) -> dict[str, Any]:
             "withIssue": sum(1 for Row in Rows if Row["status"] == "DRAFT" and Row["issue"]),
             "released": sum(1 for Row in Rows if Row["status"] == "RELEASED"),
             "dropped": sum(1 for Row in Rows if Row["status"] == "DROPPED"),
+            "held": sum(1 for Row in Rows if Row["status"] == "HELD"),
             "invoiced": len(Invoiced),
             "notBilled": len(NotBilled),
             "exempt": len(NeverBilled),
@@ -737,9 +739,66 @@ def _LockSettings(db: Session) -> PaymentBillingSettings:
     return db.query(PaymentBillingSettings).filter(PaymentBillingSettings.id == "default").with_for_update().one()
 
 
-def _CreateDrafts(db: Session, Period: str, StudentIds: list[str] | None, Source: str, Actor: User | None) -> int:
+def PreviousPeriod(Period: str) -> str:
+    Year, Month = int(Period[:4]), int(Period[5:])
+    return f"{Year - (Month == 1):04d}-{(Month - 2) % 12 + 1:02d}"
+
+
+def HoldReasons(db: Session, StudentIds: list[str], Period: str) -> dict[str, str]:
+    """2026-12-03 (Shailesh: "if any student whose previous 2 months invoice is
+    unpaid and pending then their 3rd month invoice does not get generated
+    automatically with the proper reasoning"). A student is held back from a
+    month's draft, with the reason, when:
+
+      A. the two months before are both unpaid (pending or part-paid);
+      B. the month before was not billed (no monthly invoice, or it was
+         cancelled) though they were billed earlier: on a break or left?
+      C. the month before is unpaid and the month before that was not paid
+         either (not billed or cancelled).
+
+    B and C need billing history before the month before, so a new student
+    is never held for not having it. The admin can still Bill Anyway."""
+    from app.services.payments.receipts_service import InvoiceBalance
+
+    if not StudentIds:
+        return {}
+    Prev1 = PreviousPeriod(Period)
+    Prev2 = PreviousPeriod(Prev1)
+    Rows = (
+        db.query(PaymentInvoice)
+        .filter(PaymentInvoice.billing_type == "MONTHLY", PaymentInvoice.student_id.in_(StudentIds), PaymentInvoice.period_key < Period)
+        .all()
+    )
+    Live: dict[tuple[str, str], list[PaymentInvoice]] = defaultdict(list)
+    Earlier: set[str] = set()
+    for Row in Rows:
+        if Row.period_key and Row.period_key < Prev1:
+            Earlier.add(Row.student_id)
+        if Row.status != "CANCELLED":
+            Live[(Row.student_id, Row.period_key)].append(Row)
+
+    def _Unpaid(Invoices: list[PaymentInvoice]) -> int:
+        return sum(InvoiceBalance(Row) for Row in Invoices if Row.status in ("PENDING", "PART_PAID"))
+
+    Month1, Month2 = MONTHS[int(Prev1[5:]) - 1], MONTHS[int(Prev2[5:]) - 1]
+    Reasons: dict[str, str] = {}
+    for StudentId in StudentIds:
+        One, Two = Live.get((StudentId, Prev1), []), Live.get((StudentId, Prev2), [])
+        Due1, Due2 = _Unpaid(One), _Unpaid(Two)
+        if One and Two and Due1 > 0 and Due2 > 0:
+            Reasons[StudentId] = f"{Month2} and {Month1} fees unpaid ({FormatIndianRupees(Due1 + Due2)} due)"
+        elif not One and StudentId in Earlier:
+            Reasons[StudentId] = f"Not billed for {Month1}: check whether they still attend"
+        elif One and Due1 > 0 and not Two and StudentId in Earlier:
+            Reasons[StudentId] = f"{Month1} fee unpaid ({FormatIndianRupees(Due1)} due) and {Month2} not paid either (not billed or cancelled)"
+    return Reasons
+
+
+def _CreateDrafts(db: Session, Period: str, StudentIds: list[str] | None, Source: str, Actor: User | None) -> tuple[int, int]:
     """Drafts for active students with no draft and no live monthly invoice
-    for the month. Caller holds the settings lock and commits."""
+    for the month, held back (HELD, with the reason) where HoldReasons says
+    so. Returns (made, of which held). Caller holds the settings lock and
+    commits."""
     Active = {Row.id for Row, _ in _ActiveStudents(db)}
     if Source == "AUTO":
         # The automatic run on the 1st never drafts demo accounts, whatever
@@ -750,28 +809,31 @@ def _CreateDrafts(db: Session, Period: str, StudentIds: list[str] | None, Source
     Targets = Active if StudentIds is None else (Active & set(StudentIds))
     Targets -= {Id for Id, Mode in ModesFor(db, sorted(Targets)).items() if Mode == "EXEMPT"}
     if not Targets:
-        return 0
+        return 0, 0
     Have = {Row.student_id for Row in db.query(PaymentInvoiceDraft.student_id).filter(PaymentInvoiceDraft.period_key == Period).all()}
     Invoiced = set(_LiveMonthly(db, Period, sorted(Targets)))
     Made = 0
-    for StudentId in sorted(Targets - Have - Invoiced):
+    New = sorted(Targets - Have - Invoiced)
+    Holds = HoldReasons(db, New, Period)
+    for StudentId in New:
         db.add(PaymentInvoiceDraft(
             student_id=StudentId, billing_month=int(Period[5:]), billing_year=int(Period[:4]), period_key=Period,
-            status="DRAFT", source=Source, created_by_user_id=Actor.id if Actor else None,
+            status="HELD" if StudentId in Holds else "DRAFT", hold_reason=Holds.get(StudentId),
+            source=Source, created_by_user_id=Actor.id if Actor else None,
         ))
         Made += 1
     db.flush()
-    return Made
+    return Made, len(Holds)
 
 
 def CreateDrafts(db: Session, *, PeriodValue: Any, StudentIds: list[str] | None, Actor: User | None) -> dict[str, Any]:
     Period = _ParsePeriod(PeriodValue)
     _LockSettings(db)
-    Made = _CreateDrafts(db, Period, [str(Id) for Id in StudentIds] if StudentIds else None, "ADMIN", Actor)
+    Made, Held = _CreateDrafts(db, Period, [str(Id) for Id in StudentIds] if StudentIds else None, "ADMIN", Actor)
     if Made:
-        WritePaymentAudit(db, EntityType="BILLING", EntityId=Period, Action="DRAFT", Actor=Actor, After={"drafts": Made})
+        WritePaymentAudit(db, EntityType="BILLING", EntityId=Period, Action="DRAFT", Actor=Actor, After={"drafts": Made - Held, "held": Held})
     db.commit()
-    return {"draftsCreated": Made, "month": MonthBilling(db, Period)}
+    return {"draftsCreated": Made - Held, "held": Held, "month": MonthBilling(db, Period)}
 
 
 def EnsureMonthlyDrafts(db: Session) -> int:
@@ -788,10 +850,10 @@ def EnsureMonthlyDrafts(db: Session) -> int:
     if not Settings.auto_drafts_enabled or Settings.last_auto_period == Period:
         db.rollback()
         return 0
-    Made = _CreateDrafts(db, Period, None, "AUTO", None)
+    Made, Held = _CreateDrafts(db, Period, None, "AUTO", None)
     Settings.last_auto_period = Period
     Settings.last_auto_at = datetime.now(timezone.utc)
-    WritePaymentAudit(db, EntityType="BILLING", EntityId=Period, Action="AUTO_DRAFT", Actor=None, ActorName="MathPath", After={"drafts": Made})
+    WritePaymentAudit(db, EntityType="BILLING", EntityId=Period, Action="AUTO_DRAFT", Actor=None, ActorName="MathPath", After={"drafts": Made - Held, "held": Held})
     db.commit()
     return Made
 
@@ -808,13 +870,26 @@ def DropDraft(db: Session, *, DraftId: str, Reason: Any, Actor: User | None) -> 
     if not ReasonText:
         api_error(422, "REASON_REQUIRED", "Say why this student should not be billed this month.")
     Row = _LockDraft(db, DraftId)
-    if Row.status != "DRAFT":
-        api_error(409, "DRAFT_NOT_WAITING", "Only a draft waiting to be released can be dropped.")
+    if Row.status not in ("DRAFT", "HELD"):
+        api_error(409, "DRAFT_NOT_WAITING", "Only a draft waiting to be released, or held back, can be dropped.")
     Row.status = "DROPPED"
     Row.drop_reason = ReasonText
     Row.dropped_at = datetime.now(timezone.utc)
     Row.dropped_by_user_id = Actor.id if Actor else None
     WritePaymentAudit(db, EntityType="INVOICE_DRAFT", EntityId=Row.id, Action="DROP", Actor=Actor, Reason=ReasonText, After={"studentId": Row.student_id, "period": Row.period_key})
+    db.commit()
+    return MonthBilling(db, Row.period_key)
+
+
+def BillAnyway(db: Session, *, DraftId: str, Actor: User | None) -> dict[str, Any]:
+    """A held-back student is billed after all: the draft waits to be
+    released like any other (2026-12-03)."""
+    Row = _LockDraft(db, DraftId)
+    if Row.status != "HELD":
+        api_error(409, "DRAFT_NOT_HELD", "Only a held-back draft can be billed this way. Refresh to see the latest.")
+    WritePaymentAudit(db, EntityType="INVOICE_DRAFT", EntityId=Row.id, Action="BILL_ANYWAY", Actor=Actor, Before={"holdReason": Row.hold_reason},
+                      After={"studentId": Row.student_id, "period": Row.period_key})
+    Row.status = "DRAFT"
     db.commit()
     return MonthBilling(db, Row.period_key)
 
@@ -936,6 +1011,7 @@ def HomeBilling(db: Session) -> dict[str, Any]:
     Settings = EnsureBillingSettings(db)
     Period = PeriodOf(_Today())
     Waiting = db.query(PaymentInvoiceDraft).filter(PaymentInvoiceDraft.period_key == Period, PaymentInvoiceDraft.status == "DRAFT").count()
+    Held = db.query(PaymentInvoiceDraft).filter(PaymentInvoiceDraft.period_key == Period, PaymentInvoiceDraft.status == "HELD").count()
     Active = {Row.id for Row, _ in _ActiveStudents(db)}
     Drafted = {Row.student_id for Row in db.query(PaymentInvoiceDraft.student_id).filter(PaymentInvoiceDraft.period_key == Period).all()}
     Invoiced = set(_LiveMonthly(db, Period, sorted(Active))) if Active else set()
@@ -946,6 +1022,7 @@ def HomeBilling(db: Session) -> dict[str, Any]:
         "period": Period,
         "periodLabel": PeriodLabel(Period),
         "waiting": Waiting,
+        "held": Held,
         "notBilled": len(Active - Drafted - Invoiced - {Id for Id, Mode in ModesFor(db, sorted(Active)).items() if Mode == "EXEMPT"}) if Watching else 0,
         "feesReady": bool(Settings.india_fee_item_id),
         "autoDraftsEnabled": bool(Settings.auto_drafts_enabled),
@@ -962,7 +1039,7 @@ def StudentBilling(db: Session, StudentId: str) -> dict[str, Any]:
     Fee = _FeeFor(_FeeItems(db, Settings), Mode, (Group or {}).get("group", "EXISTING"))
     Invoice = _LiveMonthly(db, Period, [StudentId]).get(StudentId)
     Draft = db.query(PaymentInvoiceDraft).filter(PaymentInvoiceDraft.student_id == StudentId, PaymentInvoiceDraft.period_key == Period).first()
-    State = "INVOICED" if Invoice else ("DRAFT" if Draft and Draft.status == "DRAFT" else "DROPPED" if Draft and Draft.status == "DROPPED" else "EXEMPT" if Mode == "EXEMPT" else "NOT_BILLED")
+    State = "INVOICED" if Invoice else (Draft.status if Draft and Draft.status in ("DRAFT", "HELD", "DROPPED") else "EXEMPT" if Mode == "EXEMPT" else "NOT_BILLED")
     return {
         "billingMode": Mode,
         "billingModeLabel": MODES[Mode],
@@ -973,4 +1050,5 @@ def StudentBilling(db: Session, StudentId: str) -> dict[str, Any]:
         "state": State,
         "invoiceNumber": Invoice.invoice_number if Invoice else None,
         "dropReason": Draft.drop_reason if Draft and Draft.status == "DROPPED" else None,
+        "holdReason": Draft.hold_reason if Draft and Draft.status == "HELD" else None,
     }
