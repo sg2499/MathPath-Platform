@@ -878,64 +878,13 @@ def admin_payments_search(q: str = "", db: Session = Depends(get_db), user: User
     return PaymentsSearch(db, q)
 
 
-# --- Quick Pay and Day Close (revamp R2) -------------------------------------------
-
-class DayCloseRequest(BaseModel):
-    date: str | None = None
-    countedCashPaise: int = Field(ge=0)
-    note: str | None = Field(default=None, max_length=500)
-    handedOverPaise: int = Field(default=0, ge=0)
-    handoverTo: str | None = Field(default=None, max_length=200)
-
-
-class DayReopenRequest(BaseModel):
-    reason: str = Field(max_length=300)
-
+# --- Quick Pay (revamp R2; Day Close removed 2026-12-03) ----------------------------
 
 @router.get("/quick-pay/defaults")
 def admin_quick_pay_defaults(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    from app.services.payments.dayclose_service import LastUsedMethod
+    from app.services.payments.receipts_service import LastUsedMethod
 
     return {"lastMethod": LastUsedMethod(db, user)}
-
-
-@router.get("/day-close/recent")
-def admin_day_close_recent(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    from app.services.payments.dayclose_service import RecentDays
-
-    return RecentDays(db)
-
-
-@router.get("/day-close")
-def admin_day_close(date: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    from app.services.payments.dayclose_service import DaySummary
-
-    return DaySummary(db, date)
-
-
-@router.post("/day-close")
-def admin_close_day(payload: DayCloseRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    from app.services.payments.dayclose_service import CloseDay
-
-    return CloseDay(db, DayValue=payload.date, CountedPaise=payload.countedCashPaise, Note=payload.note, Actor=user, HandedOverPaise=payload.handedOverPaise, HandoverTo=payload.handoverTo)
-
-
-@router.post("/day-close/{day}/reopen")
-def admin_reopen_day(day: str, payload: DayReopenRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    from app.services.payments.dayclose_service import ReopenDay
-
-    return ReopenDay(db, DayValue=day, Reason=payload.reason, Actor=user)
-
-
-@router.get("/day-close/{day}/pdf")
-def admin_day_close_pdf(day: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    from app.services.payments.dayclose_service import DaySummary
-    from app.services.payments.invoices_service import _BusinessSnapshot
-
-    Summary = DaySummary(db, day)
-    Report = CollectionsReport(db, Filters={"dateFrom": Summary["date"], "dateTo": Summary["date"], "excludeOldHistory": True})
-    return _PdfResponse(RenderCollectionSummaryPdf(_BusinessSnapshot(db), Report, DayClose=Summary), f"MathPath-Day-Close-{Summary['date']}.pdf")
-
 
 
 # --- Monthly billing (revamp R3) ---------------------------------------------------
@@ -1056,6 +1005,13 @@ def admin_billing_drop(draft_id: str, payload: BillingDropRequest, db: Session =
     from app.services.payments.billing_service import DropDraft
 
     return DropDraft(db, DraftId=draft_id, Reason=payload.reason, Actor=user)
+
+
+@router.post("/billing/drafts/{draft_id}/bill-anyway")
+def admin_billing_bill_anyway(draft_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.billing_service import BillAnyway
+
+    return BillAnyway(db, DraftId=draft_id, Actor=user)
 
 
 @router.post("/billing/drafts/{draft_id}/restore")

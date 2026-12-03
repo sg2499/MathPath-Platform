@@ -125,11 +125,25 @@ def admin_whatsapp_sync_templates(db: Session = Depends(get_db), user: User = De
 
 @router.get("/messages")
 def admin_whatsapp_messages(
-    status: str | None = None, template: str | None = None, studentId: str | None = None, q: str | None = None,
-    page: int = 1, pageSize: int = 50, db: Session = Depends(get_db), user: User = Depends(admin_dep),
+    category: str | None = None, status: str | None = None, period: str | None = None, template: str | None = None,
+    studentId: str | None = None, q: str | None = None,
+    page: int = 1, pageSize: int = 25, db: Session = Depends(get_db), user: User = Depends(admin_dep),
 ):
-    Filters: dict[str, Any] = {"status": status, "template": template, "studentId": studentId, "q": q}
+    Filters: dict[str, Any] = {"category": category, "status": status, "period": period, "template": template, "studentId": studentId, "q": q}
     return wa_admin.MessageLog(db, Filters=Filters, Page=page, PageSize=pageSize)
+
+
+class RetryRequest(BaseModel):
+    messageIds: list[str] | None = None
+    # Every failed message matching the Message Log's filters ("Select all").
+    filters: dict[str, Any] | None = None
+    preview: bool = False
+
+
+@router.post("/messages/retry")
+def admin_whatsapp_retry_many(payload: RetryRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    Filters = None if payload.messageIds else {Key: payload.filters.get(Key) for Key in ("category", "period", "template", "studentId", "q")} if payload.filters is not None else None
+    return wa_admin.RetryMessages(db, MessageIds=payload.messageIds, Filters=Filters, Preview=payload.preview, Actor=user)
 
 
 @router.post("/messages/{message_id}/retry")
@@ -145,6 +159,11 @@ def admin_whatsapp_numbers(problem: str | None = None, q: str | None = None, db:
 @router.post("/numbers/consent")
 def admin_whatsapp_consent(payload: ConsentRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return wa_admin.SetConsent(db, NumberIds=payload.numberIds, Consent=payload.consent, Actor=user)
+
+
+@router.post("/numbers/{number_id}/recheck")
+def admin_whatsapp_recheck(number_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.RecheckNumber(db, NumberId=number_id, Actor=user)
 
 
 @router.post("/numbers/{number_id}/stop")

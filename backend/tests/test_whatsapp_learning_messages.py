@@ -104,12 +104,12 @@ def _mock(db, *, percent, correct=40, total=100, score=40.0, max_score=100.0):
 # --- the templates ---------------------------------------------------------------
 
 
-def test_the_eight_learning_templates_are_valid_for_meta():
+def test_the_nine_learning_templates_are_valid_for_meta():
     assert wa_templates.CheckDefinitions() == []
     names = [template.name for template in wa_templates.LEARNING]
-    assert names == ["practice_sheet_not_cleared", "practice_sheet_tries_used", "assessment_assigned", "assessment_cleared",
+    assert names == ["practice_sheet_not_cleared", "practice_sheet_not_submitted", "practice_sheet_tries_used", "assessment_assigned", "assessment_cleared",
                      "assessment_not_cleared", "assessment_reattempt_assigned", "mock_below_benchmark", "level_promoted"]
-    assert len(wa_templates.ALL) == 18
+    assert len(wa_templates.ALL) == 19
     for template in wa_templates.LEARNING:
         definition = wa_templates.MetaDefinition(template)
         assert definition["category"] == "UTILITY"

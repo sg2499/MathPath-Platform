@@ -55,9 +55,9 @@ export function OverviewPanel() {
   const dark = useIsDarkMode();
   const query = useQuery({ queryKey: ["admin", "payments", "overview"], queryFn: getPaymentsOverview, enabled: ready, refetchInterval: 60_000 });
   const data = query.data;
-  const dayClose = useMutation({
+  const daySummary = useMutation({
     mutationFn: (day: string) => downloadCollectionsPdf({ dateFrom: day, dateTo: day }),
-    onSuccess: (blob, day) => saveBlob(blob, `MathPath-Day-Close-${day}.pdf`),
+    onSuccess: (blob, day) => saveBlob(blob, `MathPath-Day-Summary-${day}.pdf`),
   });
 
   if (!ready) return null;
@@ -118,10 +118,10 @@ export function OverviewPanel() {
               ) : (
                 <p className="mt-4 text-sm font-semibold text-slate-500">Nothing received yet today.</p>
               )}
-              <button type="button" className="math-button-secondary mt-5 w-full justify-center" disabled={dayClose.isPending} onClick={() => dayClose.mutate(data.today)}>
-                {dayClose.isPending ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}Day-Close PDF
+              <button type="button" className="math-button-secondary mt-5 w-full justify-center" disabled={daySummary.isPending} onClick={() => daySummary.mutate(data.today)}>
+                {daySummary.isPending ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}Day Summary PDF
               </button>
-              <InlineError error={dayClose.error} />
+              <InlineError error={daySummary.error} />
             </section>
 
             <section className="math-card p-5 sm:p-6">

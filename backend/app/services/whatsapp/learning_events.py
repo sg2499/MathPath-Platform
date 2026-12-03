@@ -275,3 +275,109 @@ def LevelPromoted(Db: Session, Promotion: StudentLevelPromotion) -> None:
         )
 
     _Safely(Db, "promotion message", Work)
+
+
+# ---------------------------------------------------------------------------
+# 9 pm: today's practice not submitted (2026-12-03)
+# ---------------------------------------------------------------------------
+# Shailesh: "a sheet that is scheduled for today has not been submitted by
+# 9 PM then that message should be sent to the parent after 9 PM saying that
+# the child has not submitted the sheet and would lose out on punctuality
+# points if not submitted today before 12 AM". A sheet is on time when it is
+# submitted on its scheduled day in India time (attempt_service.
+# _ComputeDpsPunctualityStatus); from the next day it counts as late.
+#
+# Once a day from 21:00 India time, every active sheet a teacher scheduled
+# for today (a PRACTICE assignment to one student, with a start time on
+# today's date, the original try, not a re-attempt) that has no submitted
+# attempt is gathered per student into one message. The outbox key is the
+# student and the date, so a second run, a restart or a second server
+# worker never sends twice. A message that has not gone by 23:30 is dropped
+# by the sender (the "_send_by" field).
+
+MISSED_SHEETS_FROM = (21, 0)
+MISSED_SHEETS_SEND_BY = (23, 30)
+
+
+def MissedSheetsTimeReached(Now: datetime | None = None) -> bool:
+    from app.services.whatsapp.sender import INDIA
+
+    Local = (Now or datetime.now(timezone.utc)).astimezone(INDIA)
+    return (Local.hour, Local.minute) >= MISSED_SHEETS_FROM and (Local.hour, Local.minute) < MISSED_SHEETS_SEND_BY
+
+
+def _SheetsText(Db: Session, DpsRows: list[DPS]) -> tuple[str, Level | None]:
+    """'Lesson 4, DPS 2' / 'Lesson 4, DPS 2 and DPS 3' / 'Lesson 4, DPS 5 and Lesson 5, DPS 1'."""
+    ByLesson: dict[str, list[DPS]] = {}
+    Lessons: dict[str, Lesson | None] = {}
+    for Row in sorted(DpsRows, key=lambda Item: (Item.lesson_id or "", Item.dps_number or 0)):
+        Key = Row.lesson_id or ""
+        ByLesson.setdefault(Key, []).append(Row)
+        if Key not in Lessons:
+            Lessons[Key] = Db.get(Lesson, Row.lesson_id) if Row.lesson_id else None
+    Ordered = sorted(ByLesson.items(), key=lambda Pair: (getattr(Lessons.get(Pair[0]), "lesson_number", 0) or 0))
+    Parts = []
+    for LessonId, Rows in Ordered:
+        LessonRow = Lessons.get(LessonId)
+        Sheets = [f"DPS {Row.dps_number}" for Row in Rows if Row.dps_number is not None] or ["a practice sheet"]
+        Joined = Sheets[0] if len(Sheets) == 1 else ", ".join(Sheets[:-1]) + " and " + Sheets[-1]
+        Parts.append(f"Lesson {LessonRow.lesson_number}, {Joined}" if LessonRow is not None and LessonRow.lesson_number is not None else Joined)
+    Text = Parts[0] if len(Parts) == 1 else ", ".join(Parts[:-1]) + " and " + Parts[-1]
+    First = Lessons.get(Ordered[0][0]) if Ordered else None
+    LevelRow = Db.get(Level, First.level_id) if First is not None and First.level_id else None
+    return Text[:200], LevelRow
+
+
+def QueueMissedSheets(Db: Session, *, Now: datetime | None = None) -> int:
+    """Queue tonight's "not submitted today" messages; returns how many."""
+    from datetime import timedelta
+
+    from app.models.models import Assignment
+    from app.services.whatsapp.sender import INDIA
+
+    Now = Now or datetime.now(timezone.utc)
+    Local = Now.astimezone(INDIA)
+    Settings_ = outbox.GetSettings(Db)
+    if not Settings_.enabled:
+        Db.commit()
+        return 0
+    DayStart = datetime(Local.year, Local.month, Local.day, tzinfo=INDIA)
+    SendBy = DayStart.replace(hour=MISSED_SHEETS_SEND_BY[0], minute=MISSED_SHEETS_SEND_BY[1])
+    if Now >= SendBy:
+        return 0
+    Submitted = (
+        Db.query(Attempt.id)
+        .filter(Attempt.assignment_id == Assignment.id, Attempt.status.in_(["SUBMITTED", "AUTO_SUBMITTED", "COMPLETED"]))
+        .exists()
+    )
+    Rows = (
+        Db.query(Assignment)
+        .filter(
+            Assignment.assignment_type == "PRACTICE",
+            Assignment.assigned_to_type == "STUDENT",
+            Assignment.is_active.is_(True),
+            Assignment.assignment_source == "ORIGINAL",
+            Assignment.start_time >= DayStart.astimezone(timezone.utc),
+            Assignment.start_time < (DayStart + timedelta(days=1)).astimezone(timezone.utc),
+            ~Submitted,
+        )
+        .all()
+    )
+    ByStudent: dict[str, list[DPS]] = {}
+    for Row in Rows:
+        DpsRow = Db.get(DPS, Row.dps_id) if Row.dps_id else None
+        if DpsRow is not None:
+            ByStudent.setdefault(Row.assigned_to_id, []).append(DpsRow)
+    Queued = 0
+    for StudentId in sorted(ByStudent):
+        StudentRow = _Student(Db, StudentId)
+        if StudentRow is None or not StudentRow.is_active:
+            continue
+        Sheets, LevelRow = _SheetsText(Db, ByStudent[StudentId])
+        Queued += len(outbox.Enqueue(
+            Db, "practice_sheet_not_submitted", StudentRow,
+            {**_Base(StudentRow), "sheets": Sheets, "level": _LevelName(LevelRow) or "MathPath", "_send_by": SendBy.astimezone(timezone.utc).isoformat()},
+            f"practice_missed:{StudentId}:{Local.date().isoformat()}",
+        ))
+    Db.commit()
+    return Queued

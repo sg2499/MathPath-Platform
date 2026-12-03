@@ -48,7 +48,6 @@ type Item = {
 
 const SHORTCUTS: { title: string; detail: string; href: string; icon: LucideIcon; words: string; quickPay?: boolean }[] = [
   { title: "Record A Payment", detail: "Quick Pay", href: "/admin/payments/collections?tab=student-fees", icon: HandCoins, words: "record payment receive collect cash upi counter quick pay", quickPay: true },
-  { title: "Close The Day", detail: "Collections › Day Close", href: "/admin/payments/collections?tab=day-close", icon: CalendarCheck, words: "day close cash count drawer end of day today" },
   { title: "Bill This Month", detail: "Invoices › Monthly Billing", href: "/admin/payments/invoices?tab=monthly", icon: CalendarCheck, words: "bill month monthly fee drafts release billing january february march april may june july august september october november december" },
   { title: "Generate Invoices", detail: "Invoices › Generate (one-time items)", href: "/admin/payments/invoices?tab=generate", icon: FilePlus2, words: "generate invoices bill one time registration book bag raise" },
   { title: "Collections Report", detail: "Reports › Collections", href: "/admin/payments/reports?tab=collections", icon: BarChart3, words: "today collection report method staff" },

@@ -90,6 +90,10 @@ class WhatsAppMessage(Base):
     __tablename__ = "whatsapp_messages"
     id = Column(String, primary_key=True, default=uuid_str)
     dedupe_key = Column(String(200), unique=True, nullable=False)
+    # 2026-12-03: the event the message belongs to (the dedupe key without
+    # the number), so the Message Log shows one row per event with every
+    # parent number's ticks under it.
+    event_key = Column(String(200), nullable=True, index=True)
     student_id = Column(String, ForeignKey("students.id"), nullable=True, index=True)
     template = Column(String(60), nullable=False, index=True)
     to_e164 = Column(String(20), nullable=False, index=True)

@@ -199,6 +199,24 @@ LEARNING: list[Template] = [
         examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "sheet_name": "Lesson 4, DPS 2: Add/Less 3D,3R (Abacus)",
                   "level": "Preparatory Level 3", "attempt_label": "Original", "date": "5 Dec 2026", "correct": "12", "total": "20", "accuracy": "60"},
     ),
+    # 2026-12-03 (Shailesh): at 9 pm, a sheet scheduled for today and not
+    # submitted. A sheet submitted on its scheduled day (India time) is on
+    # time and earns the punctuality bonus; from the next day it is late.
+    # Sent even in quiet hours, and never after 11:30 pm (sender "_send_by").
+    Template(
+        name="practice_sheet_not_submitted",
+        title="Practice sheet not submitted today",
+        group="LEARNING",
+        when="At 9 pm, when a practice sheet scheduled for today has not been submitted.",
+        quiet_hours_exempt=True,
+        body=(
+            "Dear Parent,\n{{student_name}} ({{student_id}}) has not yet submitted today's {{level}} practice: {{sheets}}.\n\n"
+            "Please help your child finish it before 12 midnight tonight. Practice submitted on its scheduled day earns punctuality points; "
+            "from tomorrow it will count as late and those points will be lost.\n\n"
+            "Thank you."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "level": "Preparatory Level 3", "sheets": "Lesson 4, DPS 2"},
+    ),
     Template(
         name="practice_sheet_tries_used",
         title="Practice sheet: all tries used",

@@ -54,7 +54,7 @@ export function WhatsAppProfilePanel() {
       {query.isLoading ? (
         <p className="text-sm font-semibold text-slate-500"><Loader2 size={15} className="mr-1 inline animate-spin" />Asking Meta for the profile...</p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)]">
           <div className="grid content-start justify-items-center gap-3 rounded-2xl border border-slate-200 bg-white/70 p-4 text-center dark:border-slate-800 dark:bg-slate-950/50">
             {picture ? (
               // eslint-disable-next-line @next/next/no-img-element -- Meta's own picture link
@@ -62,7 +62,7 @@ export function WhatsAppProfilePanel() {
             ) : (
               <div className="grid h-[120px] w-[120px] place-items-center rounded-full border border-dashed border-slate-300 text-xs font-bold text-slate-400 dark:border-slate-700">No picture</div>
             )}
-            <button type="button" className="math-button-secondary w-full justify-center" disabled={!data?.ready || logo.isPending} onClick={() => logo.mutate()}>
+            <button type="button" className="math-button-secondary w-full justify-center whitespace-nowrap px-3" disabled={!data?.ready || logo.isPending} onClick={() => logo.mutate()}>
               {logo.isPending ? <Loader2 size={16} className="animate-spin" /> : <ImageUp size={16} />}Use MathPath Logo
             </button>
             {saved === "logo" ? <span role="status" className="inline-flex items-center gap-1 text-xs font-black text-emerald-700 dark:text-emerald-300"><Check size={14} />Picture set</span> : null}

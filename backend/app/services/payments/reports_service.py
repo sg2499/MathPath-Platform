@@ -107,7 +107,7 @@ def _CollectionLines(db: Session, DateFrom: date, DateTo: date, Filters: dict[st
     if Filters.get("centreId"):
         Query = Query.filter(PaymentReceipt.centre_id == Filters["centreId"]) if Filters["centreId"] != "NONE" else Query.filter(PaymentReceipt.centre_id.is_(None))
     if Filters.get("excludeOldHistory"):
-        # The day-close sheet: old-platform payments were counted on the old site.
+        # The day summary sheet: old-platform payments were counted on the old site.
         Query = Query.filter(or_(PaymentReceipt.source.is_(None), PaymentReceipt.source != "LEGACY"))
     return Query.order_by(PaymentReceipt.payment_date.asc(), PaymentReceipt.receipt_number.asc(), PaymentMethodLine.line_order.asc()).all()
 

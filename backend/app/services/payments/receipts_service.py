@@ -990,3 +990,26 @@ def calendar_label(Invoice: PaymentInvoice) -> str:
     from app.services.payments.invoices_service import PeriodLabel
 
     return PeriodLabel(Invoice.billing_month, Invoice.billing_year) or ""
+
+
+# 2026-12-03: moved here from dayclose_service (Close Out Day removed); Record
+# Payment starts on the method this person used last.
+def LastUsedMethod(db: Session, Actor: User | None) -> str | None:
+    """The method on the last counter payment this person recorded."""
+    if not Actor:
+        return None
+    Payment = (
+        db.query(PaymentReceipt)
+        .filter(PaymentReceipt.created_by_user_id == Actor.id, PaymentReceipt.channel == "COUNTER")
+        .order_by(PaymentReceipt.created_at.desc(), PaymentReceipt.receipt_number.desc())
+        .first()
+    )
+    if not Payment:
+        return None
+    Line = (
+        db.query(PaymentMethodLine)
+        .filter(PaymentMethodLine.payment_id == Payment.id)
+        .order_by(PaymentMethodLine.amount_paise.desc(), PaymentMethodLine.line_order.asc())
+        .first()
+    )
+    return Line.method if Line else None

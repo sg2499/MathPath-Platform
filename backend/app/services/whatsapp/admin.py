@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import false, func, or_
+from sqlalchemy import and_, false, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
@@ -24,7 +24,7 @@ from app.services.whatsapp import numbers as wa_numbers
 from app.services.whatsapp import outbox
 from app.services.whatsapp import templates as wa_templates
 from app.services.whatsapp.sample_docs import SamplePdfFor
-from app.services.whatsapp.sender import INDIA, QueueCounts
+from app.services.whatsapp.sender import INDIA, QueueCounts, SendBy
 
 WEBHOOK_URL = "https://mock.mathpath.in/api/whatsapp/webhook"
 GST_BPS = 1800
@@ -214,6 +214,8 @@ FIELD_LABELS = {
     "attempt_time": "When the payment was tried",
     "payment_ref": "Payment reference",
     "centre_phone": "Centre phone",
+    "sheets": "Today's sheets not submitted",
+    "level": "Level",
 }
 EDITS_PER_30_DAYS = 10
 EDIT_GAP = timedelta(hours=24)
@@ -446,6 +448,7 @@ def _MessageRow(Row: WhatsAppMessage, Names: dict[str, tuple[str, str]], Templat
         "attempts": Row.attempts,
         "errorCode": Row.error_code,
         "errorText": Row.error_text,
+        "errorHelp": UNDELIVERABLE_HELP if Row.error_code == wa_client.NOT_ON_WHATSAPP else None,
         "text": wa_templates.Render(Template, Params) if Template else "",
         "document": Template.document_label if Template and Template.document else None,
         "createdAt": _Iso(Row.created_at),
@@ -457,32 +460,89 @@ def _MessageRow(Row: WhatsAppMessage, Names: dict[str, tuple[str, str]], Templat
     }
 
 
-def MonthCost(Db: Session) -> dict[str, Any]:
-    Row = outbox.GetSettings(Db)
-    Since = _MonthStart()
-    Marketing = [Name for (Name,) in Db.query(WhatsAppTemplateState.name).filter(WhatsAppTemplateState.category == "MARKETING").all()]
-    Delivered = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.delivered_at >= Since).scalar() or 0
-    DeliveredMarketing = (
-        Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.delivered_at >= Since, WhatsAppMessage.template.in_(Marketing)).scalar() or 0
-    ) if Marketing else 0
-    Sent = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.sent_at >= Since).scalar() or 0
-    Failed = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.failed_at >= Since).scalar() or 0
-    # Meta charges for each delivered template message (Marketing ones at the
-    # Marketing price); 18% GST on top.
-    Paise = ((Delivered - DeliveredMarketing) * Row.rate_milli_paise + DeliveredMarketing * Row.marketing_rate_milli_paise) / 1000
-    WithGst = Paise * (10000 + GST_BPS) / 10000
-    return {
-        "monthLabel": datetime.now(INDIA).strftime("%B %Y"),
-        "sent": int(Sent), "delivered": int(Delivered), "failed": int(Failed),
-        "estimatedCost": f"{WithGst / 100:,.2f}",
-        "ratePerMessage": f"{Row.rate_milli_paise / 100000:.3f}",
-    }
+# 2026-12-03 (Shailesh: "we need to have sub tabs ... so that we can select
+# different categories and then see the logs for those message groups only").
+# The log is grouped by event (one invoice, one receipt ...): one row with
+# every parent number's ticks under it, in sub-tabs by kind. Test sends, demo
+# students and test-mode messages are kept apart under Tests.
+DOCUMENT_TEMPLATES = ("invoice_issued", "payment_receipt", "receipt_corrected", "invoice_cancelled", "receipt_cancelled")
+REMINDER_TEMPLATES = ("fee_due_reminder", "fee_overdue_first", "fee_overdue_second", "fee_overdue_final", "online_payment_failed")
+CATEGORIES = ("ALL", "DOCUMENTS", "REMINDERS", "LEARNING", "BY_HAND", "TESTS")
+STATUSES = ("QUEUED", "SENDING", "SENT", "DELIVERED", "READ", "FAILED")
+RETRY_WITHIN = timedelta(days=7)
+# Meta's 131026: plain words for the office.
+UNDELIVERABLE_HELP = "WhatsApp could not deliver to this number: it may not be on WhatsApp, or the parent needs to update WhatsApp and accept its latest terms. Ask them by call or SMS, then send again."
 
 
-def MessageLog(Db: Session, *, Filters: dict[str, Any], Page: int = 1, PageSize: int = 50) -> dict[str, Any]:
+def _LearningTemplates() -> tuple[str, ...]:
+    return tuple(Item.name for Item in wa_templates.ALL if Item.group == "LEARNING")
+
+
+def CategoryOf(Template: str, TestMode: bool) -> str:
+    if TestMode:
+        return "TESTS"
+    if Template in DOCUMENT_TEMPLATES:
+        return "DOCUMENTS"
+    if Template in REMINDER_TEMPLATES:
+        return "REMINDERS"
+    if Template in _LearningTemplates():
+        return "LEARNING"
+    return "BY_HAND" if Template not in wa_templates.BY_NAME else "DOCUMENTS"
+
+
+def _CategoryFilter(Category: str):
+    Builtins = tuple(wa_templates.BY_NAME)
+    if Category == "TESTS":
+        return WhatsAppMessage.test_mode.is_(True)
+    Real = WhatsAppMessage.test_mode.is_(False)
+    if Category == "DOCUMENTS":
+        return and_(Real, WhatsAppMessage.template.in_(DOCUMENT_TEMPLATES))
+    if Category == "REMINDERS":
+        return and_(Real, WhatsAppMessage.template.in_(REMINDER_TEMPLATES))
+    if Category == "LEARNING":
+        return and_(Real, WhatsAppMessage.template.in_(_LearningTemplates()))
+    if Category == "BY_HAND":
+        return and_(Real, WhatsAppMessage.template.notin_(Builtins))
+    return Real
+
+
+def _Period(Value: Any, Now: datetime | None = None) -> tuple[datetime | None, datetime | None, str]:
+    """(from, to, label) in UTC for today | 7d | month | YYYY-MM | all."""
+    Now = Now or datetime.now(timezone.utc)
+    Local = Now.astimezone(INDIA)
+    Text = str(Value or "month").strip().lower()
+    if Text == "all":
+        return None, None, "All time"
+    if Text == "today":
+        Start = datetime(Local.year, Local.month, Local.day, tzinfo=INDIA)
+        return Start.astimezone(timezone.utc), None, "Today"
+    if Text == "7d":
+        Start = datetime(Local.year, Local.month, Local.day, tzinfo=INDIA) - timedelta(days=6)
+        return Start.astimezone(timezone.utc), None, "Last 7 days"
+    Match = re.fullmatch(r"(\d{4})-(\d{2})", Text)
+    if Match and 1 <= int(Match.group(2)) <= 12:
+        Year, Month = int(Match.group(1)), int(Match.group(2))
+    else:
+        Year, Month = Local.year, Local.month
+    Start = datetime(Year, Month, 1, tzinfo=INDIA)
+    End = datetime(Year + (Month == 12), Month % 12 + 1, 1, tzinfo=INDIA)
+    return Start.astimezone(timezone.utc), End.astimezone(timezone.utc), Start.strftime("%B %Y")
+
+
+def _EventKeyColumn():
+    return func.coalesce(WhatsAppMessage.event_key, WhatsAppMessage.dedupe_key)
+
+
+def _BaseQuery(Db: Session, Filters: dict[str, Any], *, Category: str | None = None):
+    """Messages for the period, kind, student, template and search (not status)."""
     Query = Db.query(WhatsAppMessage)
-    if Filters.get("status"):
-        Query = Query.filter(WhatsAppMessage.status == str(Filters["status"]).upper())
+    Start, End, _Label = _Period(Filters.get("period"))
+    if Start is not None:
+        Query = Query.filter(WhatsAppMessage.created_at >= Start)
+    if End is not None:
+        Query = Query.filter(WhatsAppMessage.created_at < End)
+    if Category:
+        Query = Query.filter(_CategoryFilter(Category))
     if Filters.get("template"):
         Query = Query.filter(WhatsAppMessage.template == str(Filters["template"]))
     if Filters.get("studentId"):
@@ -493,13 +553,146 @@ def MessageLog(Db: Session, *, Filters: dict[str, Any], Page: int = 1, PageSize:
         Ids = [Id for (Id,) in Db.query(Student.id).join(User, Student.user_id == User.id).filter(or_(Student.student_code.ilike(Like), User.full_name.ilike(Like))).limit(200).all()]
         Digits = re.sub(r"\D", "", Search)
         Query = Query.filter(or_(WhatsAppMessage.student_id.in_(Ids or ["-"]), WhatsAppMessage.to_e164.like(f"%{Digits}%") if len(Digits) >= 4 else false()))
-    Total = Query.count()
+    return Query
+
+
+def _Category(Filters: dict[str, Any]) -> str:
+    Value = str(Filters.get("category") or "ALL").upper()
+    return Value if Value in CATEGORIES else "ALL"
+
+
+def _Status(Filters: dict[str, Any]) -> str | None:
+    Value = str(Filters.get("status") or "").upper()
+    return Value if Value in STATUSES else None
+
+
+def MonthCost(Db: Session) -> dict[str, Any]:
+    Row = outbox.GetSettings(Db)
+    Since = _MonthStart()
+    Marketing = {Name for (Name,) in Db.query(WhatsAppTemplateState.name).filter(WhatsAppTemplateState.category == "MARKETING").all()}
+    Rows = (
+        Db.query(WhatsAppMessage.template, WhatsAppMessage.test_mode, func.count(WhatsAppMessage.id))
+        .filter(WhatsAppMessage.delivered_at >= Since)
+        .group_by(WhatsAppMessage.template, WhatsAppMessage.test_mode)
+        .all()
+    )
+    Delivered = sum(int(Count) for _, _, Count in Rows)
+    ByCategory: dict[str, float] = {}
+    Paise = 0.0
+    for Template, TestMode, Count in Rows:
+        Each = (Row.marketing_rate_milli_paise if Template in Marketing else Row.rate_milli_paise) / 1000
+        Paise += Each * int(Count)
+        Key = CategoryOf(Template, bool(TestMode))
+        ByCategory[Key] = ByCategory.get(Key, 0.0) + Each * int(Count)
+    Sent = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.sent_at >= Since).scalar() or 0
+    Read = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.read_at >= Since).scalar() or 0
+    Failed = Db.query(func.count(WhatsAppMessage.id)).filter(WhatsAppMessage.failed_at >= Since).scalar() or 0
+    # Meta charges for each delivered template message (Marketing ones at the
+    # Marketing price); 18% GST on top.
+    Gst = (10000 + GST_BPS) / 10000
+    return {
+        "monthLabel": datetime.now(INDIA).strftime("%B %Y"),
+        "sent": int(Sent), "delivered": int(Delivered), "read": int(Read), "failed": int(Failed),
+        "estimatedCost": f"{Paise * Gst / 100:,.2f}",
+        "costByCategory": {Key: f"{Value * Gst / 100:,.2f}" for Key, Value in ByCategory.items()},
+        "ratePerMessage": f"{Row.rate_milli_paise / 100000:.3f}",
+    }
+
+
+def _EventRow(Rows: list[WhatsAppMessage], Names: dict[str, tuple[str, str]], Templates: dict[str, wa_templates.Template]) -> dict[str, Any]:
+    Rows = sorted(Rows, key=lambda Item: (_Aware(Item.created_at) or datetime.min.replace(tzinfo=timezone.utc), Item.to_e164))
+    First = Rows[0]
+    Messages = [_MessageRow(Row, Names, Templates) for Row in Rows]
+    Statuses = {Row.status for Row in Rows}
+    # The event's headline status: anything failed first, then waiting, then
+    # the weakest tick of the rest.
+    Order = ["FAILED", "QUEUED", "SENDING", "SENT", "DELIVERED", "READ"]
+    Headline = next(Status for Status in Order if Status in Statuses) if Statuses <= set(Order) else First.status
+    return {
+        "eventKey": First.event_key or First.dedupe_key,
+        "template": First.template,
+        "templateTitle": Messages[0]["templateTitle"],
+        "category": CategoryOf(First.template, bool(First.test_mode)),
+        "studentId": First.student_id,
+        "studentCode": Messages[0]["studentCode"],
+        "studentName": Messages[0]["studentName"],
+        "testMode": bool(First.test_mode),
+        "status": Headline,
+        "createdAt": _Iso(First.created_at),
+        "text": Messages[0]["text"],
+        "document": Messages[0]["document"],
+        "messages": Messages,
+    }
+
+
+def _Aware(Value: datetime | None) -> datetime | None:
+    if Value is None:
+        return None
+    return Value if Value.tzinfo else Value.replace(tzinfo=timezone.utc)
+
+
+def MessageLog(Db: Session, *, Filters: dict[str, Any], Page: int = 1, PageSize: int = 25) -> dict[str, Any]:
+    Category = _Category(Filters)
+    Status = _Status(Filters)
+    _Start, _End, PeriodLabel = _Period(Filters.get("period"))
+    EventKey = _EventKeyColumn()
+
+    # Counts for the sub-tabs (events in the period), before kind and status.
+    Counts = {Key: 0 for Key in CATEGORIES}
+    for Template, TestMode, Count in (
+        _BaseQuery(Db, Filters).with_entities(WhatsAppMessage.template, WhatsAppMessage.test_mode, func.count(func.distinct(EventKey)))
+        .group_by(WhatsAppMessage.template, WhatsAppMessage.test_mode).all()
+    ):
+        Key = CategoryOf(Template, bool(TestMode))
+        Counts[Key] += int(Count)
+        if Key != "TESTS":
+            Counts["ALL"] += int(Count)
+    # Counts for the status chips (events with at least one message so).
+    StatusCounts = {Key: 0 for Key in STATUSES}
+    for Value, Count in _BaseQuery(Db, Filters, Category=Category).with_entities(WhatsAppMessage.status, func.count(func.distinct(EventKey))).group_by(WhatsAppMessage.status).all():
+        if Value in StatusCounts:
+            StatusCounts[Value] = int(Count)
+
+    Matching = _BaseQuery(Db, Filters, Category=Category)
+    if Status:
+        Matching = Matching.filter(WhatsAppMessage.status.in_(("SENDING", "QUEUED") if Status == "QUEUED" else (Status,)))
+    Grouped = Matching.with_entities(EventKey.label("event"), func.min(WhatsAppMessage.created_at).label("at")).group_by(EventKey)
+    Total = Grouped.order_by(None).count()
     Page = max(1, int(Page or 1))
-    PageSize = min(200, max(1, int(PageSize or 50)))
-    Rows = Query.order_by(WhatsAppMessage.created_at.desc()).offset((Page - 1) * PageSize).limit(PageSize).all()
+    PageSize = min(100, max(1, int(PageSize or 25)))
+    Keys = [Key for Key, _At in Grouped.order_by(func.min(WhatsAppMessage.created_at).desc(), EventKey.desc()).offset((Page - 1) * PageSize).limit(PageSize).all()]
+    Rows = _BaseQuery(Db, Filters, Category=Category).filter(EventKey.in_(Keys)).all() if Keys else []
+    ByKey: dict[str, list[WhatsAppMessage]] = {}
+    for Row in Rows:
+        ByKey.setdefault(Row.event_key or Row.dedupe_key, []).append(Row)
     Names = _StudentNames(Db, {Row.student_id for Row in Rows})
     Templates = {Item.name: Item for Item in wa_templates.EffectiveAll(Db)}
-    return {"items": [_MessageRow(Row, Names, Templates) for Row in Rows], "total": Total, "page": Page, "pageSize": PageSize, "month": MonthCost(Db)}
+    Events = [_EventRow(ByKey[Key], Names, Templates) for Key in Keys if Key in ByKey]
+    return {
+        "events": Events,
+        "total": Total,
+        "page": Page,
+        "pageSize": PageSize,
+        "category": Category,
+        "status": Status,
+        "periodLabel": PeriodLabel,
+        "counts": Counts,
+        "statusCounts": StatusCounts,
+        "month": MonthCost(Db),
+    }
+
+
+def _Retry(Db: Session, Row: WhatsAppMessage, Now: datetime) -> None:
+    Row.status = "QUEUED"
+    Row.next_attempt_at = Now
+    # The 24-hour give-up clock starts again from now (the queued time shown
+    # in the log stays as it was).
+    Params = json.loads(Row.params_json or "{}")
+    Params["_retried_at"] = Now.isoformat()
+    Row.params_json = json.dumps(Params, ensure_ascii=False)
+    Row.error_code = None
+    Row.error_text = None
+    Row.failed_at = None
 
 
 def RetryMessage(Db: Session, *, MessageId: str, Actor: User | None) -> dict[str, Any]:
@@ -508,15 +701,67 @@ def RetryMessage(Db: Session, *, MessageId: str, Actor: User | None) -> dict[str
         api_error(404, "MESSAGE_NOT_FOUND", "That message was not found.")
     if Row.status != "FAILED":
         api_error(409, "MESSAGE_NOT_FAILED", "Only a failed message can be sent again.")
-    Row.status = "QUEUED"
-    Row.next_attempt_at = datetime.now(timezone.utc)
-    Row.created_at = datetime.now(timezone.utc)  # the 24-hour give-up clock starts again
-    Row.error_code = None
-    Row.error_text = None
-    Row.failed_at = None
+    _Retry(Db, Row, datetime.now(timezone.utc))
     WritePaymentAudit(Db, EntityType="WHATSAPP_MESSAGE", EntityId=Row.id, Action="RETRY", Actor=Actor)
     Db.commit()
     return _MessageRow(Row, _StudentNames(Db, {Row.student_id}))
+
+
+def _RetryTargets(Db: Session, *, MessageIds: list[str] | None, Filters: dict[str, Any] | None) -> list[WhatsAppMessage]:
+    if MessageIds:
+        Ids = [str(Id) for Id in dict.fromkeys(MessageIds) if Id]
+        return Db.query(WhatsAppMessage).filter(WhatsAppMessage.id.in_(Ids), WhatsAppMessage.status == "FAILED").all()
+    Filters = dict(Filters or {})
+    return _BaseQuery(Db, Filters, Category=_Category(Filters)).filter(WhatsAppMessage.status == "FAILED").all()
+
+
+def RetryPreview(Db: Session, *, MessageIds: list[str] | None = None, Filters: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What Send Again would do for these failed messages."""
+    Now = datetime.now(timezone.utc)
+    Rows = _RetryTargets(Db, MessageIds=MessageIds, Filters=Filters)
+    Stopped = {Number for (Number,) in Db.query(WhatsAppNumber.e164).filter(WhatsAppNumber.stopped.is_(True)).all()}
+    Ready, Old, Stop = [], [], []
+    for Row in Rows:
+        if Row.to_e164 in Stopped and not Row.test_mode:
+            Stop.append(Row)
+        elif Now - (_Aware(Row.failed_at) or Now) > RETRY_WITHIN or (SendBy(Row) is not None and Now > SendBy(Row)):
+            Old.append(Row)
+        else:
+            Ready.append(Row)
+    return {
+        "ready": Ready,
+        "skipped": {"stopped": Stop, "old": Old},
+        "undeliverable": sum(1 for Row in Ready if Row.error_code == wa_client.NOT_ON_WHATSAPP),
+    }
+
+
+def RetryMessages(Db: Session, *, MessageIds: list[str] | None, Filters: dict[str, Any] | None, Preview: bool, Actor: User | None) -> dict[str, Any]:
+    """Send Again for many failed messages at once (2026-12-03, Shailesh: "an
+    option of selecting all of them and sending them again in one click").
+    Leaves out numbers whose parent asked to stop, and messages that failed
+    more than 7 days ago (their wording, such as a balance, may be out of date)."""
+    if not MessageIds and Filters is None:
+        api_error(422, "NOTHING_CHOSEN", "Choose the failed messages to send again.")
+    if MessageIds and len(MessageIds) > 1000:
+        api_error(422, "TOO_MANY", "Send again at most 1,000 messages at a time.")
+    Plan = RetryPreview(Db, MessageIds=MessageIds, Filters=Filters)
+    Summary = {
+        "ready": len(Plan["ready"]),
+        "skippedStopped": len(Plan["skipped"]["stopped"]),
+        "skippedOld": len(Plan["skipped"]["old"]),
+        "undeliverable": Plan["undeliverable"],
+    }
+    if Preview:
+        return {**Summary, "retried": 0}
+    if not Plan["ready"]:
+        api_error(409, "NOTHING_TO_RETRY", "None of these messages can be sent again: see the reasons shown.")
+    Now = datetime.now(timezone.utc)
+    for Row in Plan["ready"]:
+        _Retry(Db, Row, Now)
+    WritePaymentAudit(Db, EntityType="WHATSAPP_MESSAGE", EntityId="bulk", Action="RETRY", Actor=Actor,
+                      After={"messages": len(Plan["ready"]), "skippedStopped": Summary["skippedStopped"], "skippedOld": Summary["skippedOld"]})
+    Db.commit()
+    return {**Summary, "retried": len(Plan["ready"])}
 
 
 # ---------------------------------------------------------------------------
@@ -650,6 +895,21 @@ def SetStopped(Db: Session, *, NumberId: str, Stopped: bool, Actor: User | None)
     return _NumberRow(Row, StudentRow, _StudentNames(Db, {StudentRow.id}).get(StudentRow.id, ("", ""))[1])
 
 
+def RecheckNumber(Db: Session, *, NumberId: str, Actor: User | None) -> dict[str, Any]:
+    """Try Again for a number WhatsApp could not deliver to (Meta's 131026,
+    2026-12-03): once the parent has updated WhatsApp, messages may go again."""
+    Row = Db.get(WhatsAppNumber, NumberId)
+    if Row is None:
+        api_error(404, "NUMBER_NOT_FOUND", "That number was not found.")
+    for Item in Db.query(WhatsAppNumber).filter(WhatsAppNumber.e164 == Row.e164).all() if Row.e164 else [Row]:
+        Item.on_whatsapp = "UNKNOWN"
+        Item.last_error = None
+    WritePaymentAudit(Db, EntityType="WHATSAPP_NUMBERS", EntityId=Row.id, Action="RECHECK", Actor=Actor)
+    Db.commit()
+    StudentRow = Db.get(Student, Row.student_id)
+    return _NumberRow(Row, StudentRow, _StudentNames(Db, {StudentRow.id}).get(StudentRow.id, ("", ""))[1])
+
+
 def StudentWhatsApp(Db: Session, *, StudentId: str) -> dict[str, Any]:
     StudentRow = Db.get(Student, StudentId)
     if StudentRow is None:
@@ -689,7 +949,8 @@ def SendTest(Db: Session, *, TemplateName: str, To: str, Actor: User | None, Cli
     Client = Client or wa_client.GetClient()
     Components: list[dict] = []
     Now = datetime.now(timezone.utc)
-    Row = WhatsAppMessage(dedupe_key=f"test-send:{uuid.uuid4().hex}", template=TemplateName, to_e164=E164,
+    Key = f"test-send:{uuid.uuid4().hex}"
+    Row = WhatsAppMessage(dedupe_key=Key, event_key=Key, template=TemplateName, to_e164=E164,
                           params_json=json.dumps(Item.examples, ensure_ascii=False), status="SENDING", test_mode=True, attempts=1, next_attempt_at=None)
     try:
         if Item.document:

@@ -670,7 +670,7 @@ export function AppShell({
           label: "Collections",
           href: "/admin/payments/collections",
           icon: HandCoins,
-          tooltip: "Student Fees (Record Payment), every payment received, online payments, and Day Close",
+          tooltip: "Student Fees (Record Payment), every payment received, UPI and bank payments, follow-ups and online payments",
         },
         {
           label: "Reports",

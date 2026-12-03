@@ -6,9 +6,12 @@
 // (with a reason); 2 Review -- totals, advance used, dates; 3 Release --
 // the invoices are raised with numbers, the advance is applied, and students
 // see them in Fees with a notification under the bell.
+// 2026-12-03: Held Back -- students not drafted because two months are
+// unpaid, last month was not billed, or last month is unpaid after a gap;
+// each with the reason, Bill Anyway or Don't Bill.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, FilePlus2, Loader2, RotateCcw, Send, UserX, Wallet } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, FilePlus2, Loader2, PauseCircle, RotateCcw, Send, UserX, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -21,6 +24,7 @@ import { InlineError, PaymentsDialog, PaymentsMetric, PaymentsLoading } from "@/
 import { StudentLink } from "@/components/payments/StudentPanel";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import {
+  billAnywayDraft,
   createBillingDrafts,
   dropBillingDraft,
   getBillingMonth,
@@ -127,6 +131,7 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
   const releasable = useMemo(() => waiting.filter((row) => !row.issue), [waiting]);
   const released = data.drafts.filter((row) => row.status === "RELEASED");
   const dropped = data.drafts.filter((row) => row.status === "DROPPED");
+  const held = data.drafts.filter((row) => row.status === "HELD");
   const [selected, setSelected] = useState<Set<string>>(() => new Set(releasable.map((row) => row.draftId)));
   const [dropping, setDropping] = useState<BillingDraft | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -144,9 +149,14 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
 
   const create = useMutation({
     mutationFn: (studentIds?: string[]) => createBillingDrafts(data.period, studentIds),
-    onSuccess: (result) => { onMonth(result.month); setMessage(result.draftsCreated ? `${result.draftsCreated} draft${result.draftsCreated === 1 ? "" : "s"} added for ${data.periodLabel}.` : "Every active student already has a draft or an invoice for this month."); },
+    onSuccess: (result) => {
+      onMonth(result.month);
+      const heldText = result.held ? ` ${result.held} held back: see Held Back.` : "";
+      setMessage(result.draftsCreated || result.held ? `${result.draftsCreated} draft${result.draftsCreated === 1 ? "" : "s"} added for ${data.periodLabel}.${heldText}` : "Every active student already has a draft or an invoice for this month.");
+    },
   });
   const restore = useMutation({ mutationFn: (draftId: string) => restoreBillingDraft(draftId), onSuccess: onMonth });
+  const billAnyway = useMutation({ mutationFn: (draftId: string) => billAnywayDraft(draftId), onSuccess: onMonth });
   const toggle = (id: string) => setSelected((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);
@@ -238,6 +248,32 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
           </div>
         ) : null}
       </Card>
+
+      {held.length ? (
+        <Card title={`Held Back (${held.length})`} icon={<PauseCircle size={18} className="text-amber-600 dark:text-amber-400" />}>
+          <p className="mb-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
+            Not drafted, because earlier months are unpaid or were not billed. Check each one: Bill Anyway puts them with the drafts above; Don&apos;t Bill leaves them out of {data.periodLabel}.
+          </p>
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-amber-200 dark:divide-slate-800 dark:border-amber-900/60">
+            {held.map((row) => (
+              <li key={row.draftId} className="flex flex-col gap-3 bg-amber-50/50 px-4 py-3 dark:bg-amber-950/15 sm:flex-row sm:items-center">
+                <span className="min-w-0 flex-1">
+                  <StudentLink studentId={row.studentId} className="block truncate font-black text-slate-900 hover:underline dark:text-white">{row.studentName}</StudentLink>
+                  <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">{[row.studentCode, row.levelCode, row.centreName].filter(Boolean).join(" · ")}</span>
+                  <span className="mt-1 flex items-start gap-1 text-sm font-bold text-amber-800 dark:text-amber-200"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{row.holdReason}</span>
+                </span>
+                <span className="flex shrink-0 flex-wrap gap-2">
+                  <button type="button" className="math-role-action-button h-9 px-3 text-xs" disabled={billAnyway.isPending} onClick={() => billAnyway.mutate(row.draftId)}>
+                    {billAnyway.isPending && billAnyway.variables === row.draftId ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />}Bill Anyway
+                  </button>
+                  <button type="button" className="math-role-action-button h-9 px-3 text-xs" onClick={() => setDropping(row)}><UserX size={13} />Don&apos;t Bill</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {billAnyway.error ? <div className="mt-3"><InlineError error={billAnyway.error} /></div> : null}
+        </Card>
+      ) : null}
 
       <Card
         title={`Not Billed Yet (${data.notBilled.length})`}
@@ -334,7 +370,7 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
 }
 
 function DropDialog({ row, periodLabel, onClose, onDone }: { row: BillingDraft; periodLabel: string; onClose: () => void; onDone: (month: BillingMonth) => void }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(row.holdReason ? `Held back: ${row.holdReason}`.slice(0, 300) : "");
   const drop = useMutation({ mutationFn: () => dropBillingDraft(row.draftId, reason.trim()), onSuccess: onDone });
   return (
     <PaymentsDialog

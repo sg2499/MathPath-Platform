@@ -108,11 +108,13 @@ def Enqueue(
     Now = datetime.now(timezone.utc)
     Queued: list[WhatsAppMessage] = []
     for Number in Recipients:
-        DedupeKey = f"{'test:' if TestOnly else ''}{Key}:{Number}"[:200]
+        EventKey = f"{'test:' if TestOnly else ''}{Key}"[:200]
+        DedupeKey = f"{EventKey}:{Number}"[:200]
         if Db.query(WhatsAppMessage.id).filter(WhatsAppMessage.dedupe_key == DedupeKey).first():
             continue
         Row = WhatsAppMessage(
             dedupe_key=DedupeKey,
+            event_key=EventKey,
             student_id=StudentRow.id if StudentRow is not None else None,
             template=TemplateName,
             to_e164=Number,

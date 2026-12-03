@@ -85,7 +85,7 @@ def test_collections_bad_ranges(filters, code):
     assert _code(excinfo) == code
 
 
-def test_collections_excel_and_day_close_pdf():
+def test_collections_excel_and_day_summary_pdf():
     db, admin, monthly, bag = _world_with_payments()
     report, lines = rep.CollectionLinesForExport(db, Filters={"dateFrom": "2026-11-01", "dateTo": "2026-11-30"})
     book = load_workbook(io.BytesIO(BuildCollectionsWorkbook(report, lines)))
@@ -94,7 +94,7 @@ def test_collections_excel_and_day_close_pdf():
     assert book["Payments"].cell(row=book["Payments"].max_row, column=8).value == 1500.0
     day = rep.CollectionsReport(db, Filters={"dateFrom": "2026-11-20", "dateTo": "2026-11-20"})
     text = PdfReader(io.BytesIO(invoice_pdf.RenderCollectionSummaryPdf(inv._BusinessSnapshot(db), day))).pages[0].extract_text()
-    for expected in ["DAY CLOSE", "20 Nov 2026", "Cash", "UPI", "1,100.00", "Admin One", "MP-MRCPT-631", "Aarav Sen", "Cash counted by"]:
+    for expected in ["DAY SUMMARY", "20 Nov 2026", "Cash", "UPI", "1,100.00", "Admin One", "MP-MRCPT-631", "Aarav Sen", "Checked by"]:
         assert expected in text, expected
 
 

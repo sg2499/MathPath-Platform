@@ -7,16 +7,13 @@ from datetime import date
 import pytest
 from fastapi import HTTPException
 
-from app.models import ExpenseCategory, PaymentAllocation, PaymentDayClose, PaymentInvoice, PaymentInvoiceDraft, PaymentReceipt
+from app.models import PaymentAllocation, PaymentInvoice, PaymentInvoiceDraft, PaymentReceipt
 from app.services.payments import billing_service as bill
-from app.services.payments import dayclose_service as dc
-from app.services.payments import expenses_service as exp
 from app.services.payments import followups_service as fu
 from app.services.payments import home_service as home
 from app.services.payments import invoices_service as inv
 from app.services.payments import numbering, online_service as online, receipts_service as rec
 from app.services.payments import reports_service as reports
-from app.services.payments import setup_service as setup
 from tests.test_payments_phase2_invoices import _code, _req, _session, _world
 
 TODAY = {"value": date(2026, 11, 20)}
@@ -131,53 +128,9 @@ def test_not_billed_students_get_no_monthly_draft_and_stale_drafts_are_closed():
     assert _code(bad) == "MODE_INVALID"
 
 
-# --- 5. Day Close: the drawer carries over ------------------------------------------
+# --- 5. The day summary leaves out old-site payments ----------------------------------
 
-def test_the_drawer_carries_over_with_cash_taken_out_and_unclosed_days():
-    db, admin, monthly, bag = _world_with_receipts()
-    day1, day2, day3 = date(2026, 11, 18), date(2026, 11, 19), date(2026, 11, 20)
-    _cash(db, admin, "s1", 100000, day1, "pay-rv-0010", keep=True)
-    summary = dc.DaySummary(db, day1.isoformat())
-    assert summary["figures"]["openingCash"]["paise"] == 0 and summary["figures"]["expectedCash"]["paise"] == 100000
-
-    with pytest.raises(HTTPException) as too_much:
-        dc.CloseDay(db, DayValue=day1.isoformat(), CountedPaise=100000, Note=None, Actor=admin, HandedOverPaise=100001, HandoverTo="Bank")
-    assert _code(too_much) == "HANDOVER_TOO_LARGE"
-    with pytest.raises(HTTPException) as where:
-        dc.CloseDay(db, DayValue=day1.isoformat(), CountedPaise=100000, Note=None, Actor=admin, HandedOverPaise=60000, HandoverTo=" ")
-    assert _code(where) == "HANDOVER_TO_REQUIRED"
-    closed = dc.CloseDay(db, DayValue=day1.isoformat(), CountedPaise=100000, Note=None, Actor=admin, HandedOverPaise=60000, HandoverTo="Deposited in HDFC")
-    assert closed["close"]["keptInDrawer"]["paise"] == 40000 and closed["close"]["handoverTo"] == "Deposited in HDFC"
-
-    # Day 2 is never closed: ₹500 cash in, ₹200 cash out.
-    _cash(db, admin, "s2", 50000, day2, "pay-rv-0011", keep=True)
-    exp.EnsureExpenseCategories(db)
-    db.commit()
-    category = db.query(ExpenseCategory).first()
-    exp.CreateExpense(db, Request={"expenseDate": day2.isoformat(), "categoryId": category.id, "item": "Tea", "methods": [{"method": "CASH", "amountPaise": 20000}]}, IdempotencyKey="exp-rv-000001", Actor=admin)
-    assert dc.DaySummary(db, day2.isoformat())["figures"]["expectedCash"]["paise"] == 40000 + 30000
-
-    # Day 3 opens with ₹400 kept + ₹300 from the unclosed day 2.
-    figures = dc.DaySummary(db, day3.isoformat())["figures"]
-    assert figures["openingCash"]["paise"] == 70000
-    assert figures["opening"]["lastCloseDate"] == day1.isoformat() and figures["opening"]["unclosedDays"] == [day2.isoformat()]
-    closed3 = dc.CloseDay(db, DayValue=day3.isoformat(), CountedPaise=70000, Note=None, Actor=admin)
-    assert closed3["close"]["difference"]["paise"] == 0 and closed3["close"]["openingCash"]["paise"] == 70000
-
-    # Day 2 still waits on Home (money moved and it was never closed); an
-    # empty day with only an opening balance does not.
-    pending = {row["date"] for row in dc.HomeDayClose(db)["pendingDays"]}
-    assert day2.isoformat() in pending and day1.isoformat() not in pending
-
-    # Reopening day 1 with a different hand-over changes day 3's opening:
-    # day 3 then shows "changed after closing".
-    dc.ReopenDay(db, DayValue=day1.isoformat(), Reason="Recount", Actor=admin)
-    dc.CloseDay(db, DayValue=day1.isoformat(), CountedPaise=100000, Note=None, Actor=admin, HandedOverPaise=100000, HandoverTo="Handed to Shailesh")
-    assert dc.DaySummary(db, day3.isoformat())["close"]["changedAfterClose"] is True
-    assert db.query(PaymentDayClose).filter_by(close_date=day1).one().handed_over_paise == 100000
-
-
-def test_day_close_sheet_leaves_out_old_site_payments():
+def test_day_summary_leaves_out_old_site_payments():
     db, admin, monthly, bag = _world_with_receipts()
     inv.GenerateInvoices(db, Request=_req([monthly], students=("s1", "s2")), IdempotencyKey="gen-rv-00005", Actor=admin)
     _cash(db, admin, "s1", 110000, TODAY["value"], "pay-rv-0020", keep=True)
@@ -197,35 +150,3 @@ def test_equal_dues_put_the_overdue_student_first():
     inv.GenerateInvoices(db, Request=_req([monthly], students=("s1",), invoiceDate="2026-11-20"), IdempotencyKey="gen-rv-00007", Actor=admin)  # not yet due
     order = [row["studentId"] for row in reports.DuesReport(db, Filters={})["students"]]
     assert order == ["s2", "s1"]  # "Aarav Sen" would come first by name alone
-
-
-def test_closes_from_before_the_drawer_carry_over_are_not_reflagged():
-    """A close made by the old code (no opening recorded) counts as emptying the
-    drawer, and later closes are not marked changed because of it."""
-    db, admin, monthly, bag = _world_with_receipts()
-    day1, day2 = date(2026, 11, 19), date(2026, 11, 20)
-    _cash(db, admin, "s1", 100000, day1, "pay-rv-0030", keep=True)
-    dc.CloseDay(db, DayValue=day1.isoformat(), CountedPaise=100000, Note=None, Actor=admin)
-    old = db.query(PaymentDayClose).filter_by(close_date=day1).one()
-    old.opening_cash_paise = None  # as the old code left it
-    db.commit()
-    assert dc.DaySummary(db, day1.isoformat())["close"]["changedAfterClose"] is False
-    assert dc.DaySummary(db, day2.isoformat())["figures"]["openingCash"]["paise"] == 0
-    _cash(db, admin, "s2", 50000, day2, "pay-rv-0031", keep=True)
-    dc.CloseDay(db, DayValue=day2.isoformat(), CountedPaise=50000, Note=None, Actor=admin)
-    days = {row["date"]: row for row in dc.RecentDays(db)["days"]}
-    assert days[day1.isoformat()]["changedAfterClose"] is False and days[day2.isoformat()]["changedAfterClose"] is False
-    assert days[day2.isoformat()]["expectedCash"]["paise"] == 50000
-
-
-def test_recent_days_openings_match_the_single_day_rule():
-    db, admin, monthly, bag = _world_with_receipts()
-    d1, d2, d3 = date(2026, 11, 17), date(2026, 11, 18), date(2026, 11, 20)
-    _cash(db, admin, "s1", 100000, d1, "pay-rv-0040", keep=True)
-    dc.CloseDay(db, DayValue=d1.isoformat(), CountedPaise=100000, Note=None, Actor=admin, HandedOverPaise=30000, HandoverTo="Bank")
-    _cash(db, admin, "s2", 20000, d2, "pay-rv-0041", keep=True)  # never closed
-    _cash(db, admin, "s1", 5000, d3, "pay-rv-0042", keep=True)
-    days = {row["date"]: row for row in dc.RecentDays(db)["days"]}
-    for day in (d1, d2, d3):
-        assert days[day.isoformat()]["expectedCash"] == dc.DaySummary(db, day.isoformat())["figures"]["expectedCash"]
-    assert days[d3.isoformat()]["expectedCash"]["paise"] == 70000 + 20000 + 5000

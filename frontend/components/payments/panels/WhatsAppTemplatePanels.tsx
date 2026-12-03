@@ -2,24 +2,26 @@
 
 // 2026-12-01: two of the five Payments > WhatsApp tabs.
 //   Automatic Messages -- the payment messages (10) and, since 2 Dec, the
-//                         learning messages (8) that go on their own, as
-//                         compact rows in groups; open a row for its
-//                         preview, wording and test.
+//                         learning messages (9 since 3 Dec) that go on their
+//                         own, as compact rows in groups; open a row for its
+//                         preview, wording and test. 2026-12-03: two
+//                         sub-tabs, Payments and Learning, instead of six
+//                         stacked cards, with Meta's review in the header.
 //   Send To Parents    -- your own templates, sent by hand, and every send
 //                         made so far.
 // Editing and sending dialogs live in WhatsAppTemplateTools.tsx.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Award, BadgeCheck, BellRing, BookOpenCheck, CheckCircle2, ClipboardCheck, ChevronDown, Clock3, FileText, History, Link2, Loader2, Moon, PencilLine, Plus,
-  RefreshCw, RotateCcw, Send, ShieldCheck, Smartphone, Trash2,
+  AlertTriangle, Award, BadgeCheck, BellRing, BookOpenCheck, CheckCircle2, ClipboardCheck, ChevronDown, Clock3, FileText, GraduationCap, History, Link2, Loader2, Moon,
+  PencilLine, Plus, RefreshCw, RotateCcw, Send, Smartphone, Trash2, Wallet,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/common/ErrorState";
 import { SendTemplateDialog, TemplateEditorDialog } from "@/components/payments/panels/WhatsAppTemplateTools";
 import {
-  Bubble, EmptyNote, Hero, KEY, Notice, Panel, Switch, TemplateStatusPill, formatPhone, useWhatsAppSettings,
+  Bubble, EmptyNote, Hero, KEY, Notice, Panel, SubTabs, Switch, TemplateStatusPill, formatPhone, useSubTab, useWhatsAppSettings,
 } from "@/components/payments/panels/WhatsAppShared";
 import { FieldLabel, InlineError, PaymentsDialog, PaymentsLoading, PaymentsMetric } from "@/components/payments/PaymentsUi";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
@@ -256,9 +258,13 @@ function useTemplateWorkspace(ready: boolean) {
 // Automatic Messages
 // ---------------------------------------------------------------------------
 
-const GROUPS: { key: string; title: string; kicker: string; icon: ReactNode; description: string; names: string[] }[] = [
+type Area = "payments" | "learning";
+const AREAS = ["payments", "learning"] as const;
+
+const GROUPS: { key: string; area: Area; title: string; kicker: string; icon: ReactNode; description: string; names: string[] }[] = [
   {
     key: "documents",
+    area: "payments",
     kicker: "Invoices & Receipts",
     title: "Invoices And Receipts",
     icon: <FileText size={14} />,
@@ -267,6 +273,7 @@ const GROUPS: { key: string; title: string; kicker: string; icon: ReactNode; des
   },
   {
     key: "reminders",
+    area: "payments",
     kicker: "Reminders",
     title: "Fee Reminders",
     icon: <BellRing size={14} />,
@@ -275,6 +282,7 @@ const GROUPS: { key: string; title: string; kicker: string; icon: ReactNode; des
   },
   {
     key: "problems",
+    area: "payments",
     kicker: "Online Payments",
     title: "Payment Problems",
     icon: <AlertTriangle size={14} />,
@@ -283,14 +291,16 @@ const GROUPS: { key: string; title: string; kicker: string; icon: ReactNode; des
   },
   {
     key: "practice",
+    area: "learning",
     kicker: "Practice Sheets",
     title: "Practice Sheets",
     icon: <BookOpenCheck size={14} />,
-    description: "Sent when a practice sheet is not cleared and a new try opens, and when every try is used up.",
-    names: ["practice_sheet_not_cleared", "practice_sheet_tries_used"],
+    description: "Sent at 9 pm when today's scheduled sheet is not submitted, when a sheet is not cleared and a new try opens, and when every try is used up.",
+    names: ["practice_sheet_not_submitted", "practice_sheet_not_cleared", "practice_sheet_tries_used"],
   },
   {
     key: "assessments",
+    area: "learning",
     kicker: "Assessments",
     title: "Assessments",
     icon: <ClipboardCheck size={14} />,
@@ -299,6 +309,7 @@ const GROUPS: { key: string; title: string; kicker: string; icon: ReactNode; des
   },
   {
     key: "progress",
+    area: "learning",
     kicker: "Mocks & Promotions",
     title: "Mocks And Promotions",
     icon: <Award size={14} />,
@@ -311,6 +322,7 @@ export function WhatsAppAutomaticPanel() {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const work = useTemplateWorkspace(ready);
   const { queryClient, settings, query, note, setNote, refresh } = work;
+  const [area, setArea] = useSubTab<Area>(AREAS, "payments");
 
   const submit = useMutation({
     mutationFn: (names?: string[]) => submitWhatsAppTemplates(names),
@@ -349,83 +361,99 @@ export function WhatsAppAutomaticPanel() {
   const grouped = GROUPS.map((group) => ({ ...group, items: group.names.map((name) => items.find((item) => item.name === name)).filter((item): item is WhatsAppTemplate => Boolean(item)) }));
   const placed = new Set(GROUPS.flatMap((group) => group.names));
   const others = items.filter((item) => !placed.has(item.name));
-  if (others.length) grouped.push({ key: "other", kicker: "Other", title: "Other Messages", icon: <FileText size={14} />, description: "", names: [], items: others });
+  if (others.length) grouped.push({ key: "other", area: "learning", kicker: "Other", title: "Other Messages", icon: <FileText size={14} />, description: "", names: [], items: others });
+  const inArea = (key: Area) => grouped.filter((group) => group.area === key).flatMap((group) => group.items);
+  const areaCount = (key: Area) => `${inArea(key).filter((item) => item.switchedOn).length}/${inArea(key).length} on`;
+  const waitingReview = (key: Area) => inArea(key).some((item) => item.status !== "APPROVED");
 
   return (
     <>
-      <Hero title="Automatic Messages" subtitle="Messages that go to parents on their own: payments, practice sheets, assessments, mocks and promotions. Each one can be switched on once Meta approves it.">
+      <Hero title="Automatic Messages" subtitle="Messages that go to parents on their own. Each one goes to Meta for review first, and can be switched on once approved.">
         <PaymentsMetric label="Approved" value={`${approved} / ${items.length}`} icon={<BadgeCheck size={14} />} tone={approved === items.length ? "emerald" : "amber"} />
         <PaymentsMetric label="Switched On" value={items.filter((item) => item.switchedOn).length} icon={<CheckCircle2 size={14} />} tone="cyan" />
         <PaymentsMetric label="This Month" value={items.reduce((sum, item) => sum + item.sentThisMonth, 0)} icon={<Send size={14} />} />
       </Hero>
 
-      <Panel
-        icon={<ShieldCheck size={14} />}
-        kicker="Meta Review"
-        title="Approved By Meta First"
-        description="Meta checks each message, and every change of wording, before it can be sent. Approval usually takes from a few minutes to a day."
-        actions={
-          <>
-            <button type="button" className="math-button-secondary" disabled={!keysReady || sync.isPending} onClick={() => { setNote(null); sync.mutate(); }}>
+      <SubTabs<Area>
+        label="Kinds of automatic message"
+        value={area}
+        onChange={setArea}
+        tabs={[
+          { key: "payments", label: "Payments", icon: <Wallet size={15} />, count: areaCount("payments"), flag: waitingReview("payments") },
+          { key: "learning", label: "Learning", icon: <GraduationCap size={15} />, count: areaCount("learning"), flag: waitingReview("learning") },
+        ]}
+      />
+
+      <section className="mt-4 math-card p-5 sm:p-6">
+        <div className="flex flex-col gap-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-900/60 md:flex-row md:items-center md:justify-between">
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+            <span className="font-black text-slate-800 dark:text-slate-100">Meta review: </span>
+            {approved === items.length ? "every message is approved." : `${items.length - approved} waiting or not approved. Approval usually takes from a few minutes to a day.`}
+          </p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button type="button" className="math-button-secondary h-10" disabled={!keysReady || sync.isPending} onClick={() => { setNote(null); sync.mutate(); }}>
               {sync.isPending ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}Check Status With Meta
             </button>
             {unsent.length ? (
-              <button type="button" className="math-button-primary" disabled={!keysReady || submit.isPending} onClick={() => { setNote(null); submit.mutate(unsent); }}>
+              <button type="button" className="math-button-primary h-10" disabled={!keysReady || submit.isPending} onClick={() => { setNote(null); submit.mutate(unsent); }}>
                 {submit.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}Send {unsent.length} For Review
               </button>
             ) : null}
-          </>
-        }
-      >
+          </div>
+        </div>
         {!keysReady || waitingForOnline || note || submit.error || sync.error ? (
-          <div className="grid gap-2">
+          <div className="mt-3 grid gap-2">
             {!keysReady ? <Notice tone="amber">WhatsApp is not connected to Meta yet: see Meta Connection on the Settings tab.</Notice> : null}
             {waitingForOnline ? <Notice tone="amber">Messages with a Pay Online or Try Again button can be switched on once online payments are live.</Notice> : null}
             {note ? <Notice>{note}</Notice> : null}
             <InlineError error={submit.error || sync.error} />
           </div>
         ) : null}
-      </Panel>
 
-      {grouped.map((group) => (
-        <Panel key={group.key} icon={group.icon} kicker={group.kicker} title={group.title} description={group.description || undefined}>
-          <RowList>
-            {group.items.map((item) => {
-              const needsOnline = Boolean(item.button) && !settingsData.onlinePaymentsLive;
-              const rowError = toggle.error && toggle.variables?.name === item.name ? toggle.error : null;
-              return (
-                <TemplateRow
-                  key={item.name}
-                  item={item}
-                  open={work.open === item.name}
-                  onToggleOpen={() => work.toggleOpen(item.name)}
-                  note={rowError ? <span className="mt-2 block"><InlineError error={rowError} /></span> : null}
-                  trailing={
-                    <Switch
-                      label={`Send “${item.title}” automatically`}
-                      on={item.switchedOn}
-                      disabled={!item.switchedOn && (item.status !== "APPROVED" || needsOnline)}
-                      busy={toggle.isPending && toggle.variables?.name === item.name}
-                      onToggle={() => toggle.mutate({ name: item.name, on: !item.switchedOn })}
-                    />
-                  }
-                  actions={
-                    <>
-                      {work.editButton(item)}
-                      {item.edited ? (
-                        <button type="button" className={actionClass} disabled={!item.editable} onClick={() => work.ask({ kind: "reset", item })}>
-                          <RotateCcw size={14} />Reset To Original
-                        </button>
-                      ) : null}
-                      {work.testButton(item, settingsData)}
-                    </>
-                  }
-                />
-              );
-            })}
-          </RowList>
-        </Panel>
-      ))}
+        {grouped.filter((group) => group.area === area).map((group) => (
+          <div key={group.key} className="mt-6">
+            <div className="mb-3">
+              <h2 className="flex items-center gap-2 text-lg font-black text-slate-950 dark:text-white"><span className="text-slate-400">{group.icon}</span>{group.title}</h2>
+              {group.description ? <p className="mt-0.5 text-sm font-semibold text-slate-600 dark:text-slate-300">{group.description}</p> : null}
+            </div>
+            <RowList>
+              {group.items.map((item) => {
+                const needsOnline = Boolean(item.button) && !settingsData.onlinePaymentsLive;
+                const rowError = toggle.error && toggle.variables?.name === item.name ? toggle.error : null;
+                return (
+                  <TemplateRow
+                    key={item.name}
+                    item={item}
+                    open={work.open === item.name}
+                    onToggleOpen={() => work.toggleOpen(item.name)}
+                    note={rowError ? <span className="mt-2 block"><InlineError error={rowError} /></span> : null}
+                    trailing={
+                      <Switch
+                        label={`Send “${item.title}” automatically`}
+                        on={item.switchedOn}
+                        disabled={!item.switchedOn && (item.status !== "APPROVED" || needsOnline)}
+                        busy={toggle.isPending && toggle.variables?.name === item.name}
+                        onToggle={() => toggle.mutate({ name: item.name, on: !item.switchedOn })}
+                      />
+                    }
+                    actions={
+                      <>
+                        {work.editButton(item)}
+                        {item.edited ? (
+                          <button type="button" className={actionClass} disabled={!item.editable} onClick={() => work.ask({ kind: "reset", item })}>
+                            <RotateCcw size={14} />Reset To Original
+                          </button>
+                        ) : null}
+                        {work.testButton(item, settingsData)}
+                      </>
+                    }
+                  />
+                );
+              })}
+            </RowList>
+          </div>
+        ))}
+      </section>
 
       {work.dialogs}
     </>
@@ -495,15 +523,14 @@ export function WhatsAppSendPanel() {
               ))}
             </RowList>
           ) : (
-            <EmptyNote>No templates of your own yet. New Template makes one.</EmptyNote>
+            <EmptyNote>No messages of your own yet. New Template makes one: a holiday, a change of timing or an event. Once Meta approves it, send it to everyone, a centre, a batch or chosen students.</EmptyNote>
           )}
         </div>
       </Panel>
 
-      <Panel icon={<History size={14} />} kicker="History" title="Past Sends" description="Every message sent by hand: to whom, how many, and whether it went to the test phones or to parents. Each message's ticks are on the Message Log.">
-        {history.isLoading ? <PaymentsLoading label="Loading past sends..." /> : null}
-        {history.error ? <InlineError error={history.error} /> : null}
-        {history.data && !history.data.items.length ? <EmptyNote>Nothing sent by hand yet.</EmptyNote> : null}
+      {history.error ? <div className="mt-6"><InlineError error={history.error} /></div> : null}
+      {history.data?.items.length ? (
+      <Panel icon={<History size={14} />} kicker="History" title="Past Sends" description="Every message sent by hand: to whom, how many, and whether it went to the test phones or to parents. Each message's ticks are on the Message Log, under Sent By Hand.">
         {history.data?.items.length ? (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
             <table className="w-full min-w-[720px] text-left text-sm">
@@ -538,6 +565,7 @@ export function WhatsAppSendPanel() {
           </div>
         ) : null}
       </Panel>
+      ) : null}
 
       <SendTemplateDialog
         item={sending}

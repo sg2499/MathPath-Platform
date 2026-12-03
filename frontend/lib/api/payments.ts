@@ -965,7 +965,6 @@ export async function revokePayLink(linkId: string): Promise<{ link: PayLink }> 
 
 export type PaymentsHome = {
   today: string;
-  dayClose: HomeDayClose;
   billing: HomeBilling;
   followUps: HomeFollowUps;
   insights: HomeInsights;
@@ -1017,109 +1016,11 @@ export async function searchPayments(q: string): Promise<PaymentsSearchResult> {
 
 
 // ---------------------------------------------------------------------------
-// 2026-10-09 (Payments revamp R2): Quick Pay and Day Close.
+// 2026-10-09 (Payments revamp R2): Quick Pay. (Day Close removed 2026-12-03.)
 // ---------------------------------------------------------------------------
-
-export type DayCloseState = "OPEN" | "CLOSED" | "REOPENED";
-
-export type DayFigures = {
-  date: string;
-  paymentCount: number;
-  total: MoneyValue;
-  byMethod: MethodTotal[];
-  cashReceived: MoneyValue;
-  cashSpent: MoneyValue;
-  expenseCount: number;
-  openingCash: MoneyValue;
-  opening: { kept: MoneyValue; lastCloseDate: string | null; unclosed: MoneyValue; unclosedDays: string[] };
-  cashMovement: MoneyValue;
-  expectedCash: MoneyValue;
-  byStaff: (MoneyValue & { name: string; paymentCount: number; cash: MoneyValue })[];
-  byCentre: (MoneyValue & { name: string; paymentCount: number; cash: MoneyValue })[];
-};
-
-export type DayCloseRecord = {
-  closeId: string;
-  status: "CLOSED" | "REOPENED";
-  expected: DayFigures;
-  expectedCash: MoneyValue;
-  countedCash: MoneyValue;
-  difference: MoneyValue;
-  openingCash: MoneyValue;
-  handedOver: MoneyValue;
-  handoverTo: string | null;
-  keptInDrawer: MoneyValue;
-  note: string | null;
-  closeCount: number;
-  closedByName: string | null;
-  closedAt: string | null;
-  reopenedByName: string | null;
-  reopenedAt: string | null;
-  reopenReason: string | null;
-  changedAfterClose: boolean;
-  changes: { totalAtClose: MoneyValue; totalNow: MoneyValue; cashAtClose: MoneyValue; cashNow: MoneyValue; openingChanged: boolean; openingAtClose: MoneyValue; openingNow: MoneyValue } | null;
-};
-
-export type DaySummary = {
-  date: string;
-  isToday: boolean;
-  figures: DayFigures;
-  close: DayCloseRecord | null;
-  state: DayCloseState;
-  history: PaymentAuditEntry[];
-};
-
-export type RecentDay = {
-  date: string;
-  isToday: boolean;
-  paymentCount: number;
-  total: MoneyValue;
-  expectedCash: MoneyValue;
-  state: DayCloseState;
-  countedCash: MoneyValue | null;
-  difference: MoneyValue | null;
-  handedOver: MoneyValue | null;
-  cashMovement: MoneyValue;
-  closedByName: string | null;
-  closedAt: string | null;
-  changedAfterClose: boolean;
-};
-
-export type HomeDayClose = {
-  today: string;
-  todayState: DayCloseState;
-  todayChangedAfterClose: boolean;
-  expectedCash: MoneyValue;
-  pendingDays: { date: string; state: DayCloseState; changedAfterClose: boolean; total: MoneyValue }[];
-};
 
 export async function getQuickPayDefaults(): Promise<{ lastMethod: PaymentMethodCode | null }> {
   const { data } = await api.get("/admin/payments/quick-pay/defaults");
-  return data;
-}
-
-export async function getDaySummary(date?: string): Promise<DaySummary> {
-  const { data } = await api.get<DaySummary>("/admin/payments/day-close", { params: date ? { date } : {} });
-  return data;
-}
-
-export async function getRecentDays(): Promise<{ today: string; days: RecentDay[] }> {
-  const { data } = await api.get("/admin/payments/day-close/recent");
-  return data;
-}
-
-export async function closeDay(payload: { date: string; countedCashPaise: number; note?: string | null; handedOverPaise?: number; handoverTo?: string | null }): Promise<DaySummary> {
-  const { data } = await api.post<DaySummary>("/admin/payments/day-close", payload);
-  return data;
-}
-
-export async function reopenDay(date: string, reason: string): Promise<DaySummary> {
-  const { data } = await api.post<DaySummary>(`/admin/payments/day-close/${encodeURIComponent(date)}/reopen`, { reason });
-  return data;
-}
-
-export async function downloadDayClosePdf(date: string): Promise<Blob> {
-  const { data } = await api.get(`/admin/payments/day-close/${encodeURIComponent(date)}/pdf`, { responseType: "blob" });
   return data;
 }
 
@@ -1179,7 +1080,7 @@ export type BillingMonthStudent = Omit<BillingStudent, "billingMode"> & { billin
 
 export type BillingDraft = BillingMonthStudent & {
   draftId: string;
-  status: "DRAFT" | "RELEASED" | "DROPPED";
+  status: "DRAFT" | "HELD" | "RELEASED" | "DROPPED";
   source: "AUTO" | "ADMIN";
   issue: string | null;
   advanceToApply: MoneyValue;
@@ -1189,6 +1090,8 @@ export type BillingDraft = BillingMonthStudent & {
   releasedAt: string | null;
   releasedByName: string | null;
   dropReason: string | null;
+  // 2026-12-03: why the student was held back from the month (status HELD).
+  holdReason: string | null;
   droppedAt: string | null;
   droppedByName: string | null;
   createdAt: string | null;
@@ -1212,7 +1115,7 @@ export type BillingMonth = {
     autoFromLabel: string | null;
   };
   problems: string[];
-  counts: { waiting: number; ready: number; withIssue: number; released: number; dropped: number; invoiced: number; notBilled: number; exempt: number; activeStudents: number };
+  counts: { waiting: number; ready: number; withIssue: number; released: number; dropped: number; held: number; invoiced: number; notBilled: number; exempt: number; activeStudents: number };
   readyTotal: MoneyValue;
   readyAdvance: MoneyValue;
   drafts: BillingDraft[];
@@ -1228,9 +1131,9 @@ export type BillingReleaseResult = {
   month: BillingMonth;
 };
 
-export type HomeBilling = { period: string; periodLabel: string; waiting: number; notBilled: number; feesReady: boolean; autoDraftsEnabled: boolean; autoFromLabel: string | null };
+export type HomeBilling = { period: string; periodLabel: string; waiting: number; held: number; notBilled: number; feesReady: boolean; autoDraftsEnabled: boolean; autoFromLabel: string | null };
 
-export type StudentBillingState = RateGroupInfo & { fee: BillingFee | null; billingMode: BillingMode; billingModeLabel: string; period: string; periodLabel: string; state: "INVOICED" | "DRAFT" | "DROPPED" | "NOT_BILLED" | "EXEMPT"; invoiceNumber: string | null; dropReason: string | null };
+export type StudentBillingState = RateGroupInfo & { fee: BillingFee | null; billingMode: BillingMode; billingModeLabel: string; period: string; periodLabel: string; state: "INVOICED" | "DRAFT" | "HELD" | "DROPPED" | "NOT_BILLED" | "EXEMPT"; invoiceNumber: string | null; dropReason: string | null; holdReason?: string | null };
 
 export async function getBillingSettings(): Promise<BillingSettings> {
   const { data } = await api.get<BillingSettings>("/admin/payments/billing/settings");
@@ -1274,7 +1177,7 @@ export async function getBillingMonth(period?: string): Promise<BillingMonth> {
   return data;
 }
 
-export async function createBillingDrafts(period: string, studentIds?: string[]): Promise<{ draftsCreated: number; month: BillingMonth }> {
+export async function createBillingDrafts(period: string, studentIds?: string[]): Promise<{ draftsCreated: number; held?: number; month: BillingMonth }> {
   const { data } = await api.post(`/admin/payments/billing/month/${encodeURIComponent(period)}/drafts`, studentIds ? { studentIds } : {});
   return data;
 }
@@ -1286,6 +1189,12 @@ export async function releaseBillingDrafts(period: string, payload: { draftIds: 
 
 export async function dropBillingDraft(draftId: string, reason: string): Promise<BillingMonth> {
   const { data } = await api.post<BillingMonth>(`/admin/payments/billing/drafts/${encodeURIComponent(draftId)}/drop`, { reason });
+  return data;
+}
+
+/** 2026-12-03: bill a held-back student after all (the draft then waits to be released). */
+export async function billAnywayDraft(draftId: string): Promise<BillingMonth> {
+  const { data } = await api.post<BillingMonth>(`/admin/payments/billing/drafts/${encodeURIComponent(draftId)}/bill-anyway`);
   return data;
 }
 

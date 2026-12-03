@@ -2,7 +2,7 @@
 
 // 2026-10-08 (Payments Phase 4): Reports > Collections -- money received in a
 // period, by method, by staff and by day, with every payment, a summary PDF
-// (the day-close sheet for a single day) and Excel. Counts the money that
+// (the day summary for a single day) and Excel. Counts the money that
 // came in by each method, from payments that are not cancelled.
 import { HeroSearch } from "@/components/payments/CommandPalette";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -71,7 +71,7 @@ export function CollectionsReportPanel() {
   const settingsQuery = useQuery({ queryKey: ["admin", "payments", "settings"], queryFn: getPaymentSettings, enabled: ready });
   const data = query.data;
   const singleDay = from === to;
-  const pdf = useMutation({ mutationFn: () => downloadCollectionsPdf(filters), onSuccess: (blob) => saveBlob(blob, `MathPath-${singleDay ? "Day-Close" : "Collections"}-${from}${singleDay ? "" : `-to-${to}`}.pdf`) });
+  const pdf = useMutation({ mutationFn: () => downloadCollectionsPdf(filters), onSuccess: (blob) => saveBlob(blob, `MathPath-${singleDay ? "Day-Summary" : "Collections"}-${from}${singleDay ? "" : `-to-${to}`}.pdf`) });
   const excel = useMutation({ mutationFn: () => downloadCollectionsExcel(filters), onSuccess: (blob) => saveBlob(blob, `MathPath-Collections-${from}${singleDay ? "" : `-to-${to}`}.xlsx`) });
 
   if (!ready) return null;
@@ -108,7 +108,7 @@ export function CollectionsReportPanel() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="math-button-primary whitespace-nowrap" disabled={pdf.isPending || !data} onClick={() => pdf.mutate()}>
-              {pdf.isPending ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}{singleDay ? "Day-Close PDF" : "Summary PDF"}
+              {pdf.isPending ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}{singleDay ? "Day Summary PDF" : "Summary PDF"}
             </button>
             <button type="button" className="math-button-secondary whitespace-nowrap" disabled={excel.isPending || !data?.paymentCount} onClick={() => excel.mutate()}>
               {excel.isPending ? <Loader2 size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />}Excel

@@ -199,6 +199,27 @@ def BuildComponents(Db: Session, Row: WhatsAppMessage, Client: wa_client.Client)
     return Components
 
 
+def _ClockStart(Row: WhatsAppMessage, Now: datetime) -> datetime:
+    """When the 24-hour give-up clock started: queued, or the last Send Again."""
+    try:
+        Retried = json.loads(Row.params_json or "{}").get("_retried_at")
+        if Retried:
+            return _Aware(datetime.fromisoformat(Retried)) or Now
+    except (ValueError, TypeError):
+        pass
+    return _Aware(Row.created_at) or Now
+
+
+def SendBy(Row: WhatsAppMessage) -> datetime | None:
+    """The latest a message may still go (2026-12-03: the 9 pm practice sheet
+    message is pointless after midnight), from its "_send_by" field."""
+    try:
+        Value = json.loads(Row.params_json or "{}").get("_send_by")
+        return _Aware(datetime.fromisoformat(Value)) if Value else None
+    except (ValueError, TypeError):
+        return None
+
+
 def _MarkNotOnWhatsApp(Db: Session, Number: str, Reason: str) -> None:
     for Item in Db.query(WhatsAppNumber).filter(WhatsAppNumber.e164 == Number).all():
         Item.on_whatsapp = "NO"
@@ -219,7 +240,7 @@ def _SendOne(Db: Session, Row: WhatsAppMessage, Client: wa_client.Client, Now: d
     except wa_client.WhatsAppError as Exc:
         Row.error_code = (Exc.code or "")[:20] or None
         Row.error_text = str(Exc)[:1000]
-        GaveUp = Now - (_Aware(Row.created_at) or Now) >= GIVE_UP_AFTER
+        GaveUp = Now - _ClockStart(Row, Now) >= GIVE_UP_AFTER
         if Exc.permanent or Exc.code == "ONLINE_PAYMENTS_OFF" or GaveUp:
             Row.status = "FAILED"
             Row.failed_at = Now
@@ -270,11 +291,20 @@ def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetim
         States = {State.name: State for State in Db.query(WhatsAppTemplateState).all()}
         for Row in Due:
             Template = wa_templates.Effective(Db, Row.template) or wa_templates.BY_NAME.get(Row.template)
+            Deadline = SendBy(Row)
+            if Deadline is not None and Now > Deadline:
+                Row.status = "FAILED"
+                Row.failed_at = Now
+                Row.error_code = "TOO_LATE"
+                Row.error_text = "Not sent: it could not go before its cut-off time, and would be out of date now."
+                Row.next_attempt_at = None
+                Db.commit()
+                continue
             State = States.get(Row.template)
             if State is not None and State.status in REVIEW_STATUSES:
                 # Meta is reviewing an edit of this template: the message waits
                 # for the new wording (usually minutes), and gives up after a day.
-                if Now - (_Aware(Row.created_at) or Now) >= GIVE_UP_AFTER:
+                if Now - _ClockStart(Row, Now) >= GIVE_UP_AFTER:
                     Row.status = "FAILED"
                     Row.failed_at = Now
                     Row.error_code = "IN_REVIEW"

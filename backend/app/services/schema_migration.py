@@ -1801,20 +1801,6 @@ def ensure_payments_foundation() -> None:
             with engine.begin() as connection:
                 connection.execute(text(f"ALTER TABLE payment_invoices ADD COLUMN {if_not_exists}discount_paise INTEGER NOT NULL DEFAULT 0"))
 
-    # 2026-10-11 (Payments review): Day Close carries the drawer over and
-    # records cash handed over or banked at close.
-    if "payment_day_closes" in inspector.get_table_names():
-        existing = {column["name"] for column in inspector.get_columns("payment_day_closes")}
-        if_not_exists = "" if engine.dialect.name == "sqlite" else "IF NOT EXISTS "
-        for name, ddl in (
-            ("opening_cash_paise", "INTEGER"),
-            ("handed_over_paise", "INTEGER NOT NULL DEFAULT 0"),
-            ("handover_to", "VARCHAR(200)"),
-        ):
-            if name not in existing:
-                with engine.begin() as connection:
-                    connection.execute(text(f"ALTER TABLE payment_day_closes ADD COLUMN {if_not_exists}{name} {ddl}"))
-
     ensure_billing_rates_columns()
     ensure_billing_release2_columns()
 
@@ -2035,3 +2021,44 @@ def ensure_pay_details_columns() -> None:
     if "payment_collect_accounts" in tables:
         with engine.begin() as connection:
             connection.execute(text("DROP TABLE IF EXISTS payment_collect_accounts" if sqlite else "DROP TABLE IF EXISTS payment_collect_accounts CASCADE"))
+
+
+def ensure_whatsapp_log_and_billing_holds() -> None:
+    """2026-12-03: the Message Log shows one row per event, automatic monthly
+    drafts can be held back, and Close Out Day is gone.
+
+    * whatsapp_messages.event_key: the event a message belongs to (its
+      dedupe key without the number). Filled for older rows here.
+    * payment_invoice_drafts.hold_reason: why a student's monthly draft is
+      held (status HELD).
+    * payment_day_closes is dropped (Close Out Day removed)."""
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    sqlite = engine.dialect.name == "sqlite"
+    if_not_exists = "" if sqlite else "IF NOT EXISTS "
+    if "whatsapp_messages" in tables:
+        existing = {column["name"] for column in inspector.get_columns("whatsapp_messages")}
+        if "event_key" not in existing:
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE whatsapp_messages ADD COLUMN {if_not_exists}event_key VARCHAR(200)"))
+        with engine.begin() as connection:
+            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_whatsapp_messages_event_key ON whatsapp_messages (event_key)"))
+            Rows = connection.execute(text("SELECT id, dedupe_key, to_e164 FROM whatsapp_messages WHERE event_key IS NULL")).fetchall()
+            for Id, Key, Number in Rows:
+                connection.execute(text("UPDATE whatsapp_messages SET event_key = :key WHERE id = :id"), {"key": MessageEventKey(Key, Number), "id": Id})
+    if "payment_invoice_drafts" in tables:
+        existing = {column["name"] for column in inspector.get_columns("payment_invoice_drafts")}
+        if "hold_reason" not in existing:
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE payment_invoice_drafts ADD COLUMN {if_not_exists}hold_reason TEXT"))
+    if "payment_day_closes" in tables:
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE IF EXISTS payment_day_closes" if sqlite else "DROP TABLE IF EXISTS payment_day_closes CASCADE"))
+
+
+def MessageEventKey(DedupeKey: str | None, Number: str | None) -> str:
+    """'invoice:<id>:+9198...' -> 'invoice:<id>'. A key that does not end in
+    the number (a Send A Test) is its own event."""
+    Key = str(DedupeKey or "")
+    Suffix = f":{Number}" if Number else ""
+    return (Key[: -len(Suffix)] if Suffix and Key.endswith(Suffix) else Key)[:200]
