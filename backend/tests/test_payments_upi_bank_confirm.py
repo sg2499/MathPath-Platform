@@ -154,25 +154,21 @@ def test_confirming_makes_a_normal_receipt_for_the_ticked_invoice():
     assert audit.action == "CREATE"
 
 
-def test_more_than_the_invoice_pays_the_others_oldest_first_then_advance():
+def test_only_the_full_balance_is_accepted():
+    """2026-12-03: no part payments, nothing spilt onto other invoices or kept
+    as advance. The full amount by bank transfer is fine."""
     db, admin = _setup()
     first, second = _invoices(db)
-    total = rec.InvoiceBalance(first) + rec.InvoiceBalance(second)
-    result = confirm.ConfirmPayments(db, Rows=[_row(second, total + 50000, "N123456789", method="BANK_TRANSFER")], Actor=admin)
-    assert result["results"][0]["advanceDisplay"] == "₹500.00"
+    for amount, reference in ((30000, "UTR30000"), (rec.InvoiceBalance(second) + 50000, "N123456789")):
+        result = confirm.ConfirmPayments(db, Rows=[_row(second, amount, reference, method="BANK_TRANSFER")], Actor=admin)["results"][0]
+        assert not result["ok"] and result["code"] == "AMOUNT_NOT_FULL" and "Record Payment" in result["message"]
+    assert not _receipts(db)
+    paid = confirm.ConfirmPayments(db, Rows=[_row(second, rec.InvoiceBalance(second), "N123456789", method="BANK_TRANSFER")], Actor=admin)["results"][0]
+    assert paid["ok"] and paid["advanceDisplay"] is None
     db.refresh(first)
     db.refresh(second)
-    assert first.status == second.status == "PAID"
-    assert rec.StudentAdvanceBalance(db, "s1") == 50000
+    assert (first.status, second.status) == ("PENDING", "PAID")
     assert rec.GetPayment(db, _receipts(db)[-1].id)["paidHow"] == "Paid by bank transfer"
-
-
-def test_part_payment_leaves_the_invoice_part_paid():
-    db, admin = _setup()
-    first, _ = _invoices(db)
-    confirm.ConfirmPayments(db, Rows=[_row(first, 30000, "UTR30000")], Actor=admin)
-    db.refresh(first)
-    assert first.status == "PART_PAID" and first.paid_paise == 30000
 
 
 def test_several_students_at_once_and_one_bad_row_does_not_stop_the_rest():
@@ -193,10 +189,10 @@ def test_several_students_at_once_and_one_bad_row_does_not_stop_the_rest():
 def test_a_double_click_records_once_and_a_reused_reference_is_refused():
     db, admin = _setup()
     first, second = _invoices(db)
-    row = _row(first, 30000, "UTR 7777")
+    row = _row(first, rec.InvoiceBalance(first), "UTR 7777")
     assert confirm.ConfirmPayments(db, Rows=[row], Actor=admin)["results"][0]["replayed"] is False
     assert confirm.ConfirmPayments(db, Rows=[row], Actor=admin)["results"][0]["replayed"] is True
-    again = confirm.ConfirmPayments(db, Rows=[_row(second, 30000, "utr7777", key="confirm-other-key")], Actor=admin)["results"][0]
+    again = confirm.ConfirmPayments(db, Rows=[_row(second, rec.InvoiceBalance(second), "utr7777", key="confirm-other-key")], Actor=admin)["results"][0]
     assert not again["ok"] and again["code"] == "REFERENCE_ALREADY_USED" and "MP-MRCPT-631" in again["message"]
     assert len(_receipts(db)) == 1
 
@@ -204,9 +200,11 @@ def test_a_double_click_records_once_and_a_reused_reference_is_refused():
 def test_a_cancelled_receipt_frees_its_reference():
     db, admin = _setup()
     first, _ = _invoices(db)
-    paid = confirm.ConfirmPayments(db, Rows=[_row(first, 30000, "UTR555")], Actor=admin)["results"][0]
+    full = rec.InvoiceBalance(first)
+    paid = confirm.ConfirmPayments(db, Rows=[_row(first, full, "UTR555")], Actor=admin)["results"][0]
     rec.CancelPayment(db, PaymentId=paid["paymentId"], Reason="Wrong student", Actor=admin)
-    assert confirm.ConfirmPayments(db, Rows=[_row(first, 30000, "UTR555", key="confirm-again-555")], Actor=admin)["results"][0]["ok"]
+    db.refresh(first)
+    assert confirm.ConfirmPayments(db, Rows=[_row(first, full, "UTR555", key="confirm-again-555")], Actor=admin)["results"][0]["ok"]
 
 
 def test_rows_are_checked():
@@ -221,13 +219,13 @@ def test_rows_are_checked():
     results = confirm.ConfirmPayments(db, Rows=[
         _row(first, 100, "R1", method="CASH"),
         _row(first, 0, "R2"),
-        _row(first, 100, "R3", date="2099-01-01"),
+        _row(first, rec.InvoiceBalance(first), "R3", date="2099-01-01"),
     ], Actor=admin)["results"]
     assert [r["code"] for r in results] == ["METHOD_INVALID", "AMOUNT_ZERO", "DATE_IN_FUTURE"]
     assert not any(r["ok"] for r in results) and not _receipts(db)
     paid = confirm.ConfirmPayments(db, Rows=[_row(first, rec.InvoiceBalance(first), "R4")], Actor=admin)["results"][0]
     assert paid["ok"]
-    late = confirm.ConfirmPayments(db, Rows=[_row(first, 100, "R5")], Actor=admin)["results"][0]
+    late = confirm.ConfirmPayments(db, Rows=[_row(first, rec.InvoiceBalance(first) or 100, "R5")], Actor=admin)["results"][0]
     assert late["code"] == "INVOICE_NOT_UNPAID"
 
 
@@ -238,11 +236,12 @@ def test_office_can_record_a_bank_transfer_by_hand_with_its_utr():
     db, admin = _setup()
     first, _ = _invoices(db)
     with pytest.raises(HTTPException) as caught:
-        rec.RecordPayment(db, StudentId="s1", Request={"allocations": [{"invoiceId": first.id, "amountPaise": 10000}], "methods": [{"method": "BANK_TRANSFER", "amountPaise": 10000}]},
+        rec.RecordPayment(db, StudentId="s1", Request={"allocations": [{"invoiceId": first.id, "amountPaise": rec.InvoiceBalance(first)}], "methods": [{"method": "BANK_TRANSFER", "amountPaise": rec.InvoiceBalance(first)}]},
                           IdempotencyKey="bt-hand-00001", Actor=admin)
     assert _code(caught) == "REFERENCE_REQUIRED"
-    paid = rec.RecordPayment(db, StudentId="s1", Request={"allocations": [{"invoiceId": first.id, "amountPaise": 10000}],
-                                          "methods": [{"method": "BANK_TRANSFER", "amountPaise": 10000, "reference": "NEFT N123"}]},
+    full = rec.InvoiceBalance(first)
+    paid = rec.RecordPayment(db, StudentId="s1", Request={"allocations": [{"invoiceId": first.id, "amountPaise": full}],
+                                          "methods": [{"method": "BANK_TRANSFER", "amountPaise": full, "reference": "NEFT N123"}]},
                              IdempotencyKey="bt-hand-00002", Actor=admin)
     assert paid["methods"][0]["methodLabel"] == "Bank Transfer" and paid["paidHow"] == "Paid by bank transfer"
 

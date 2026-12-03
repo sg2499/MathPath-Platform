@@ -9,8 +9,9 @@
 // counted.
 // New Admission: the same screen, starting from the admission package
 // (Registration + first month's tuition + the level's book + the free kit
-// at ₹0). It is raised only with a payment (part payment is fine) and only
-// once per student; the invoice date becomes the admission date.
+// at ₹0). It is raised only with its payment and only once per student; the
+// invoice date becomes the admission date. 2026-12-03: a payment taken with
+// an invoice is the invoice's whole total (no part payments, no advance).
 //
 // The totals come from the server's preview, so what is shown is exactly
 // what will be raised.
@@ -176,7 +177,6 @@ export function NewInvoicePanel({ mode }: { mode: Mode }) {
   const [methods, setMethods] = useState<MethodRow[]>([{ key: RowKey(), method: "CASH", amount: "", reference: "" }]);
   const [paymentDate, setPaymentDate] = useState(today);
   const [payBy, setPayBy] = useState("");
-  const [keepAdvance, setKeepAdvance] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(NewKey);
   const [done, setDone] = useState<CreatedInvoice | null>(null);
   const [touched, setTouched] = useState(false);
@@ -254,7 +254,6 @@ export function NewInvoicePanel({ mode }: { mode: Mode }) {
                 paymentDate,
                 payBy: payBy.trim() || null,
                 methods: methods.filter((row) => (ParsePaise(row.amount) ?? 0) > 0).map((row) => ({ method: row.method, amountPaise: ParsePaise(row.amount) ?? 0, reference: row.reference.trim() || null })),
-                keepAdvance,
               }
             : null,
       }
@@ -293,7 +292,6 @@ export function NewInvoicePanel({ mode }: { mode: Mode }) {
     setApprovedBy("");
     setMethods([{ key: RowKey(), method: "CASH", amount: "", reference: "" }]);
     setPayBy("");
-    setKeepAdvance(false);
     setTakePayment(admission);
     setIdempotencyKey(NewKey());
     setTouched(false);
@@ -306,8 +304,10 @@ export function NewInvoicePanel({ mode }: { mode: Mode }) {
   const stock = stockQuery.data;
   const needsReason = Boolean(preview?.hasDiscount);
   const paymentShort = admission && preview && preview.totalPaise > 0 && methodTotal <= 0;
+  // 2026-12-03: paid in full or not at all.
+  const paymentNotFull = Boolean(takePayment && preview && methodTotal > 0 && methodTotal !== preview.totalPaise);
   const blocked = Boolean(preview?.problems.length);
-  const canCreate = Boolean(draft && draftLines.length && preview && !blocked && methodsValid && (!needsReason || discountReason.trim()) && !paymentShort && !createMutation.isPending);
+  const canCreate = Boolean(draft && draftLines.length && preview && !blocked && methodsValid && (!needsReason || discountReason.trim()) && !paymentShort && !paymentNotFull && !createMutation.isPending);
   const existing = admission ? template?.existingAdmission : null;
 
   const submit = () => {
@@ -563,16 +563,13 @@ export function NewInvoicePanel({ mode }: { mode: Mode }) {
                         <input className="math-input" value={payBy} onChange={(event) => setPayBy(event.target.value)} placeholder="e.g. mother" />
                       </label>
                     </div>
-                    {preview && methodTotal > preview.totalPaise ? (
-                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-600 dark:text-slate-300">
-                        <input type="checkbox" className="h-4 w-4" checked={keepAdvance} onChange={(event) => setKeepAdvance(event.target.checked)} />
-                        Keep the extra as the student&apos;s advance
-                      </label>
+                    {preview && paymentNotFull ? (
+                      <p className="text-xs font-bold text-rose-600 dark:text-rose-300">The payment must be the invoice&apos;s full {preview.totalDisplay}. Part payments are not accepted.</p>
                     ) : null}
                     {touched && paymentShort ? <p className="text-xs font-bold text-rose-600 dark:text-rose-300">An admission is raised when the payment is received. Enter the amount paid.</p> : null}
                   </div>
                 ) : (
-                  <p className="mt-3 text-sm font-semibold text-slate-500 dark:text-slate-400">The invoice is raised unpaid. Any advance the student holds is used on it.</p>
+                  <p className="mt-3 text-sm font-semibold text-slate-500 dark:text-slate-400">The invoice is raised unpaid, to be paid in full later.</p>
                 )}
               </section>
             ) : null}

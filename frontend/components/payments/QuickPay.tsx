@@ -2,15 +2,15 @@
 
 // 2026-10-09 (Payments revamp R2): Quick Pay, the 15-second counter payment.
 // Pick the student (or arrive with one from the side panel, search or Dues):
-// their unpaid invoices are ticked oldest first, the amount is filled in, and
-// the method is the one you used last. Paying less covers the oldest invoices
-// first; paying more keeps the extra as the student's advance (said plainly
-// before you press Record). Split methods, a discount, a different receiver or
-// a note are under "More options", which opens the full Record Payment form.
+// their unpaid invoices are ticked oldest first and the method is the one you
+// used last. 2026-12-03: each ticked invoice is paid in full, so the amount is
+// the total of the ticked invoices and is not typed (no part payments, no
+// advance). Split methods, a discount, a different receiver or a note are
+// under "More options", which opens the full Record Payment form.
 // After saving, the success screen offers the receipt.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, CheckCircle2, Download, Eye, HandCoins, Loader2, PiggyBank, Search, SlidersHorizontal, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Download, Eye, HandCoins, Loader2, Search, SlidersHorizontal, UserRound } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -63,21 +63,6 @@ function NewKey(): string {
     // fall through
   }
   return `qp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
-
-/** "" -> 0; "1,100.5" -> 110050; invalid -> null. */
-function ParsePaise(raw: string): number | null {
-  const text = raw.replace(/[,₹\s]/g, "");
-  if (!text) return 0;
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
-  const [whole, fraction = ""] = text.split(".");
-  const paise = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
-  return paise > 10_00_000 * 100 ? null : paise;
-}
-
-function ToRupees(paise: number): string {
-  if (!paise) return "";
-  return paise % 100 ? (paise / 100).toFixed(2) : String(paise / 100);
 }
 
 // Six one-tap methods (an even 3 x 2 / 2 x 3 grid); "Others" and split
@@ -234,8 +219,6 @@ function QuickPayForm({
     [account]
   );
   const [ticked, setTicked] = useState<Set<string> | null>(null);
-  const [amount, setAmount] = useState("");
-  const [amountTouched, setAmountTouched] = useState(false);
   const [method, setMethod] = useState<PaymentMethodCode | null>(null);
   const [reference, setReference] = useState("");
   const [paymentDate, setPaymentDate] = useState(today);
@@ -253,27 +236,14 @@ function QuickPayForm({
 
   const chosen = invoices.filter((row) => ticked?.has(row.invoiceId));
   const tickedTotal = chosen.reduce((sum, row) => sum + row.balancePaise, 0);
-  useEffect(() => {
-    if (!amountTouched) setAmount(ToRupees(tickedTotal));
-  }, [tickedTotal, amountTouched]);
-
-  const received = ParsePaise(amount);
-  // Oldest first: what each ticked invoice gets from the amount.
-  const plan = useMemo(() => {
-    let left = received ?? 0;
-    return chosen.map((row) => {
-      const pay = Math.min(left, row.balancePaise);
-      left -= pay;
-      return { invoice: row, pay };
-    });
-  }, [chosen, received]);
-  const applied = plan.reduce((sum, line) => sum + line.pay, 0);
-  const extra = Math.max(0, (received ?? 0) - applied);
+  // Each ticked invoice is paid in full.
+  const received = tickedTotal;
+  const plan = chosen.map((row) => ({ invoice: row, pay: row.balancePaise }));
+  const applied = received;
   const chip = METHOD_CHIPS.find((item) => item.value === method);
 
   const problems: string[] = [];
-  if (received === null) problems.push("Enter a valid amount, like 1100 or 1100.50.");
-  else if (!received) problems.push("Enter the amount received.");
+  if (!chosen.length) problems.push("Tick the invoices being paid. Each one is paid in full.");
   if (chip?.needsReference && !reference.trim()) problems.push(`Enter the ${chip.label} reference number.`);
   if (!paymentDate || paymentDate > today) problems.push("The payment date cannot be in the future.");
 
@@ -285,8 +255,7 @@ function QuickPayForm({
         paymentDate,
         payBy: account?.student.parentName ?? null,
         allocations: plan.filter((line) => line.pay > 0).map((line) => ({ invoiceId: line.invoice.invoiceId, amountPaise: line.pay, discountPaise: 0 })),
-        methods: [{ method: method ?? "CASH", amountPaise: received ?? 0, reference: reference.trim() || null }],
-        keepAdvance: extra > 0,
+        methods: [{ method: method ?? "CASH", amountPaise: received, reference: reference.trim() || null }],
       }),
     onSuccess: (payment) => account && onSaved(payment, account, applied),
   });
@@ -343,14 +312,12 @@ function QuickPayForm({
             </div>
             {invoices.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-4 text-sm font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Nothing is due. Money received now is kept as advance for this student&apos;s next invoices.
+                Nothing is due, so there is nothing to record. Raise the invoice first, then record its payment in full.
               </p>
             ) : (
               <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
                 {invoices.map((row) => {
                   const isTicked = Boolean(ticked?.has(row.invoiceId));
-                  const pay = plan.find((line) => line.invoice.invoiceId === row.invoiceId)?.pay ?? 0;
-                  const part = isTicked && pay < row.balancePaise;
                   return (
                     <li key={row.invoiceId}>
                       <label className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 transition ${isTicked ? "border-cyan-200 bg-cyan-50/60 dark:border-cyan-900/60 dark:bg-cyan-950/20" : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/60"}`}>
@@ -373,7 +340,6 @@ function QuickPayForm({
                         </span>
                         <span className="shrink-0 text-right tabular-nums">
                           <span className="block text-sm font-black text-slate-900 dark:text-white">{row.balanceDisplay}</span>
-                          {part ? <span className="block text-xs font-bold text-amber-700 dark:text-amber-300">{pay ? `${FormatRupees(pay)} now` : "not covered"}</span> : null}
                         </span>
                       </label>
                     </li>
@@ -384,16 +350,11 @@ function QuickPayForm({
           </section>
 
           <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label="Amount And Method">
-            <label className="grid gap-1.5">
-              <span className="text-sm font-black text-slate-900 dark:text-white">Amount Received (₹)</span>
-              <input
-                className="math-input text-lg font-black tabular-nums"
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => { setAmount(event.target.value); setAmountTouched(true); }}
-                aria-invalid={tried && (received === null || !received)}
-              />
-            </label>
+            <div className="grid gap-1.5">
+              <span className="text-sm font-black text-slate-900 dark:text-white">Amount Received</span>
+              <span className="math-input flex items-center text-lg font-black tabular-nums">{FormatRupees(received)}</span>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">The ticked invoices, each paid in full. Part payments are not accepted.</span>
+            </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="How It Was Paid">
               {METHOD_CHIPS.map((item) => {
                 const selected = method === item.value;
@@ -421,15 +382,9 @@ function QuickPayForm({
 
           <div className="grid gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-sm dark:bg-slate-900/60">
             <div className="flex items-center justify-between gap-3">
-              <span className="font-bold text-slate-600 dark:text-slate-300">Applied To Invoices</span>
+              <span className="font-bold text-slate-600 dark:text-slate-300">Paid In Full</span>
               <span className="font-black tabular-nums text-slate-900 dark:text-white">{FormatRupees(applied)}</span>
             </div>
-            {extra > 0 ? (
-              <div className="flex items-center justify-between gap-3 text-violet-800 dark:text-violet-200">
-                <span className="flex items-center gap-1.5 font-bold"><PiggyBank size={15} />Kept As Advance</span>
-                <span className="font-black tabular-nums">{FormatRupees(extra)}</span>
-              </div>
-            ) : null}
             <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800">
               <span className="font-bold text-slate-600 dark:text-slate-300">Still Due After This</span>
               <span className="font-black tabular-nums text-slate-900 dark:text-white">{FormatRupees(Math.max(0, account.totals.duePaise - applied))}</span>

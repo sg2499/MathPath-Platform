@@ -56,7 +56,6 @@ const STATUS_TABS: { key: string; label: string }[] = [
   { key: "ALL", label: "All" },
   { key: "UNPAID", label: "Unpaid" },
   { key: "OVERDUE", label: "Overdue" },
-  { key: "PART_PAID", label: "Part-paid" },
   { key: "PAID", label: "Paid" },
   { key: "CANCELLED", label: "Cancelled" },
 ];

@@ -210,6 +210,17 @@ def _ClockStart(Row: WhatsAppMessage, Now: datetime) -> datetime:
     return _Aware(Row.created_at) or Now
 
 
+def _InvoiceSettled(Db: Session, Row: WhatsAppMessage) -> bool:
+    """An "invoice issued" message whose invoice is cancelled or already paid."""
+    if Row.template != "invoice_issued" or Row.document_kind != "INVOICE" or not Row.document_ref_id:
+        return False
+    from app.models.payments import PaymentInvoice
+    from app.services.payments.receipts_service import InvoiceBalance
+
+    Invoice = Db.get(PaymentInvoice, Row.document_ref_id)
+    return Invoice is None or Invoice.status == "CANCELLED" or InvoiceBalance(Invoice) <= 0
+
+
 def SendBy(Row: WhatsAppMessage) -> datetime | None:
     """The latest a message may still go (2026-12-03: the 9 pm practice sheet
     message is pointless after midnight), from its "_send_by" field."""
@@ -291,6 +302,12 @@ def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetim
         States = {State.name: State for State in Db.query(WhatsAppTemplateState).all()}
         for Row in Due:
             Template = wa_templates.Effective(Db, Row.template) or wa_templates.BY_NAME.get(Row.template)
+            if _InvoiceSettled(Db, Row):
+                # 2026-12-03: paid or cancelled while its message waited: it
+                # is not sent at all.
+                Db.delete(Row)
+                Db.commit()
+                continue
             Deadline = SendBy(Row)
             if Deadline is not None and Now > Deadline:
                 Row.status = "FAILED"

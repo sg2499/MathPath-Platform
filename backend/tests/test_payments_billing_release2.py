@@ -47,6 +47,9 @@ from app.services.payments import receipts_service as rec
 from app.services.payments import setup_service as setup
 from tests.test_payments_phase2_invoices import ADDED_BEFORE_CUTOFF, _code, _session
 
+# 2026-12-03: these build old-style history (part payments, advance) on purpose.
+pytestmark = pytest.mark.usefixtures("old_style_payments")
+
 TODAY = {"value": date(2026, 12, 1)}
 KEY = (f"r2-key-{n:08d}" for n in count(1))
 

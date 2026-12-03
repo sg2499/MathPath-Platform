@@ -1,11 +1,12 @@
 "use client";
 
 // 2026-10-08 (Payments Phase 3): Record Payment / Edit Payment.
-// Tick the invoices being paid (the amount fills in, oldest first, and can be
-// changed for a part-payment), add how the money came in (split methods with
-// references), an optional discount with a reason, and optionally keep money
-// beyond what is due as the student's advance. The live summary shows the
-// due before and after. The server re-checks everything.
+// Tick the invoices being paid, add how the money came in (split methods with
+// references) and an optional discount with a reason. 2026-12-03 (Shailesh:
+// "either the parent pays it completely or does not"): each ticked invoice is
+// paid in full, so its amount is not typed; the money received must be
+// exactly the total due on the ticked invoices (no part payments, nothing
+// kept as advance). The server re-checks everything.
 import { FieldLabel, InlineError, PaymentsDialog } from "@/components/payments/PaymentsUi";
 import {
   COUNTER_METHODS,
@@ -22,7 +23,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type Row = { checked: boolean; pay: string; discount: string };
+type Row = { checked: boolean; discount: string };
 type MethodRow = { method: PaymentMethodCode; amount: string; reference: string };
 
 function TodayInIndia(): string {
@@ -116,7 +117,6 @@ export function PaymentForm({
   const [methodTouched, setMethodTouched] = useState(false);
   const [showDiscount, setShowDiscount] = useState(false);
   const [discountReason, setDiscountReason] = useState("");
-  const [keepAdvance, setKeepAdvance] = useState(false);
   const [paymentDate, setPaymentDate] = useState(today);
   const [payBy, setPayBy] = useState("");
   const [receivedBy, setReceivedBy] = useState("");
@@ -130,15 +130,12 @@ export function PaymentForm({
   useEffect(() => {
     if (!open) return;
     const next: Record<string, Row> = {};
-    choices.forEach(({ invoice, open: due }) => {
+    choices.forEach(({ invoice }) => {
       const own = ownDirect.get(invoice.invoiceId);
       if (editing) {
-        next[invoice.invoiceId] = own
-          ? { checked: true, pay: ToRupees(own.amount), discount: ToRupees(own.discount) }
-          : { checked: false, pay: "", discount: "" };
+        next[invoice.invoiceId] = own ? { checked: true, discount: ToRupees(own.discount) } : { checked: false, discount: "" };
       } else {
-        const pick = (preselectInvoiceIds ?? []).includes(invoice.invoiceId);
-        next[invoice.invoiceId] = { checked: pick, pay: pick ? ToRupees(due) : "", discount: "" };
+        next[invoice.invoiceId] = { checked: (preselectInvoiceIds ?? []).includes(invoice.invoiceId), discount: "" };
       }
     });
     setRows(next);
@@ -147,7 +144,6 @@ export function PaymentForm({
       setMethodTouched(true);
       setShowDiscount(editing.discountPaise > 0);
       setDiscountReason(editing.discountReason ?? "");
-      setKeepAdvance(editing.advancePaise > 0 || ownAdvanceUsed > 0);
       setPaymentDate(editing.paymentDate);
       setPayBy(editing.payBy ?? "");
       setReceivedBy(editing.receivedByUserId ?? "");
@@ -157,7 +153,6 @@ export function PaymentForm({
       setMethodTouched(false);
       setShowDiscount(false);
       setDiscountReason("");
-      setKeepAdvance(false);
       setPaymentDate(today);
       setPayBy(account.student.parentName ?? "");
       setReceivedBy("");
@@ -174,17 +169,18 @@ export function PaymentForm({
     if (!receivedBy && !isOnline && staffQuery.data?.currentUserId) setReceivedBy(staffQuery.data.currentUserId);
   }, [staffQuery.data, receivedBy, isOnline]);
 
+  // Each ticked invoice is paid in full: what is due, less any discount.
   const lines = choices.map(({ invoice, open: due }) => {
-    const row = rows[invoice.invoiceId] ?? { checked: false, pay: "", discount: "" };
-    const pay = row.checked ? ParsePaise(row.pay) : 0;
+    const row = rows[invoice.invoiceId] ?? { checked: false, discount: "" };
     const discount = row.checked && showDiscount ? ParsePaise(row.discount) : 0;
     const problem =
-      pay === null || discount === null
-        ? "Enter a valid amount, like 1100 or 1100.50."
-        : (pay ?? 0) + (discount ?? 0) > due
-          ? `Only ${FormatRupees(due)} is due on this invoice.`
+      discount === null
+        ? "Enter a valid discount, like 100 or 100.50."
+        : (discount ?? 0) > due
+          ? `The discount cannot be more than the ${FormatRupees(due)} due.`
           : null;
-    return { invoice, due, row, pay: pay ?? 0, discount: discount ?? 0, problem };
+    const pay = row.checked && !problem ? due - (discount ?? 0) : 0;
+    return { invoice, due, row, pay, discount: discount ?? 0, problem };
   });
   const applied = lines.reduce((sum, line) => sum + line.pay, 0);
   const discountTotal = lines.reduce((sum, line) => sum + line.discount, 0);
@@ -200,6 +196,8 @@ export function PaymentForm({
   }, [applied, methodTouched, methods]);
 
   const extra = received - applied - ownAdvanceUsed;
+  // Only an old payment that already carries advance may keep it when edited.
+  const keepAdvance = Boolean(editing && editing.advancePaise > 0 && extra > 0 && extra <= editing.advancePaise);
   const ownSettled = Array.from(ownDirect.values()).reduce((sum, value) => sum + value.amount + value.discount, 0);
   const dueBefore = account.totals.duePaise;
   const dueAfter = Math.max(0, dueBefore + ownSettled - applied - discountTotal);
@@ -213,15 +211,11 @@ export function PaymentForm({
     else if (value === 0) problems.push(`${label}: enter the amount, or remove this line.`);
     if (COUNTER_METHODS.find((item) => item.value === line.method)?.needsReference && !line.reference.trim()) problems.push(`Enter the ${label} reference number.`);
   });
-  if (!received) problems.push("Enter the amount received.");
-  if (extra < 0) {
-    problems.push(
-      ownAdvanceUsed
-        ? `${FormatRupees(ownAdvanceUsed)} of this payment's advance is already used on later invoices, so at least ${FormatRupees(applied + ownAdvanceUsed)} must be received.`
-        : `The methods add up to ${FormatRupees(received)}, but ${FormatRupees(applied)} is applied to invoices.`
-    );
+  if (!lines.some((line) => line.row.checked)) problems.push("Tick the invoices being paid. Each one is paid in full.");
+  else if (!received && applied) problems.push("Enter the amount received.");
+  if (extra !== 0 && !keepAdvance && lines.some((line) => line.row.checked)) {
+    problems.push(`The amount received must be exactly ${FormatRupees(applied + ownAdvanceUsed)}, the total due on the ticked invoices. Part payments are not accepted.`);
   }
-  if (extra > 0 && !keepAdvance) problems.push(`${FormatRupees(extra)} is more than is applied to invoices. Tick “Keep the extra as advance”, or correct the amounts.`);
   if (discountTotal > 0 && !discountReason.trim()) problems.push("Give a reason for the discount.");
   if (!paymentDate || paymentDate > today) problems.push("The payment date cannot be in the future.");
   if (editing && !reason.trim()) problems.push("Give a reason for the change.");
@@ -236,7 +230,7 @@ export function PaymentForm({
         allocations: lines.filter((line) => line.row.checked && line.pay + line.discount > 0).map((line) => ({ invoiceId: line.invoice.invoiceId, amountPaise: line.pay, discountPaise: line.discount })),
         methods: methods.map((line, index) => ({ method: line.method, amountPaise: methodValues[index] ?? 0, reference: line.reference.trim() || null })),
         discountReason: discountTotal ? discountReason.trim() : null,
-        keepAdvance: extra > 0 ? keepAdvance : false,
+        keepAdvance,
       };
       if (editing) return { payment: await editPayment(editing.paymentId, { ...payload, reason: reason.trim() }), wasEdit: true };
       return { payment: await recordPayment({ ...payload, studentId: account.student.studentId, idempotencyKey: key }), wasEdit: false };
@@ -244,17 +238,16 @@ export function PaymentForm({
     onSuccess: ({ payment, wasEdit }) => onSaved(payment, wasEdit),
   });
 
-  const setRow = (invoiceId: string, patch: Partial<Row>) => setRows((current) => ({ ...current, [invoiceId]: { ...(current[invoiceId] ?? { checked: false, pay: "", discount: "" }), ...patch } }));
-  const toggle = (invoiceId: string, due: number) => {
+  const setRow = (invoiceId: string, patch: Partial<Row>) => setRows((current) => ({ ...current, [invoiceId]: { ...(current[invoiceId] ?? { checked: false, discount: "" }), ...patch } }));
+  const toggle = (invoiceId: string) => {
     const row = rows[invoiceId];
-    if (row?.checked) setRow(invoiceId, { checked: false, pay: "", discount: "" });
-    else setRow(invoiceId, { checked: true, pay: ToRupees(due) });
+    setRow(invoiceId, row?.checked ? { checked: false, discount: "" } : { checked: true });
   };
   const allChecked = choices.length > 0 && choices.every(({ invoice }) => rows[invoice.invoiceId]?.checked);
   const toggleAll = () => {
     const next: Record<string, Row> = {};
-    choices.forEach(({ invoice, open: due }) => {
-      next[invoice.invoiceId] = allChecked ? { checked: false, pay: "", discount: "" } : { checked: true, pay: rows[invoice.invoiceId]?.checked ? rows[invoice.invoiceId].pay : ToRupees(due), discount: rows[invoice.invoiceId]?.discount ?? "" };
+    choices.forEach(({ invoice }) => {
+      next[invoice.invoiceId] = allChecked ? { checked: false, discount: "" } : { checked: true, discount: rows[invoice.invoiceId]?.discount ?? "" };
     });
     setRows(next);
   };
@@ -313,7 +306,7 @@ export function PaymentForm({
           </div>
           {!choices.length ? (
             <p className="mt-2 rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm font-semibold text-slate-500 dark:border-slate-800">
-              No unpaid invoices. Money received now is kept as advance and applied to this student&apos;s next invoices.
+              No unpaid invoices: there is nothing to record. Raise the invoice first, then record its payment in full.
             </p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-100 rounded-2xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
@@ -321,7 +314,7 @@ export function PaymentForm({
                 <li key={line.invoice.invoiceId} className={`px-4 py-3 ${line.row.checked ? "bg-cyan-50/50 dark:bg-cyan-950/20" : ""}`}>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                      <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={line.row.checked} onChange={() => toggle(line.invoice.invoiceId, line.due)} />
+                      <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={line.row.checked} onChange={() => toggle(line.invoice.invoiceId)} />
                       <span className="min-w-0">
                         <span className="block font-black text-slate-900 dark:text-white">{line.invoice.feeName}{line.invoice.periodLabel ? ` · ${line.invoice.periodLabel}` : ""}</span>
                         <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -330,11 +323,11 @@ export function PaymentForm({
                       </span>
                     </label>
                     {line.row.checked ? (
-                      <div className={`grid gap-2 sm:w-auto ${showDiscount ? "grid-cols-2 sm:w-[260px]" : "grid-cols-1 sm:w-[140px]"}`}>
-                        <label className="block">
-                          <span className="mb-1 block text-[11px] font-black text-slate-500">Pay (₹)</span>
-                          <input className="math-input px-3 text-right tabular-nums" inputMode="decimal" value={line.row.pay} onChange={(event) => setRow(line.invoice.invoiceId, { pay: event.target.value })} aria-label={`Amount paid on ${line.invoice.invoiceNumber}`} />
-                        </label>
+                      <div className={`grid items-end gap-2 sm:w-auto ${showDiscount ? "grid-cols-2 sm:w-[260px]" : "grid-cols-1 sm:w-[140px]"}`}>
+                        <div className="block text-right">
+                          <span className="mb-1 block text-[11px] font-black text-slate-500">Paid In Full (₹)</span>
+                          <span className="block rounded-xl bg-white px-3 py-2.5 text-right font-black tabular-nums text-slate-900 dark:bg-slate-950 dark:text-white" aria-label={`Amount paid on ${line.invoice.invoiceNumber}`}>{FormatRupees(line.pay)}</span>
+                        </div>
                         {showDiscount ? (
                           <label className="block">
                             <span className="mb-1 block text-[11px] font-black text-slate-500">Discount (₹)</span>
@@ -400,15 +393,6 @@ export function PaymentForm({
               );
             })}
           </ul>
-          {extra > 0 ? (
-            <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-bold text-violet-900 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-100">
-              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={keepAdvance} onChange={(event) => setKeepAdvance(event.target.checked)} />
-              <span>
-                Keep the extra {FormatRupees(extra)} as advance
-                <span className="block text-xs font-semibold opacity-80">It is applied automatically to this student&apos;s next invoices, oldest first.</span>
-              </span>
-            </label>
-          ) : null}
         </section>
 
         <section className="grid gap-4 sm:grid-cols-3">
@@ -444,11 +428,10 @@ export function PaymentForm({
 
         <section className="rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-900/60" aria-live="polite">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-[1fr_auto]">
-            <dt className="font-semibold text-slate-600 dark:text-slate-300">Due Before</dt><dd className="text-right font-bold">{FormatRupees(dueBefore)}</dd>
-            <dt className="font-semibold text-slate-600 dark:text-slate-300">Received Now</dt><dd className="text-right font-bold">{FormatRupees(received)}</dd>
-            <dt className="font-semibold text-slate-600 dark:text-slate-300">Applied To Invoices</dt><dd className="text-right font-bold">{FormatRupees(applied)}</dd>
+            <dt className="font-semibold text-slate-600 dark:text-slate-300">Total Owed</dt><dd className="text-right font-bold">{FormatRupees(dueBefore)}</dd>
+            <dt className="font-semibold text-slate-600 dark:text-slate-300">Due On Ticked Invoices</dt><dd className="text-right font-bold">{FormatRupees(applied)}</dd>
+            <dt className="font-semibold text-slate-600 dark:text-slate-300">Received Now</dt><dd className={`text-right font-bold ${received !== applied + ownAdvanceUsed && !keepAdvance ? "text-rose-600 dark:text-rose-300" : ""}`}>{FormatRupees(received)}</dd>
             {discountTotal ? (<><dt className="font-semibold text-slate-600 dark:text-slate-300">Discount</dt><dd className="text-right font-bold">{FormatRupees(discountTotal)}</dd></>) : null}
-            {extra > 0 ? (<><dt className="font-semibold text-violet-700 dark:text-violet-300">Kept As Advance</dt><dd className="text-right font-bold text-violet-700 dark:text-violet-300">{keepAdvance ? FormatRupees(extra) : "—"}</dd></>) : null}
             <div className="col-span-2 my-0.5 border-t border-slate-200 dark:border-slate-700" aria-hidden="true" />
             <dt className="font-black text-slate-900 dark:text-white">Due After</dt><dd className="text-right font-black text-slate-900 dark:text-white">{FormatRupees(dueAfter)}</dd>
           </dl>

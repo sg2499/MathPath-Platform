@@ -70,18 +70,6 @@ function RowProblem(row: Ticked, today: string): string | null {
   return null;
 }
 
-function AmountNote({ row }: { row: Ticked }) {
-  const amount = CheckRupeeAmount(row.amount);
-  if (!amount.ok || amount.paise === row.invoice.balancePaise) return null;
-  return (
-    <p className="mt-1 text-xs font-bold text-slate-500 dark:text-slate-400">
-      {amount.paise < row.invoice.balancePaise
-        ? `Part payment: ${FormatRupees(row.invoice.balancePaise - amount.paise)} stays due.`
-        : `${FormatRupees(amount.paise - row.invoice.balancePaise)} more pays their other dues, then advance.`}
-    </p>
-  );
-}
-
 function MethodPicker({ value, onChange, label }: { value: Method; onChange: (method: Method) => void; label: string }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-950">
@@ -287,7 +275,7 @@ export function UpiBankPaymentsPanel() {
             search.trim() || centreId ? (
               <EmptyState title="No Unpaid Invoice Matches" description="Check the invoice number or name on the payment, or clear the search. It may already be paid." />
             ) : (
-              <EmptyState title="Nothing Is Unpaid" description="Every invoice is paid. Payments that arrive with nothing due can be recorded as advance from Student Fees." />
+              <EmptyState title="Nothing Is Unpaid" description="Every invoice is paid. Money that arrives with nothing due needs an invoice first: raise it, then record the payment in full." />
             )
           ) : (
             <ul className="grid gap-3">
@@ -329,11 +317,12 @@ export function UpiBankPaymentsPanel() {
                     </label>
                     {row ? (
                       <div className="mt-4 grid gap-3 border-t border-blue-200/70 pt-4 dark:border-blue-900/60 sm:pl-8 lg:grid-cols-[150px_auto_minmax(0,1fr)_160px] lg:items-start">
-                        <label className="block">
+                        {/* 2026-12-03: the full balance only, never typed. */}
+                        <div className="block">
                           <span className="mb-1 block text-xs font-black text-slate-500 dark:text-slate-400">Amount (₹)</span>
-                          <input className="math-input tabular-nums" inputMode="decimal" value={row.amount} onChange={(event) => update(invoice.invoiceId, { amount: event.target.value })} />
-                          <AmountNote row={row} />
-                        </label>
+                          <span className="block rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-black tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white">{invoice.balanceDisplay}</span>
+                          <span className="mt-1 block text-xs font-semibold text-slate-500 dark:text-slate-400">Paid in full. A different amount? Ask for the rest, then record both references in Record Payment.</span>
+                        </div>
                         <div>
                           <span className="mb-1 block text-xs font-black text-slate-500 dark:text-slate-400">Paid By</span>
                           <MethodPicker value={row.method} label={`How ${invoice.invoiceNumber} was paid`} onChange={(method) => update(invoice.invoiceId, { method })} />

@@ -284,7 +284,10 @@ def PreviewInvoices(db: Session, *, Request: dict[str, Any]) -> dict[str, Any]:
     Advances = AdvanceBalances(db, sorted({Line["studentId"] for Line in Plan["creates"]}))
     AdvanceApplied = 0
     for Line in Plan["creates"]:
-        Take = min(Advances.get(Line["studentId"], 0), Line["amountPaise"])
+        # 2026-12-03: advance pays a whole invoice or none of it.
+        from app.services.payments.billing_service import _AdvanceFor
+
+        Take = _AdvanceFor(Advances.get(Line["studentId"], 0), Line["amountPaise"])
         Line["advancePaise"] = Take
         Line["advanceDisplay"] = FormatIndianRupees(Take) if Take else None
         if Take:

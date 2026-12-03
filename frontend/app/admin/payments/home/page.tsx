@@ -183,7 +183,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
           icon={<Wallet size={17} />}
           tone="amber"
           href="/admin/payments/reports?tab=dues"
-          sub={<>{data.studentsWithDues} student{data.studentsWithDues === 1 ? "" : "s"} · {data.unpaidInvoices} invoice{data.unpaidInvoices === 1 ? "" : "s"}<span className="block text-violet-700 dark:text-violet-300">Advance held {data.advanceHeld.display}</span></>}
+          sub={<>{data.studentsWithDues} student{data.studentsWithDues === 1 ? "" : "s"} · {data.unpaidInvoices} invoice{data.unpaidInvoices === 1 ? "" : "s"}{data.advanceHeld.paise ? <span className="block text-violet-700 dark:text-violet-300">Advance held {data.advanceHeld.display}</span> : null}</>}
         />
         <Stat
           label="Overdue"

@@ -551,8 +551,11 @@ def _BaseQuery(Db: Session, Filters: dict[str, Any], *, Category: str | None = N
     if Search:
         Like = f"%{Search}%"
         Ids = [Id for (Id,) in Db.query(Student.id).join(User, Student.user_id == User.id).filter(or_(Student.student_code.ilike(Like), User.full_name.ilike(Like))).limit(200).all()]
+        # Phone digits only when the search looks like a phone number, so a
+        # student code (MP-ST-0144) never matches another family's number.
         Digits = re.sub(r"\D", "", Search)
-        Query = Query.filter(or_(WhatsAppMessage.student_id.in_(Ids or ["-"]), WhatsAppMessage.to_e164.like(f"%{Digits}%") if len(Digits) >= 4 else false()))
+        LooksLikePhone = len(Digits) >= 4 and not re.search(r"[A-Za-z]", Search)
+        Query = Query.filter(or_(WhatsAppMessage.student_id.in_(Ids or ["-"]), WhatsAppMessage.to_e164.like(f"%{Digits}%") if LooksLikePhone else false()))
     return Query
 
 
@@ -852,7 +855,8 @@ def NumbersPayload(Db: Session, *, Filters: dict[str, Any]) -> dict[str, Any]:
         Items = [
             Item for Item in Items
             if Search in (Item["studentCode"] or "").lower() or Search in (Item["studentName"] or "").lower()
-            or Search in (Item["parentName"] or "").lower() or (len(Digits) >= 4 and Digits in re.sub(r"\D", "", Item["raw"] or ""))
+            or Search in (Item["parentName"] or "").lower()
+            or (len(Digits) >= 4 and not re.search(r"[a-z]", Search) and Digits in re.sub(r"\D", "", Item["raw"] or ""))
         ]
     return {"items": Items, "summary": Summary, "studentsWithoutNumber": Missing}
 
