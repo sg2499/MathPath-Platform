@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/common/ErrorState";
 import { HeroSearch } from "@/components/payments/CommandPalette";
-import { LastContactText, PromisePill, useFollowUp, type FollowUpTarget } from "@/components/payments/FollowUp";
+import { LastContactText, PromisePill, WhatsAppReminderText, useFollowUp, type FollowUpTarget } from "@/components/payments/FollowUp";
 import { ReplaceAddressKeepingTab } from "@/components/payments/PaymentsSection";
 import { PaymentsMetric, PaymentsLoading } from "@/components/payments/PaymentsUi";
 import { StudentLink } from "@/components/payments/StudentPanel";
@@ -146,6 +146,7 @@ export function FollowUpsPanel() {
                         {row.followUp.remindedRecently ? <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-violet-100 px-2.5 py-1 text-xs font-black text-violet-800 dark:bg-violet-950/40 dark:text-violet-200"><Check size={12} />Reminded Today</span> : null}
                       </div>
                       <p className="mt-1.5 text-xs font-semibold"><LastContactText state={row.followUp} /></p>
+                      {row.followUp.lastWhatsApp ? <p className="mt-0.5 text-xs font-semibold"><WhatsAppReminderText state={row.followUp} /></p> : null}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pl-7 xl:shrink-0 xl:flex-nowrap xl:justify-end xl:pl-0">

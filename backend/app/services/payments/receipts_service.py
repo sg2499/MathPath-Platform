@@ -24,6 +24,7 @@ twice. A double click is caught by the idempotency key.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -42,12 +43,15 @@ from app.models import (
     PaymentMethodLine,
     PaymentNumberSequence,
     PaymentReceipt,
+    PaymentRefund,
     Student,
     User,
 )
 from app.services.payments.audit import WritePaymentAudit
 from app.services.payments.money import MAX_AMOUNT_PAISE, FormatIndianRupees, PaiseToRupeesString
 from app.services.payments.numbering import EnsureNumberSequences, FormatDocumentNumber, TakeNextNumberFor
+
+logger = logging.getLogger(__name__)
 
 METHOD_LABELS = {
     "CASH": "Cash",
@@ -125,6 +129,10 @@ def RecomputeInvoice(db: Session, Invoice: PaymentInvoice) -> None:
     if Invoice.status != "CANCELLED":
         Settled = Invoice.paid_paise + Invoice.discount_paise
         Invoice.status = "PAID" if Settled >= Invoice.amount_paise else ("PART_PAID" if Settled > 0 else "PENDING")
+        if Invoice.status == "PART_PAID" and not ALLOW_OLD_STYLE_PAYMENTS:
+            # 2026-12-03: cannot happen by the rules; logged here, and the
+            # payments check lists it on Home.
+            logger.error("Invoice %s became part-paid (%s of %s)", Invoice.invoice_number, Settled, Invoice.amount_paise)
     db.flush()
 
 
@@ -135,15 +143,26 @@ def InvoiceBalance(Invoice: PaymentInvoice) -> int:
 
 
 def _AllocatedByPayment(db: Session, PaymentIds: list[str]) -> dict[str, int]:
+    """What of each payment is spoken for: on invoices (live allocations), or
+    given back (refunds of held money, 2026-12-03). The rest is held money."""
     if not PaymentIds:
         return {}
-    Rows = (
+    Result: dict[str, int] = defaultdict(int)
+    for PaymentId, Total in (
         db.query(PaymentAllocation.payment_id, func.coalesce(func.sum(PaymentAllocation.amount_paise), 0))
         .filter(PaymentAllocation.payment_id.in_(PaymentIds), PaymentAllocation.released_at.is_(None))
         .group_by(PaymentAllocation.payment_id)
         .all()
-    )
-    return {PaymentId: int(Total or 0) for PaymentId, Total in Rows}
+    ):
+        Result[PaymentId] += int(Total or 0)
+    for PaymentId, Total in (
+        db.query(PaymentRefund.payment_id, func.coalesce(func.sum(PaymentRefund.amount_paise), 0))
+        .filter(PaymentRefund.payment_id.in_(PaymentIds))
+        .group_by(PaymentRefund.payment_id)
+        .all()
+    ):
+        Result[PaymentId] += int(Total or 0)
+    return dict(Result)
 
 
 # 2026-12-03: part payments and money kept as advance are refused. Only code
@@ -309,6 +328,8 @@ def _CheckedPayment(db: Session, StudentRow: Student, Request: dict[str, Any], *
             api_error(422, "REFERENCE_REQUIRED", f"Enter the {METHOD_LABELS[Method]} reference number.")
         Methods.append({"method": Method, "amountPaise": Amount, "reference": Reference, "order": Index})
     if not Methods:
+        if Request.get("heldPaise"):
+            api_error(422, "HELD_COVERS_ALL", "Held money covers the ticked invoices in full, so no money is received: use Use Held Money instead.")
         api_error(422, "METHOD_REQUIRED", "Add how the money was paid (for example Cash or UPI).")
     if len(Methods) > MAX_METHOD_LINES:
         api_error(422, "TOO_MANY_METHODS", f"Use at most {MAX_METHOD_LINES} payment methods.")
@@ -367,15 +388,30 @@ def _CheckedPayment(db: Session, StudentRow: Student, Request: dict[str, Any], *
 
     Applied = sum(Line["amount"] for Line in Lines.values())
     Discount = sum(Line["discount"] for Line in Lines.values())
-    if Applied + OwnAdvanceUsed > Total:
+    # 2026-12-03: held money (a cancelled invoice's payment, an online double
+    # payment) can pay the ticked invoices together with the money received.
+    Held = _Paise(Request.get("heldPaise", 0), "Held money used")
+    if Held:
+        if Editing:
+            api_error(422, "HELD_ON_NEW_ONLY", "Held money is used when recording a new payment, not when editing one.")
+        if not Lines:
+            api_error(422, "NO_INVOICES_CHOSEN", "Tick the invoices the held money pays.")
+        Available = StudentAdvanceBalance(db, StudentRow.id)
+        if Held > Available:
+            api_error(409, "HELD_NOT_AVAILABLE", f"Only {FormatIndianRupees(Available)} is held for this student now. Refresh and try again.")
+        if Held > Applied:
+            api_error(422, "HELD_MORE_THAN_DUE", f"{FormatIndianRupees(Held)} of held money is more than the {FormatIndianRupees(Applied)} due on the ticked invoices.")
+    if Applied + OwnAdvanceUsed > Total + Held:
         if OwnAdvanceUsed:
             api_error(
                 409, "ADVANCE_ALREADY_USED",
                 f"{FormatIndianRupees(OwnAdvanceUsed)} of this payment's advance is already used on later invoices, "
                 f"so the amount received must be at least {FormatIndianRupees(Applied + OwnAdvanceUsed)}.",
             )
+        if Held:
+            api_error(422, "METHODS_SHORT", f"The ticked invoices need {FormatIndianRupees(Applied - Held)} after {FormatIndianRupees(Held)} of held money; the payment methods add up to {FormatIndianRupees(Total)}.")
         api_error(422, "METHODS_SHORT", f"The payment methods add up to {FormatIndianRupees(Total)}, but {FormatIndianRupees(Applied)} is applied to invoices.")
-    Advance = Total - Applied - OwnAdvanceUsed
+    Advance = Total + Held - Applied - OwnAdvanceUsed
     if ALLOW_OLD_STYLE_PAYMENTS:
         if Advance > 0 and not Request.get("keepAdvance"):
             api_error(422, "EXTRA_NOT_ALLOWED", f"{FormatIndianRupees(Advance)} is more than is applied to the invoices.")
@@ -386,7 +422,7 @@ def _CheckedPayment(db: Session, StudentRow: Student, Request: dict[str, Any], *
             api_error(422, "NO_INVOICES_CHOSEN", "Tick the invoices being paid. Money is recorded only against invoices, each paid in full.")
         api_error(
             422, "EXTRA_NOT_ALLOWED",
-            f"The amount received is {FormatIndianRupees(Advance)} more than is due on the ticked invoices. It must be exactly {FormatIndianRupees(Applied + OwnAdvanceUsed)}.",
+            f"The amount received is {FormatIndianRupees(Advance)} more than is due on the ticked invoices. It must be exactly {FormatIndianRupees(Applied + OwnAdvanceUsed - Held)}.",
         )
     DiscountReason = _Clean(Request.get("discountReason"), 300)
     if Discount and not DiscountReason:
@@ -405,6 +441,7 @@ def _CheckedPayment(db: Session, StudentRow: Student, Request: dict[str, Any], *
         "discount": Discount,
         "discountReason": DiscountReason if Discount else None,
         "advance": Advance,
+        "held": Held,
     }
 
 
@@ -563,13 +600,57 @@ def _Snapshot(db: Session, StudentRow: Student) -> dict[str, Any]:
     }
 
 
+def _UseHeld(db: Session, StudentId: str, Plan: list[tuple[PaymentInvoice, int]], Actor: User | None, *, Exclude: str | None = None) -> int:
+    """Puts the student's held money (oldest receipt first) on the given
+    invoices, the given amount each. Never commits. Returns paise used."""
+    Sources = [(Row, Left) for Row, Left in _PaymentsWithAdvance(db, StudentId) if Row.id != Exclude]
+    Remaining = [Left for _, Left in Sources]
+    Index = 0
+    Used = 0
+    PerPayment: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for Invoice, Amount in Plan:
+        Need = Amount
+        while Need > 0 and Index < len(Sources):
+            Take = min(Need, Remaining[Index])
+            if Take > 0:
+                Source = Sources[Index][0]
+                db.add(PaymentAllocation(payment_id=Source.id, invoice_id=Invoice.id, amount_paise=Take, discount_paise=0, kind="ADVANCE", created_by_user_id=Actor.id if Actor else None))
+                PerPayment[Source.id].append({"invoiceNumber": Invoice.invoice_number, "amount": PaiseToRupeesString(Take)})
+                Remaining[Index] -= Take
+                Need -= Take
+                Used += Take
+            if Remaining[Index] <= 0:
+                Index += 1
+        if Need > 0:
+            api_error(409, "HELD_NOT_AVAILABLE", "The held money changed a moment ago. Refresh and try again.")
+    db.flush()
+    for Source, _ in Sources:
+        if Source.id in PerPayment:
+            WritePaymentAudit(
+                db, EntityType="PAYMENT", EntityId=Source.id, Action="ADVANCE_APPLIED", Actor=Actor,
+                After={"receiptNumber": Source.receipt_number, "student": json.loads(Source.snapshot_json)["student"]["name"], "appliedTo": PerPayment[Source.id], "advanceLeft": PaiseToRupeesString(AdvanceRemaining(db, Source))},
+            )
+    return Used
+
+
 def _WriteDetails(db: Session, Payment: PaymentReceipt, Checked: dict[str, Any], Actor: User | None) -> set[str]:
-    """Method lines and direct allocations. Returns the invoices touched."""
+    """Method lines and direct allocations (held money first, oldest invoice
+    first, when some is used). Returns the invoices touched."""
     for Line in Checked["methods"]:
         db.add(PaymentMethodLine(payment_id=Payment.id, method=Line["method"], amount_paise=Line["amountPaise"], reference=Line["reference"], line_order=Line["order"]))
-    for InvoiceId, Line in Checked["lines"].items():
-        db.add(PaymentAllocation(payment_id=Payment.id, invoice_id=InvoiceId, amount_paise=Line["amount"], discount_paise=Line["discount"], kind="DIRECT", created_by_user_id=Actor.id if Actor else None))
+    HeldLeft = int(Checked.get("held") or 0)
+    HeldPlan: list[tuple[PaymentInvoice, int]] = []
+    Ordered = sorted(Checked["lines"].items(), key=lambda Pair: (Checked["invoices"][Pair[0]].invoice_date, Checked["invoices"][Pair[0]].invoice_number))
+    for InvoiceId, Line in Ordered:
+        FromHeld = min(HeldLeft, Line["amount"])
+        HeldLeft -= FromHeld
+        if FromHeld:
+            HeldPlan.append((Checked["invoices"][InvoiceId], FromHeld))
+        if Line["amount"] - FromHeld or Line["discount"]:
+            db.add(PaymentAllocation(payment_id=Payment.id, invoice_id=InvoiceId, amount_paise=Line["amount"] - FromHeld, discount_paise=Line["discount"], kind="DIRECT", created_by_user_id=Actor.id if Actor else None))
     db.flush()
+    if HeldPlan:
+        _UseHeld(db, Payment.student_id, HeldPlan, Actor, Exclude=Payment.id)
     return set(Checked["lines"])
 
 
@@ -652,6 +733,28 @@ def _LockPayment(db: Session, PaymentId: str) -> PaymentReceipt:
     return Payment
 
 
+def _ReturnHeldFromUnsettled(db: Session, Invoices, Why: str) -> None:
+    """2026-12-03: an invoice is paid in full or not at all. When a payment on
+    an invoice is cancelled or edited away, any held money also on that
+    invoice goes back to held, so the invoice is simply unpaid again (never
+    part-paid). Call before recomputing the invoices. Never commits."""
+    if ALLOW_OLD_STYLE_PAYMENTS:
+        return
+    db.flush()
+    Now = datetime.now(timezone.utc)
+    for Invoice in Invoices:
+        if Invoice is None or Invoice.status == "CANCELLED":
+            continue
+        Live = _LiveAllocationsQuery(db).filter(PaymentAllocation.invoice_id == Invoice.id).all()
+        Settled = sum(Row.amount_paise + Row.discount_paise for Row in Live)
+        if 0 < Settled < Invoice.amount_paise:
+            for Allocation in Live:
+                if Allocation.kind == "ADVANCE":
+                    Allocation.released_at = Now
+                    Allocation.release_reason = Why[:200]
+    db.flush()
+
+
 def EditPayment(db: Session, *, PaymentId: str, Request: dict[str, Any], Reason: Any, Actor: User | None) -> dict[str, Any]:
     CleanReason = _Clean(Reason, 500)
     if not CleanReason:
@@ -687,6 +790,7 @@ def EditPayment(db: Session, *, PaymentId: str, Request: dict[str, Any], Reason:
     Payment.edited_at = Now
     Payment.edited_by_user_id = Actor.id if Actor else None
     _WriteDetails(db, Payment, Checked, Actor)
+    _ReturnHeldFromUnsettled(db, Touched.values(), f"Payment {Payment.receipt_number} edited: held money returned")
     for Invoice in Touched.values():
         RecomputeInvoice(db, Invoice)
     WritePaymentAudit(db, EntityType="PAYMENT", EntityId=Payment.id, Action="UPDATE", Actor=Actor, Before=Before, After=_AuditShape(db, Payment), Reason=CleanReason)
@@ -724,6 +828,7 @@ def CancelPayment(db: Session, *, PaymentId: str, Reason: Any, Actor: User | Non
     Payment.cancelled_by_user_id = Actor.id if Actor else None
     Payment.cancel_reason = CleanReason
     db.flush()
+    _ReturnHeldFromUnsettled(db, Touched.values(), f"Payment {Payment.receipt_number} cancelled: held money returned")
     for Invoice in Touched.values():
         RecomputeInvoice(db, Invoice)
     WritePaymentAudit(db, EntityType="PAYMENT", EntityId=Payment.id, Action="CANCEL", Actor=Actor, Before=Before, After={**Before, "status": "CANCELLED"}, Reason=CleanReason)
@@ -784,7 +889,7 @@ def ApplyAdvanceForAll(db: Session, *, Actor: User | None) -> dict[str, Any]:
             Count += 1
     if not Applied:
         db.rollback()
-        api_error(409, "NOTHING_TO_APPLY", "No student has advance that can pay an unpaid invoice.")
+        api_error(409, "NOTHING_TO_APPLY", "No student has held money that pays a whole unpaid invoice.")
     db.commit()
     return {"students": Count, "appliedPaise": Applied, "appliedDisplay": FormatIndianRupees(Applied)}
 
@@ -793,14 +898,120 @@ def ApplyAdvanceNow(db: Session, *, StudentId: str, Actor: User | None) -> dict[
     Applied = ApplyAdvance(db, StudentId=StudentId, Actor=Actor)
     if not Applied:
         db.rollback()
-        api_error(409, "NOTHING_TO_APPLY", "There is no advance to apply, or no unpaid invoice to apply it to.")
+        api_error(409, "NOTHING_TO_APPLY", "There is no held money, or it does not cover a whole unpaid invoice.")
     db.commit()
     return {"appliedPaise": Applied, "appliedDisplay": FormatIndianRupees(Applied)}
 
 
+REFUND_METHODS = ("CASH", "UPI", "BANK_TRANSFER", "RAZORPAY", "CHEQUE", "OTHERS")
+
+
+def UseHeldMoney(db: Session, *, StudentId: str, InvoiceIds: list[str], Actor: User | None) -> dict[str, Any]:
+    """2026-12-03: held money pays the ticked invoices in full, with no money
+    received now (Record Payment uses it together with money received)."""
+    _LockStudent(db, StudentId)
+    Ids = sorted({str(Id).strip() for Id in InvoiceIds or [] if str(Id).strip()})
+    if not Ids:
+        api_error(422, "NO_INVOICES_CHOSEN", "Tick the invoices the held money pays.")
+    Invoices = (
+        db.query(PaymentInvoice)
+        .filter(PaymentInvoice.id.in_(Ids))
+        .order_by(PaymentInvoice.invoice_date.asc(), PaymentInvoice.invoice_number.asc())
+        .with_for_update()
+        .all()
+    )
+    if len(Invoices) != len(Ids) or any(Row.student_id != StudentId for Row in Invoices):
+        api_error(404, "INVOICE_NOT_FOUND", "One of the chosen invoices was not found for this student. Refresh and try again.")
+    for Row in Invoices:
+        RecomputeInvoice(db, Row)
+        if Row.status == "CANCELLED" or InvoiceBalance(Row) <= 0:
+            api_error(409, "INVOICE_NOT_DUE", f"{Row.invoice_number} has nothing due. Refresh and try again.")
+    Need = sum(InvoiceBalance(Row) for Row in Invoices)
+    Held = StudentAdvanceBalance(db, StudentId)
+    if Held < Need:
+        api_error(409, "HELD_NOT_ENOUGH", f"{FormatIndianRupees(Held)} is held; the ticked invoices need {FormatIndianRupees(Need)}. Record a payment for the rest: the held money is used there too.")
+    Used = _UseHeld(db, StudentId, [(Row, InvoiceBalance(Row)) for Row in Invoices], Actor)
+    for Row in Invoices:
+        RecomputeInvoice(db, Row)
+    db.commit()
+    return {
+        "appliedPaise": Used, "appliedDisplay": FormatIndianRupees(Used),
+        "invoiceNumbers": [Row.invoice_number for Row in Invoices],
+        "heldLeftPaise": StudentAdvanceBalance(db, StudentId), "heldLeftDisplay": FormatIndianRupees(StudentAdvanceBalance(db, StudentId)),
+    }
+
+
+def RefundHeldMoney(db: Session, *, StudentId: str, Request: dict[str, Any], Actor: User | None) -> dict[str, Any]:
+    """2026-12-03: held money given back to the family. Taken from the newest
+    receipts first; each receipt keeps the amount it received."""
+    from app.services.payments.invoices_service import _ParseDate
+
+    StudentRow = _LockStudent(db, StudentId)
+    Held = StudentAdvanceBalance(db, StudentId)
+    if Held <= 0:
+        api_error(409, "NOTHING_HELD", "No money is held for this student.")
+    Amount = _Paise(Request.get("amountPaise"), "Refund amount", AllowZero=False)
+    if Amount > Held:
+        api_error(422, "REFUND_MORE_THAN_HELD", f"Only {FormatIndianRupees(Held)} is held for this student.")
+    Method = str(Request.get("method") or "").strip().upper()
+    if Method not in REFUND_METHODS:
+        api_error(422, "METHOD_INVALID", "Choose how the money was given back.")
+    Reference = _Clean(Request.get("reference"), 120)
+    if Method in ("UPI", "BANK_TRANSFER", "RAZORPAY", "CHEQUE") and not Reference:
+        api_error(422, "REFERENCE_REQUIRED", f"Enter the {METHOD_LABELS.get(Method, Method.title())} reference of the refund.")
+    Reason = _Clean(Request.get("reason"), 500)
+    if not Reason:
+        api_error(422, "REASON_REQUIRED", "Please say why the money is given back.")
+    Day = _ParseDate(Request.get("refundDate"), "Refund date") or _Today()
+    if Day > _Today():
+        api_error(422, "DATE_IN_FUTURE", "The refund date cannot be in the future.")
+    Left = Amount
+    Made = []
+    for Payment, Spare in reversed(_PaymentsWithAdvance(db, StudentId)):
+        if Left <= 0:
+            break
+        Take = min(Spare, Left)
+        Row = PaymentRefund(student_id=StudentId, payment_id=Payment.id, amount_paise=Take, refund_date=Day, method=Method, reference=Reference,
+                            reason=Reason, created_by_user_id=Actor.id if Actor else None, created_by_name=Actor.full_name if Actor else None)
+        db.add(Row)
+        db.flush()
+        Made.append(Row)
+        WritePaymentAudit(db, EntityType="PAYMENT", EntityId=Payment.id, Action="HELD_REFUNDED", Actor=Actor,
+                          After={"receiptNumber": Payment.receipt_number, "student": StudentRow.student_code, "amount": PaiseToRupeesString(Take),
+                                 "method": METHOD_LABELS.get(Method, Method.title()), "reference": Reference, "refundDate": Day.isoformat()}, Reason=Reason)
+        Left -= Take
+    db.commit()
+    return {"refundedPaise": Amount, "refundedDisplay": FormatIndianRupees(Amount),
+            "heldLeftPaise": StudentAdvanceBalance(db, StudentId), "heldLeftDisplay": FormatIndianRupees(StudentAdvanceBalance(db, StudentId))}
+
+
+def HeldMoneyOverview(db: Session) -> dict[str, Any] | None:
+    """Home: every student holding money, so none is forgotten."""
+    Payments = db.query(PaymentReceipt.id, PaymentReceipt.student_id, PaymentReceipt.amount_paise).filter(PaymentReceipt.status == "RECORDED").all()
+    Used = _AllocatedByPayment(db, [Row[0] for Row in Payments])
+    By: dict[str, int] = defaultdict(int)
+    for PaymentId, StudentId, Amount in Payments:
+        Spare = Amount - Used.get(PaymentId, 0)
+        if Spare > 0:
+            By[StudentId] += Spare
+    if not By:
+        return None
+    Names = {Row.id: (UserRow.full_name, Row.student_code) for Row, UserRow in db.query(Student, User).join(User, Student.user_id == User.id).filter(Student.id.in_(list(By))).all()}
+    Usable = {Row["studentId"]: Row["usablePaise"] for Row in AdvanceWithDues(db)}
+    Rows = sorted(
+        ({"studentId": StudentId, "studentName": Names.get(StudentId, ("", None))[0], "studentCode": Names.get(StudentId, ("", None))[1],
+          "held": {"paise": Amount, "display": FormatIndianRupees(Amount)}, "canPayDuesPaise": Usable.get(StudentId, 0)} for StudentId, Amount in By.items()),
+        key=lambda Row: (-Row["held"]["paise"], (Row["studentName"] or "").lower()),
+    )
+    Total = sum(By.values())
+    return {"students": len(Rows), "total": {"paise": Total, "display": FormatIndianRupees(Total)}, "rows": Rows[:20],
+            "usablePaise": sum(Usable.values()), "usableDisplay": FormatIndianRupees(sum(Usable.values()))}
+
+
 def ReleaseInvoiceAllocations(db: Session, Invoice: PaymentInvoice) -> int:
-    """For a cancelled invoice: what was paid on it goes back to the
-    payments' advance. Returns paise moved. Never commits."""
+    """For a cancelled invoice: what was paid on it goes back to its receipts
+    as held money (used on the student's next invoice it covers in full, at
+    Record Payment, or refunded). Returns paise moved. Never commits."""
     Now = datetime.now(timezone.utc)
     Moved = 0
     for Allocation in _LiveAllocationsQuery(db).filter(PaymentAllocation.invoice_id == Invoice.id).all():
@@ -924,6 +1135,36 @@ def ListStaff(db: Session) -> list[dict[str, Any]]:
 # A student's account
 # ----------------------------------------------------------------------------
 
+ONLINE_IN_PROGRESS_MINUTES = 30
+
+
+def OnlineInProgress(db: Session, StudentId: str) -> list[dict[str, Any]]:
+    """2026-12-03: the parent opened the online payment in the last 30
+    minutes and it has not finished: money taken at the counter now may be a
+    second payment for the same invoice."""
+    from datetime import timedelta
+
+    from app.models import OnlinePaymentOrder
+
+    Since = datetime.now(timezone.utc) - timedelta(minutes=ONLINE_IN_PROGRESS_MINUTES)
+    Rows = (
+        db.query(OnlinePaymentOrder)
+        .filter(OnlinePaymentOrder.student_id == StudentId, OnlinePaymentOrder.status.in_(("CREATED", "ATTENTION")), OnlinePaymentOrder.created_at >= Since)
+        .order_by(OnlinePaymentOrder.created_at.desc())
+        .all()
+    )
+    Result = []
+    for Row in Rows:
+        try:
+            Numbers = [Item.get("invoiceNumber") for Item in json.loads(Row.invoices_json or "[]") if Item.get("invoiceNumber")]
+        except ValueError:
+            Numbers = []
+        Started = Row.created_at if Row.created_at is None or Row.created_at.tzinfo else Row.created_at.replace(tzinfo=timezone.utc)
+        Result.append({"orderRef": Row.id, "status": Row.status, "amountDisplay": FormatIndianRupees(Row.amount_paise),
+                       "invoiceNumbers": Numbers, "startedAt": Started.isoformat() if Started else None})
+    return Result
+
+
 def StudentAccount(db: Session, StudentId: str) -> dict[str, Any]:
     from app.services.payments.invoices_service import InvoicePayload, TodayInIndia
 
@@ -979,6 +1220,14 @@ def StudentAccount(db: Session, StudentId: str) -> dict[str, Any]:
             "chargePaise": 0, "creditPaise": (Row.amount_paise + DiscountByPayment.get(Row.id, 0)) if Live else 0,
             "cancelled": not Live, "amountDisplay": FormatIndianRupees(Row.amount_paise),
         }))
+    Refunds = db.query(PaymentRefund).filter(PaymentRefund.student_id == StudentId).order_by(PaymentRefund.refund_date.asc(), PaymentRefund.created_at.asc()).all()
+    ReceiptNumbers = {Row.id: Row.receipt_number for Row in Payments}
+    for Row in Refunds:
+        Events.append((Row.refund_date, 2, f"R{Row.created_at.isoformat() if Row.created_at else Row.id}", {
+            "type": "REFUND", "id": Row.id, "number": ReceiptNumbers.get(Row.payment_id) or "Refund", "date": Row.refund_date.isoformat(),
+            "description": f"Held money given back · {METHOD_LABELS.get(Row.method, Row.method.title())}" + (f" {Row.reference}" if Row.reference else "") + f" · {Row.reason}",
+            "chargePaise": Row.amount_paise, "creditPaise": 0, "cancelled": False, "amountDisplay": FormatIndianRupees(Row.amount_paise),
+        }))
     Events.sort(key=lambda Item: (Item[0], Item[1], Item[2]))
     Running = 0
     Statement = []
@@ -989,10 +1238,11 @@ def StudentAccount(db: Session, StudentId: str) -> dict[str, Any]:
             "chargeDisplay": FormatIndianRupees(Entry["chargePaise"]) if Entry["chargePaise"] else None,
             "creditDisplay": FormatIndianRupees(Entry["creditPaise"]) if Entry["creditPaise"] else None,
             "balancePaise": Running,
-            "balanceDisplay": FormatIndianRupees(abs(Running)) + (" advance" if Running < 0 else ""),
+            "balanceDisplay": FormatIndianRupees(abs(Running)) + (" held" if Running < 0 else ""),
         })
 
     Unpaid = [Row for Row in LiveInvoices if InvoiceBalance(Row) > 0]
+    Refunded = sum(Row.amount_paise for Row in Refunds)
     return {
         "student": {
             "studentId": StudentRow.id,
@@ -1012,8 +1262,10 @@ def StudentAccount(db: Session, StudentId: str) -> dict[str, Any]:
             "duePaise": Due, "dueDisplay": FormatIndianRupees(Due),
             "overduePaise": Overdue, "overdueDisplay": FormatIndianRupees(Overdue),
             "advancePaise": Advance, "advanceDisplay": FormatIndianRupees(Advance),
+            "refundedPaise": Refunded, "refundedDisplay": FormatIndianRupees(Refunded),
         },
         **{"receiptNumbering": _ReceiptNumberingReady(db)},
+        "onlineInProgress": OnlineInProgress(db, StudentId),
         "unpaidInvoices": [InvoicePayload(Row, Today=Today) for Row in Unpaid],
         "invoices": [InvoicePayload(Row, Today=Today, CreatedByName=Names.get(Row.created_by_user_id), CancelledByName=Names.get(Row.cancelled_by_user_id)) for Row in reversed(Invoices)],
         "payments": [PaymentPayload(db, Row, Names=Names) for Row in reversed(Payments)],

@@ -150,7 +150,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         icon: UserRound,
         title: `${student.name}${student.isActive ? "" : " (inactive)"}`,
         detail: [student.studentCode, student.parentName, student.mobile, student.centreName].filter(Boolean).join(" · "),
-        side: student.due.paise > 0 ? `${student.due.display} due` : student.advance.paise > 0 ? `${student.advance.display} advance` : "Nothing due",
+        side: student.due.paise > 0 ? `${student.due.display} due` : student.advance.paise > 0 ? `${student.advance.display} held` : "Nothing due",
         sideTone: student.due.paise > 0 ? "amber" : "emerald",
         run: () => {
           if (panel) {

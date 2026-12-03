@@ -78,6 +78,7 @@ function TemplateRow({
               {item.category === "MARKETING" ? <Tag tone="violet">Marketing</Tag> : item.custom && item.category === "UTILITY" ? <Tag tone="slate">Utility</Tag> : null}
               {item.edited ? <Tag tone="blue">Wording edited</Tag> : null}
               {item.quietHoursExempt ? <Tag tone="sky" icon={<Moon size={12} />}>Sent in quiet hours too</Tag> : null}
+              {item.holdMinutes ? <Tag tone="slate" icon={<Clock3 size={12} />}>Waits {item.holdMinutes} minutes</Tag> : null}
               {item.button ? <Tag tone="slate" icon={<Link2 size={12} />}>{item.button} button</Tag> : null}
             </span>
             <span className="mt-0.5 block text-sm font-semibold text-slate-600 dark:text-slate-300">{item.when}</span>

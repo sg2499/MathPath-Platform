@@ -329,6 +329,29 @@ class PaymentAllocation(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class PaymentRefund(Base):
+    """Held money given back to the family (2026-12-03).
+
+    Held money is a receipt's money that is on no invoice: an invoice paid
+    and then cancelled, or a parent paying the same invoice twice. A refund
+    takes it off the receipt it came from, so it is no longer held; the
+    receipt itself is unchanged, since that money really was received."""
+
+    __tablename__ = "payment_refunds"
+    id = Column(String, primary_key=True, default=uuid_str)
+    student_id = Column(String, ForeignKey("students.id"), nullable=False, index=True)
+    payment_id = Column(String, ForeignKey("payment_receipts.id"), nullable=False, index=True)
+    amount_paise = Column(Integer, nullable=False)
+    refund_date = Column(Date, nullable=False)
+    # CASH | UPI | BANK_TRANSFER | RAZORPAY | CHEQUE | OTHERS
+    method = Column(String(20), nullable=False)
+    reference = Column(String(120), nullable=True)
+    reason = Column(String(500), nullable=False)
+    created_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_by_name = Column(String(150), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class PaymentMethodLine(Base):
     """One way the money came in (Cash ₹500 + UPI ₹600 ref 4312...)."""
 
@@ -659,6 +682,7 @@ __all__ = [
     "PaymentReceipt",
     "PaymentAllocation",
     "PaymentMethodLine",
+    "PaymentRefund",
     "ExpenseCategory",
     "Expense",
     "ExpenseMethodLine",

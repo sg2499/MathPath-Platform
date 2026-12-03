@@ -210,6 +210,9 @@ def _ClockStart(Row: WhatsAppMessage, Now: datetime) -> datetime:
     return _Aware(Row.created_at) or Now
 
 
+REMINDER_TEMPLATES = ("fee_due_reminder", "fee_overdue_first", "fee_overdue_second", "fee_overdue_final")
+
+
 def _InvoiceSettled(Db: Session, Row: WhatsAppMessage) -> bool:
     """An "invoice issued" message whose invoice is cancelled or already paid."""
     if Row.template != "invoice_issued" or Row.document_kind != "INVOICE" or not Row.document_ref_id:
@@ -219,6 +222,56 @@ def _InvoiceSettled(Db: Session, Row: WhatsAppMessage) -> bool:
 
     Invoice = Db.get(PaymentInvoice, Row.document_ref_id)
     return Invoice is None or Invoice.status == "CANCELLED" or InvoiceBalance(Invoice) <= 0
+
+
+def _Params(Row: WhatsAppMessage) -> dict[str, Any]:
+    try:
+        Value = json.loads(Row.params_json or "{}")
+        return Value if isinstance(Value, dict) else {}
+    except ValueError:
+        return {}
+
+
+def StillWanted(Db: Session, Row: WhatsAppMessage) -> bool:
+    """2026-12-03: what a waiting message says is checked again as it goes.
+
+      * an invoice message whose invoice was paid or cancelled meanwhile;
+      * a receipt whose payment was cancelled meanwhile;
+      * a fee reminder whose invoices were all paid meanwhile
+    are not sent. A receipt edited meanwhile goes with the corrected figures,
+    and a reminder with only what is still due."""
+    if _InvoiceSettled(Db, Row):
+        return False
+    if Row.template == "payment_receipt" and Row.document_kind == "RECEIPT" and Row.document_ref_id:
+        from app.models.models import Student
+        from app.models.payments import PaymentReceipt
+        from app.services.whatsapp.events import ReceiptParams
+
+        Payment = Db.get(PaymentReceipt, Row.document_ref_id)
+        if Payment is None or Payment.status != "RECORDED":
+            return False
+        StudentRow = Db.get(Student, Payment.student_id)
+        if StudentRow is not None:
+            Row.params_json = json.dumps({**_Params(Row), **ReceiptParams(Db, Payment, StudentRow)}, ensure_ascii=False)
+        return True
+    if Row.template in REMINDER_TEMPLATES:
+        Params = _Params(Row)
+        Ids = [Id for Id in str(Params.get("_invoice_ids") or "").split(",") if Id]
+        if not Ids:
+            return True  # queued before 3 Dec: sent as it is
+        from app.models.payments import PaymentInvoice
+        from app.services.payments.receipts_service import InvoiceBalance
+        from app.services.whatsapp.events import Rupees
+
+        Open = [Invoice for Invoice in Db.query(PaymentInvoice).filter(PaymentInvoice.id.in_(Ids)).order_by(PaymentInvoice.invoice_number).all()
+                if Invoice.status != "CANCELLED" and InvoiceBalance(Invoice) > 0]
+        if not Open:
+            return False
+        Numbers = [Invoice.invoice_number for Invoice in Open]
+        Params.update({"amount_due": Rupees(sum(InvoiceBalance(Invoice) for Invoice in Open)),
+                       "invoice_nos": ", ".join(Numbers[:6]) + (f" and {len(Numbers) - 6} more" if len(Numbers) > 6 else "")})
+        Row.params_json = json.dumps(Params, ensure_ascii=False)
+    return True
 
 
 def SendBy(Row: WhatsAppMessage) -> datetime | None:
@@ -302,7 +355,7 @@ def SendDue(Db: Session, *, Client: wa_client.Client | None = None, Now: datetim
         States = {State.name: State for State in Db.query(WhatsAppTemplateState).all()}
         for Row in Due:
             Template = wa_templates.Effective(Db, Row.template) or wa_templates.BY_NAME.get(Row.template)
-            if _InvoiceSettled(Db, Row):
+            if not StillWanted(Db, Row):
                 # 2026-12-03: paid or cancelled while its message waited: it
                 # is not sent at all.
                 Db.delete(Row)

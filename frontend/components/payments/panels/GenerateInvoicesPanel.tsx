@@ -255,7 +255,7 @@ export function GenerateInvoicesPanel() {
                 {result.firstNumber === result.lastNumber ? result.firstNumber : `${result.firstNumber} to ${result.lastNumber}`} · total {result.totalDisplay}
                 {result.skippedCount ? ` · ${result.skippedCount} skipped` : ""}
                 {result.replayed ? " · these were already created by this same confirm" : ""}
-                {result.advanceAppliedPaise ? ` · ${result.advanceAppliedDisplay} of advance applied` : ""}
+                {result.advanceAppliedPaise ? ` · ${result.advanceAppliedDisplay} of held money used` : ""}
               </p>
             </div>
           </div>
@@ -454,7 +454,7 @@ export function GenerateInvoicesPanel() {
             </p>
             {preview.advanceAppliedPaise ? (
               <p className="rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-bold text-violet-900 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-100">
-                {preview.advanceAppliedDisplay} of advance held by {preview.advanceStudents} {preview.advanceStudents === 1 ? "student" : "students"} will be applied to these invoices straight away.
+                {preview.advanceAppliedDisplay} of money held for {preview.advanceStudents} {preview.advanceStudents === 1 ? "student" : "students"} pays these invoices in full straight away.
               </p>
             ) : null}
             {preview.skipped.length ? (

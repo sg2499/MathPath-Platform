@@ -6,13 +6,18 @@
 // "either the parent pays it completely or does not"): each ticked invoice is
 // paid in full, so its amount is not typed; the money received must be
 // exactly the total due on the ticked invoices (no part payments, nothing
-// kept as advance). The server re-checks everything.
+// kept as advance). Money held for the student (a cancelled invoice's
+// payment, a parent paying twice) is used first; when it covers the ticked
+// invoices by itself, nothing is received and no receipt is made. The server
+// re-checks everything.
 import { FieldLabel, InlineError, PaymentsDialog } from "@/components/payments/PaymentsUi";
 import {
   COUNTER_METHODS,
   editPayment,
   listPaymentStaff,
+  payWithHeldMoney,
   recordPayment,
+  type HeldResult,
   type Invoice,
   type Payment,
   type PaymentMethodCode,
@@ -20,7 +25,7 @@ import {
 } from "@/lib/api/payments";
 import { FormatRupees } from "@/lib/paymentsMoney";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Plus, Trash2, Wallet } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 type Row = { checked: boolean; discount: string };
@@ -67,6 +72,7 @@ export function PaymentForm({
   editing,
   preselectInvoiceIds,
   onSaved,
+  onHeldUsed,
 }: {
   open: boolean;
   onClose: () => void;
@@ -74,6 +80,8 @@ export function PaymentForm({
   editing?: Payment | null;
   preselectInvoiceIds?: string[];
   onSaved: (payment: Payment, wasEdit: boolean) => void;
+  /** Held money paid the ticked invoices by itself (no receipt). */
+  onHeldUsed?: (result: HeldResult) => void;
 }) {
   const staffQuery = useQuery({ queryKey: ["admin", "payments", "staff"], queryFn: listPaymentStaff, enabled: open });
   const today = TodayInIndia();
@@ -124,6 +132,7 @@ export function PaymentForm({
   const [reason, setReason] = useState("");
   const [key, setKey] = useState("");
   const [tried, setTried] = useState(false);
+  const [useHeld, setUseHeld] = useState(true);
   const problemsRef = useRef<HTMLDivElement | null>(null);
 
   // Fresh form every time the dialog opens.
@@ -160,6 +169,7 @@ export function PaymentForm({
     }
     setReason("");
     setTried(false);
+    setUseHeld(true);
     setKey(NewKey());
     saveMutation.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -185,17 +195,22 @@ export function PaymentForm({
   const applied = lines.reduce((sum, line) => sum + line.pay, 0);
   const discountTotal = lines.reduce((sum, line) => sum + line.discount, 0);
   const methodValues = methods.map((line) => ParsePaise(line.amount));
-  const received = methodValues.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  // Held money is used on new payments only, first, up to what is due.
+  const held = editing ? 0 : account.totals.advancePaise;
+  const heldUsed = held > 0 && useHeld ? Math.min(held, applied) : 0;
+  const heldCoversAll = heldUsed > 0 && heldUsed === applied && discountTotal === 0;
+  const received = heldCoversAll ? 0 : methodValues.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const toReceive = applied - heldUsed;
 
   // Until the admin types an amount, a single method line follows the total.
   useEffect(() => {
     if (!methodTouched && methods.length === 1) {
-      const wanted = ToRupees(applied);
+      const wanted = ToRupees(toReceive);
       if (methods[0].amount !== wanted) setMethods([{ ...methods[0], amount: wanted }]);
     }
-  }, [applied, methodTouched, methods]);
+  }, [toReceive, methodTouched, methods]);
 
-  const extra = received - applied - ownAdvanceUsed;
+  const extra = received + heldUsed - applied - ownAdvanceUsed;
   // Only an old payment that already carries advance may keep it when edited.
   const keepAdvance = Boolean(editing && editing.advancePaise > 0 && extra > 0 && extra <= editing.advancePaise);
   const ownSettled = Array.from(ownDirect.values()).reduce((sum, value) => sum + value.amount + value.discount, 0);
@@ -204,7 +219,8 @@ export function PaymentForm({
 
   const problems: string[] = [];
   lines.forEach((line) => line.problem && problems.push(`${line.invoice.invoiceNumber}: ${line.problem}`));
-  methods.forEach((line, index) => {
+  if (heldUsed > 0 && heldUsed === applied && discountTotal > 0) problems.push("Held money pays invoices in full without a discount. Remove the discount, or do not use the held money.");
+  if (!heldCoversAll) methods.forEach((line, index) => {
     const value = methodValues[index];
     const label = COUNTER_METHODS.find((item) => item.value === line.method)?.label ?? line.method;
     if (value === null) problems.push(`${label}: enter a valid amount.`);
@@ -212,16 +228,23 @@ export function PaymentForm({
     if (COUNTER_METHODS.find((item) => item.value === line.method)?.needsReference && !line.reference.trim()) problems.push(`Enter the ${label} reference number.`);
   });
   if (!lines.some((line) => line.row.checked)) problems.push("Tick the invoices being paid. Each one is paid in full.");
-  else if (!received && applied) problems.push("Enter the amount received.");
-  if (extra !== 0 && !keepAdvance && lines.some((line) => line.row.checked)) {
-    problems.push(`The amount received must be exactly ${FormatRupees(applied + ownAdvanceUsed)}, the total due on the ticked invoices. Part payments are not accepted.`);
+  else if (!received && toReceive > 0) problems.push("Enter the amount received.");
+  if (!heldCoversAll && extra !== 0 && !keepAdvance && lines.some((line) => line.row.checked)) {
+    problems.push(
+      heldUsed
+        ? `The amount received must be exactly ${FormatRupees(toReceive + ownAdvanceUsed)}: the ${FormatRupees(applied)} due on the ticked invoices less ${FormatRupees(heldUsed)} of held money. Part payments are not accepted.`
+        : `The amount received must be exactly ${FormatRupees(applied + ownAdvanceUsed)}, the total due on the ticked invoices. Part payments are not accepted.`
+    );
   }
   if (discountTotal > 0 && !discountReason.trim()) problems.push("Give a reason for the discount.");
   if (!paymentDate || paymentDate > today) problems.push("The payment date cannot be in the future.");
   if (editing && !reason.trim()) problems.push("Give a reason for the change.");
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<{ payment: Payment; wasEdit: boolean } | { held: HeldResult }> => {
+      if (heldCoversAll) {
+        return { held: await payWithHeldMoney(account.student.studentId, lines.filter((line) => line.row.checked).map((line) => line.invoice.invoiceId)) };
+      }
       const payload = {
         paymentDate,
         payBy: payBy.trim() || null,
@@ -231,11 +254,19 @@ export function PaymentForm({
         methods: methods.map((line, index) => ({ method: line.method, amountPaise: methodValues[index] ?? 0, reference: line.reference.trim() || null })),
         discountReason: discountTotal ? discountReason.trim() : null,
         keepAdvance,
+        heldPaise: heldUsed,
       };
       if (editing) return { payment: await editPayment(editing.paymentId, { ...payload, reason: reason.trim() }), wasEdit: true };
       return { payment: await recordPayment({ ...payload, studentId: account.student.studentId, idempotencyKey: key }), wasEdit: false };
     },
-    onSuccess: ({ payment, wasEdit }) => onSaved(payment, wasEdit),
+    onSuccess: (result) => {
+      if ("held" in result) {
+        if (onHeldUsed) onHeldUsed(result.held);
+        else onClose();
+        return;
+      }
+      onSaved(result.payment, result.wasEdit);
+    },
   });
 
   const setRow = (invoiceId: string, patch: Partial<Row>) => setRows((current) => ({ ...current, [invoiceId]: { ...(current[invoiceId] ?? { checked: false, discount: "" }), ...patch } }));
@@ -264,7 +295,8 @@ export function PaymentForm({
   };
 
   const numbering = account.receiptNumbering;
-  const saveLabel = editing ? "Save changes" : received ? `Record ${FormatRupees(received)}` : "Record payment";
+  const saveLabel = editing ? "Save changes" : heldCoversAll ? `Pay With Held ${FormatRupees(heldUsed)}` : received ? `Record ${FormatRupees(received)}` : "Record payment";
+  const online = editing ? [] : account.onlineInProgress ?? [];
 
   return (
     <PaymentsDialog
@@ -279,7 +311,7 @@ export function PaymentForm({
             <span className="mr-auto self-center text-xs font-bold text-rose-600 dark:text-rose-300">{problems.length === 1 ? "1 thing to fix, shown above" : `${problems.length} things to fix, shown above`}</span>
           ) : null}
           <button type="button" className="math-button-secondary" disabled={saveMutation.isPending} onClick={onClose}>Cancel</button>
-          <button type="button" className="math-button-primary" disabled={saveMutation.isPending || (!editing && !numbering.numberingReady)} onClick={submit}>
+          <button type="button" className="math-button-primary" disabled={saveMutation.isPending || (!editing && !heldCoversAll && !numbering.numberingReady)} onClick={submit}>
             {saveMutation.isPending ? <Loader2 size={17} className="animate-spin" /> : <CheckCircle2 size={17} />}
             {saveLabel}
           </button>
@@ -287,7 +319,30 @@ export function PaymentForm({
       }
     >
       <div className="grid gap-5">
-        {!editing && !numbering.numberingReady ? (
+        {online.length ? (
+          <div role="alert" className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+            <span>
+              The parent started paying {online[0].amountDisplay} online
+              {online[0].startedAt ? ` at ${new Date(online[0].startedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}` : ""}
+              {online[0].invoiceNumbers.length ? ` for ${online[0].invoiceNumbers.join(", ")}` : ""}, and it has not finished. Check with them before taking money here, so they do not pay twice.
+            </span>
+          </div>
+        ) : null}
+
+        {held > 0 ? (
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm dark:border-violet-900/60 dark:bg-violet-950/30">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600" checked={useHeld} onChange={(event) => { setUseHeld(event.target.checked); setMethodTouched(false); }} />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 font-black text-violet-900 dark:text-violet-100"><Wallet size={15} />Use {FormatRupees(held)} Held For This Student</span>
+              <span className="mt-0.5 block text-xs font-semibold text-violet-800/90 dark:text-violet-200/90">
+                Money already received and not on any invoice (an invoice paid and then cancelled, or a payment made twice). It is used first on the ticked invoices.
+              </span>
+            </span>
+          </label>
+        ) : null}
+
+        {!editing && !heldCoversAll && !numbering.numberingReady ? (
           <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
             The starting receipt number is not set yet. Set it in Payment Settings → Document Numbering first.
           </div>
@@ -350,7 +405,13 @@ export function PaymentForm({
           ) : null}
         </section>
 
-        <section>
+        {heldCoversAll ? (
+          <p className="rounded-2xl border border-violet-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 dark:border-violet-900/60 dark:bg-slate-950 dark:text-slate-200">
+            The held money pays the ticked {lines.filter((line) => line.row.checked).length === 1 ? "invoice" : "invoices"} in full. No money is received now, so no receipt is made.
+          </p>
+        ) : null}
+
+        <section className={heldCoversAll ? "hidden" : ""}>
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-black text-slate-800 dark:text-slate-100">How It Was Paid</h3>
             {methods.length < 6 && !isOnline ? (
@@ -395,7 +456,7 @@ export function PaymentForm({
           </ul>
         </section>
 
-        <section className="grid gap-4 sm:grid-cols-3">
+        <section className={`grid gap-4 sm:grid-cols-3 ${heldCoversAll ? "hidden" : ""}`}>
           <label className="block">
             <FieldLabel>Payment Date</FieldLabel>
             <input type="date" className="math-input" value={paymentDate} max={today} onChange={(event) => setPaymentDate(event.target.value)} />
@@ -430,7 +491,8 @@ export function PaymentForm({
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-[1fr_auto]">
             <dt className="font-semibold text-slate-600 dark:text-slate-300">Total Owed</dt><dd className="text-right font-bold">{FormatRupees(dueBefore)}</dd>
             <dt className="font-semibold text-slate-600 dark:text-slate-300">Due On Ticked Invoices</dt><dd className="text-right font-bold">{FormatRupees(applied)}</dd>
-            <dt className="font-semibold text-slate-600 dark:text-slate-300">Received Now</dt><dd className={`text-right font-bold ${received !== applied + ownAdvanceUsed && !keepAdvance ? "text-rose-600 dark:text-rose-300" : ""}`}>{FormatRupees(received)}</dd>
+            {heldUsed ? (<><dt className="font-semibold text-violet-700 dark:text-violet-300">Held Money Used</dt><dd className="text-right font-bold text-violet-700 dark:text-violet-300">{FormatRupees(heldUsed)}</dd></>) : null}
+            <dt className="font-semibold text-slate-600 dark:text-slate-300">Received Now</dt><dd className={`text-right font-bold ${!heldCoversAll && extra !== 0 && !keepAdvance ? "text-rose-600 dark:text-rose-300" : ""}`}>{FormatRupees(received)}</dd>
             {discountTotal ? (<><dt className="font-semibold text-slate-600 dark:text-slate-300">Discount</dt><dd className="text-right font-bold">{FormatRupees(discountTotal)}</dd></>) : null}
             <div className="col-span-2 my-0.5 border-t border-slate-200 dark:border-slate-700" aria-hidden="true" />
             <dt className="font-black text-slate-900 dark:text-white">Due After</dt><dd className="text-right font-black text-slate-900 dark:text-white">{FormatRupees(dueAfter)}</dd>

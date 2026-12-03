@@ -466,10 +466,12 @@ export type PaymentInput = {
   methods: { method: PaymentMethodCode; amountPaise: number; reference?: string | null }[];
   discountReason?: string | null;
   keepAdvance?: boolean;
+  // 2026-12-03: held money used toward the ticked invoices.
+  heldPaise?: number;
 };
 
 export type StatementEntry = {
-  type: "INVOICE" | "PAYMENT";
+  type: "INVOICE" | "PAYMENT" | "REFUND";
   id: string;
   number: string;
   date: string;
@@ -502,9 +504,13 @@ export type StudentAccount = {
     discountPaise: number; discountDisplay: string;
     duePaise: number; dueDisplay: string;
     overduePaise: number; overdueDisplay: string;
+    // Held money: a cancelled invoice's payment, or a parent paying twice.
     advancePaise: number; advanceDisplay: string;
+    refundedPaise: number; refundedDisplay: string;
   };
   receiptNumbering: { numberingReady: boolean; nextNumber: string | null };
+  // 2026-12-03: an online payment the parent started in the last 30 minutes.
+  onlineInProgress: { orderRef: string; status: string; amountDisplay: string; invoiceNumbers: string[]; startedAt: string | null }[];
   unpaidInvoices: Invoice[];
   invoices: Invoice[];
   payments: Payment[];
@@ -592,6 +598,31 @@ export async function listPayments(filters: PaymentFilters, page = 1, pageSize =
 
 export async function applyStudentAdvance(studentId: string): Promise<{ appliedPaise: number; appliedDisplay: string }> {
   const { data } = await api.post(`/admin/payments/students/${studentId}/apply-advance`);
+  return data;
+}
+
+export type HeldResult = { appliedPaise: number; appliedDisplay: string; invoiceNumbers: string[]; heldLeftPaise: number; heldLeftDisplay: string };
+
+/** 2026-12-03: held money pays the ticked invoices in full, nothing received now. */
+export async function payWithHeldMoney(studentId: string, invoiceIds: string[]): Promise<HeldResult> {
+  const { data } = await api.post<HeldResult>(`/admin/payments/students/${encodeURIComponent(studentId)}/use-held`, { invoiceIds });
+  return data;
+}
+
+export const REFUND_METHODS: { value: string; label: string; needsReference: boolean }[] = [
+  { value: "UPI", label: "UPI", needsReference: true },
+  { value: "BANK_TRANSFER", label: "Bank Transfer", needsReference: true },
+  { value: "CASH", label: "Cash", needsReference: false },
+  { value: "RAZORPAY", label: "Razorpay Refund", needsReference: true },
+  { value: "CHEQUE", label: "Cheque", needsReference: true },
+  { value: "OTHERS", label: "Others", needsReference: false },
+];
+
+export type RefundInput = { amountPaise: number; method: string; reference?: string | null; reason: string; refundDate?: string | null };
+
+/** 2026-12-03: held money given back to the family. */
+export async function refundHeldMoney(studentId: string, payload: RefundInput): Promise<{ refundedPaise: number; refundedDisplay: string; heldLeftPaise: number; heldLeftDisplay: string }> {
+  const { data } = await api.post(`/admin/payments/students/${encodeURIComponent(studentId)}/refund-held`, payload);
   return data;
 }
 
@@ -989,7 +1020,10 @@ export type PaymentsHome = {
     failedToday: number;
     overdueStudents: { studentId: string; studentName: string; studentCode: string; mobile: string | null; overdue: MoneyValue; due: MoneyValue; maxDaysOverdue: number; invoiceCount: number }[];
     setup: { key: string; text: string; href: string }[];
-    advance: { students: number; usable: MoneyValue; names: string[] } | null;
+    // 2026-12-03: money held for students, to use on dues or give back.
+    advance: { students: number; held: MoneyValue; usable: MoneyValue; names: string[]; rows: { studentId: string; studentName: string; studentCode: string | null; held: MoneyValue; canPayDuesPaise: number }[] } | null;
+    // 2026-12-03: the payments check, run by itself.
+    checks: { key: string; count: number; text: string; examples: string[] }[];
   };
   online: { live: boolean; enabled: boolean; keyMode: "TEST" | "LIVE" | null; recent: (OnlineOrder & { displayStatus: OnlineOrderStatus })[] };
   recentPayments: Payment[];
@@ -1244,6 +1278,8 @@ export type FollowUpState = {
   remindedRecently: boolean;
   promise: PromiseState | null;
   entryCount: number;
+  // 2026-12-03: the last automatic WhatsApp fee reminder.
+  lastWhatsApp: { title: string; at: string | null; status: "SENT" | "DELIVERED" | "READ"; statusLabel: string; daysAgo: number } | null;
 };
 
 export type FollowUpStudent = DuesStudent & { followUp: FollowUpState; suggestedTemplate: ReminderTemplateKey; priority: number };

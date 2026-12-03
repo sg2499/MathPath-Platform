@@ -239,6 +239,8 @@ class PaymentInput(BaseModel):
     methods: list[PaymentMethodInput] = Field(default_factory=list)
     discountReason: str | None = None
     keepAdvance: bool = False
+    # 2026-12-03: held money used toward the ticked invoices.
+    heldPaise: int = 0
 
 
 class PaymentRecordRequest(PaymentInput):
@@ -571,6 +573,32 @@ def admin_apply_advance_all(db: Session = Depends(get_db), user: User = Depends(
 @router.post("/students/{student_id}/apply-advance")
 def admin_apply_advance(student_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return ApplyAdvanceNow(db, StudentId=student_id, Actor=user)
+
+
+class UseHeldRequest(BaseModel):
+    invoiceIds: list[str] = Field(default_factory=list)
+
+
+@router.post("/students/{student_id}/use-held")
+def admin_use_held(student_id: str, payload: UseHeldRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.receipts_service import UseHeldMoney
+
+    return UseHeldMoney(db, StudentId=student_id, InvoiceIds=payload.invoiceIds, Actor=user)
+
+
+class RefundHeldRequest(BaseModel):
+    amountPaise: int = 0
+    method: str | None = None
+    reference: str | None = None
+    reason: str | None = None
+    refundDate: str | None = None
+
+
+@router.post("/students/{student_id}/refund-held")
+def admin_refund_held(student_id: str, payload: RefundHeldRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.receipts_service import RefundHeldMoney
+
+    return RefundHeldMoney(db, StudentId=student_id, Request=payload.model_dump(), Actor=user)
 
 
 @router.post("/receipts")

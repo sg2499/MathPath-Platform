@@ -102,9 +102,9 @@ def _AgainstText(Db: Session, Payment: PaymentReceipt) -> str:
     Numbers = list(dict.fromkeys(Number for Number, _ in Rows))
     Advance = max(0, Payment.amount_paise - sum(int(Amount or 0) for _, Amount in Rows))
     if not Numbers:
-        return "Advance"
+        return "Held for the next invoice"
     Text = ", ".join(Numbers[:6]) + (f" and {len(Numbers) - 6} more" if len(Numbers) > 6 else "")
-    return f"{Text} (₹{Rupees(Advance)} kept as advance)" if Advance > 0 else Text
+    return f"{Text} (₹{Rupees(Advance)} held)" if Advance > 0 else Text
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +137,14 @@ def InvoicesIssued(Db: Session, InvoiceIdsByStudent: dict[str, list[str]]) -> No
     _Safely(Db, "invoice_issued", Work)
 
 
+def ReceiptParams(Db: Session, Payment: PaymentReceipt, StudentRow: Student) -> dict[str, str]:
+    """The receipt message's fields, as the receipt now stands (read again by
+    the sender as it sends, so an edit in the 5 minutes is included)."""
+    return {**_Base(StudentRow), "amount": Rupees(Payment.amount_paise), "payment_date": DayText(Payment.payment_date),
+            "payment_mode": _PaidHow(Db, Payment), "receipt_no": Payment.receipt_number, "invoice_nos": _AgainstText(Db, Payment),
+            "balance_due": Rupees(StudentBalanceDue(Db, StudentRow.id))}
+
+
 def PaymentRecorded(Db: Session, Payment: PaymentReceipt) -> None:
     def Work() -> None:
         StudentRow = Db.get(Student, Payment.student_id)
@@ -144,9 +152,7 @@ def PaymentRecorded(Db: Session, Payment: PaymentReceipt) -> None:
             return
         outbox.Enqueue(
             Db, "payment_receipt", StudentRow,
-            {**_Base(StudentRow), "amount": Rupees(Payment.amount_paise), "payment_date": DayText(Payment.payment_date),
-             "payment_mode": _PaidHow(Db, Payment), "receipt_no": Payment.receipt_number, "invoice_nos": _AgainstText(Db, Payment),
-             "balance_due": Rupees(StudentBalanceDue(Db, StudentRow.id))},
+            ReceiptParams(Db, Payment, StudentRow),
             f"receipt:{Payment.id}",
             DocumentKind="RECEIPT", DocumentRefId=Payment.id,
         )
@@ -171,18 +177,29 @@ def OnlinePaymentFailed(Db: Session, Order: OnlinePaymentOrder) -> None:
     _Safely(Db, "online_payment_failed", Work)
 
 
-def WithdrawInvoiceMessages(Db: Session, Invoice: PaymentInvoice) -> bool:
-    """2026-12-03: drops the invoice's "invoice issued" messages that have not
-    gone yet (they wait 10 minutes). Returns True when one did reach Meta, so
-    the parent needs the cancellation."""
-    Keys = [f"invoice:{Invoice.id}", f"test:invoice:{Invoice.id}"]
-    Rows = Db.query(WhatsAppMessage).filter(WhatsAppMessage.event_key.in_(Keys)).all()
+def _Withdraw(Db: Session, Key: str) -> bool:
+    """Drops the event's messages that have not gone yet (they wait a few
+    minutes). Returns True when one did reach Meta."""
+    Rows = Db.query(WhatsAppMessage).filter(WhatsAppMessage.event_key.in_([Key, f"test:{Key}"])).all()
     Went = any(Row.sent_at is not None for Row in Rows)
     for Row in Rows:
         if Row.status == "QUEUED" and Row.sent_at is None:
             Db.delete(Row)
     Db.flush()
     return Went
+
+
+def _Waiting(Db: Session, Key: str) -> bool:
+    """The event's message is still waiting to go (nothing reached Meta)."""
+    Rows = Db.query(WhatsAppMessage.status, WhatsAppMessage.sent_at).filter(WhatsAppMessage.event_key.in_([Key, f"test:{Key}"])).all()
+    return bool(Rows) and all(Status == "QUEUED" and Sent is None for Status, Sent in Rows)
+
+
+def WithdrawInvoiceMessages(Db: Session, Invoice: PaymentInvoice) -> bool:
+    """2026-12-03: drops the invoice's "invoice issued" messages that have not
+    gone yet (they wait 10 minutes). Returns True when one did reach Meta, so
+    the parent needs the cancellation."""
+    return _Withdraw(Db, f"invoice:{Invoice.id}")
 
 
 def InvoiceCancelled(Db: Session, Invoice: PaymentInvoice) -> None:
@@ -208,6 +225,10 @@ def ReceiptCancelled(Db: Session, Payment: PaymentReceipt) -> None:
         StudentRow = Db.get(Student, Payment.student_id)
         if StudentRow is None:
             return
+        # 2026-12-03: cancelled before its receipt went (receipts wait 5
+        # minutes): the parent hears nothing at all.
+        if not _Withdraw(Db, f"receipt:{Payment.id}"):
+            return
         outbox.Enqueue(
             Db, "receipt_cancelled", StudentRow,
             {**_Base(StudentRow), "receipt_no": Payment.receipt_number, "receipt_date": DayText(Payment.payment_date),
@@ -223,6 +244,11 @@ def ReceiptCorrected(Db: Session, Payment: PaymentReceipt) -> None:
     def Work() -> None:
         StudentRow = Db.get(Student, Payment.student_id)
         if StudentRow is None or Payment.status != "RECORDED":
+            return
+        # 2026-12-03: edited before its receipt went: that one message goes
+        # with the corrected figures (the sender reads them as it sends), and
+        # no "receipt corrected" follows.
+        if _Waiting(Db, f"receipt:{Payment.id}"):
             return
         Stamp = (Payment.edited_at or datetime.now(INDIA)).strftime("%Y%m%d%H%M%S%f")
         outbox.Enqueue(

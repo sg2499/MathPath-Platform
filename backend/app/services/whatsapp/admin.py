@@ -276,6 +276,7 @@ def _TemplateRow(Item: wa_templates.Template, State: WhatsAppTemplateState | Non
         "document": Item.document_label if Item.document else None,
         "button": Item.button,
         "quietHoursExempt": Item.quiet_hours_exempt,
+        "holdMinutes": Item.hold_minutes,
         "fields": [{"name": Name, "label": FIELD_LABELS.get(Name, Name.replace("_", " ").capitalize()), "example": Examples.get(Name, ""),
                     "auto": Base is not None or Name in wa_templates.AUTO_FIELDS} for Name in (Allowed if Allowed is not None else Item.Fields())],
         "allowedFields": Allowed,
@@ -417,6 +418,21 @@ def SyncTemplates(Db: Session, *, Client: wa_client.Client | None = None) -> dic
         Row.template_switches_json = json.dumps(Switches, sort_keys=True)
     Db.commit()
     return {"turnedOff": TurnedOff, **TemplatesPayload(Db)}
+
+
+def SyncPendingTemplates(Db: Session) -> bool:
+    """2026-12-03: asks Meta about templates still under review (run every 30
+    minutes by the sender loop), so an approval shows without anyone
+    pressing Check With Meta, even if Meta's status webhook never comes.
+    Returns True when it asked."""
+    if not wa_client.KeysReady():
+        return False
+    Waiting = Db.query(WhatsAppTemplateState.name).filter(WhatsAppTemplateState.status.in_(("PENDING", "IN_APPEAL"))).first()
+    Db.commit()
+    if Waiting is None:
+        return False
+    SyncTemplates(Db)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -608,9 +624,14 @@ def _EventRow(Rows: list[WhatsAppMessage], Names: dict[str, tuple[str, str]], Te
     Messages = [_MessageRow(Row, Names, Templates) for Row in Rows]
     Statuses = {Row.status for Row in Rows}
     # The event's headline status: anything failed first, then waiting, then
-    # the weakest tick of the rest.
-    Order = ["FAILED", "QUEUED", "SENDING", "SENT", "DELIVERED", "READ"]
+    # the best tick of the rest (2026-12-03: one parent having read it is
+    # what matters; each number's own ticks show underneath).
+    Order = ["FAILED", "QUEUED", "SENDING", "READ", "DELIVERED", "SENT"]
     Headline = next(Status for Status in Order if Status in Statuses) if Statuses <= set(Order) else First.status
+    # When it went (or, waiting, when it will go): invoices and receipts
+    # wait a few minutes after they are made.
+    Sent = sorted(At for At in (_Aware(Row.sent_at) for Row in Rows) if At is not None)
+    Waiting = sorted(At for At in (_Aware(Row.next_attempt_at) for Row in Rows if Row.status == "QUEUED") if At is not None)
     return {
         "eventKey": First.event_key or First.dedupe_key,
         "template": First.template,
@@ -622,6 +643,8 @@ def _EventRow(Rows: list[WhatsAppMessage], Names: dict[str, tuple[str, str]], Te
         "testMode": bool(First.test_mode),
         "status": Headline,
         "createdAt": _Iso(First.created_at),
+        "sentAt": _Iso(Sent[0]) if Sent else None,
+        "goesAt": _Iso(Waiting[0]) if Waiting and not Sent else None,
         "text": Messages[0]["text"],
         "document": Messages[0]["document"],
         "messages": Messages,

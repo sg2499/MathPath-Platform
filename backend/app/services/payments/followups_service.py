@@ -12,11 +12,13 @@
     per student. The list suggests one from how overdue the student is.
   * Bulk: remind in the app, or log one contact, for many students at once.
     Nobody is reminded in the app twice within 24 hours.
-  * No WhatsApp: it comes with the official integration, built last.
+  * WhatsApp fee reminders are sent automatically (WhatsApp Release 1);
+    each student's last one shows here (2026-12-03).
 """
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -258,6 +260,37 @@ def _States(db: Session, StudentIds: list[str]) -> dict[str, dict[str, Any]]:
                 return True
         return False
 
+    # 2026-12-03: the automatic WhatsApp fee reminders, so the office sees
+    # the parent was already reminded before chasing again.
+    from app.models.whatsapp import WhatsAppMessage
+    from app.services.whatsapp import templates as wa_templates
+    from app.services.whatsapp.sender import REMINDER_TEMPLATES
+
+    WhatsAppLast: dict[str, WhatsAppMessage] = {}
+    WhatsAppRead: dict[str, set[str]] = defaultdict(set)
+    for Message in (
+        db.query(WhatsAppMessage)
+        .filter(WhatsAppMessage.student_id.in_(StudentIds), WhatsAppMessage.template.in_(REMINDER_TEMPLATES),
+                WhatsAppMessage.sent_at.isnot(None), WhatsAppMessage.test_mode.is_(False))
+        .order_by(WhatsAppMessage.sent_at.desc())
+        .all()
+    ):
+        Latest = WhatsAppLast.setdefault(Message.student_id, Message)
+        if Message.event_key == Latest.event_key:
+            WhatsAppRead[Message.student_id].add(Message.status)
+
+    def _WhatsApp(StudentId: str) -> dict[str, Any] | None:
+        Message = WhatsAppLast.get(StudentId)
+        if Message is None:
+            return None
+        Statuses = WhatsAppRead[StudentId]
+        Best = "READ" if "READ" in Statuses else "DELIVERED" if "DELIVERED" in Statuses else "SENT"
+        Template = wa_templates.BY_NAME.get(Message.template)
+        At = _Aware(Message.sent_at)
+        return {"title": Template.title if Template else Message.template, "at": _Iso(At), "status": Best,
+                "statusLabel": {"READ": "Read", "DELIVERED": "Delivered", "SENT": "Sent"}[Best],
+                "daysAgo": (Today - _IndiaDay(At)).days}
+
     Result = {}
     for StudentId in StudentIds:
         Rows = Entries.get(StudentId, [])
@@ -278,6 +311,7 @@ def _States(db: Session, StudentIds: list[str]) -> dict[str, dict[str, Any]]:
             "remindedRecently": bool(LastInApp and _Now() - _Aware(LastInApp.created_at) < REMIND_GAP),
             "promise": Promise,
             "entryCount": len(Rows),
+            "lastWhatsApp": _WhatsApp(StudentId),
         }
     return Result
 

@@ -85,9 +85,11 @@ function Card({ title, action, children, icon }: { title: string; action?: React
   );
 }
 
-// Advance sitting with a student who also owes money: one confirmed press uses
-// it on their unpaid invoices, oldest first (each student's history records it).
-function AdvanceItem({ advance }: { advance: NonNullable<PaymentsHome["attention"]["advance"]> }) {
+// 2026-12-03: money held for students (an invoice paid and then cancelled, a
+// parent paying twice). Where it can pay a whole unpaid invoice, one confirmed
+// press uses it; otherwise each student is opened to use it at Record Payment
+// or give it back.
+function HeldItem({ held }: { held: NonNullable<PaymentsHome["attention"]["advance"]> }) {
   const queryClient = useQueryClient();
   const toast = usePaymentsToast();
   const [confirming, setConfirming] = useState(false);
@@ -96,25 +98,49 @@ function AdvanceItem({ advance }: { advance: NonNullable<PaymentsHome["attention
     onSuccess: (result) => {
       setConfirming(false);
       queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
-      toast?.({ text: `${result.appliedDisplay} of advance used on dues for ${result.students} student${result.students === 1 ? "" : "s"}.` });
+      toast?.({ text: `${result.appliedDisplay} of held money paid dues in full for ${result.students} student${result.students === 1 ? "" : "s"}.` });
     },
   });
-  const who = advance.names.join(", ") + (advance.students > advance.names.length ? ` and ${advance.students - advance.names.length} more` : "");
   return (
     <li className="rounded-2xl border border-violet-200 bg-violet-50/80 px-4 py-3 text-sm font-bold text-violet-900 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-100">
       <div className="flex flex-wrap items-center gap-3">
         <Wallet size={16} className="shrink-0" />
-        <span className="min-w-0 flex-1">{advance.usable.display} of advance can pay dues now ({who}).</span>
-        {!confirming ? (
-          <button type="button" className="math-button-secondary !min-h-0 !px-3 !py-1.5 text-xs" onClick={() => setConfirming(true)}>Use It On Dues</button>
-        ) : (
-          <span className="flex items-center gap-2">
-            <button type="button" className="math-button-primary !min-h-0 !px-3 !py-1.5 text-xs" disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? "Applying…" : `Apply ${advance.usable.display}`}</button>
-            <button type="button" className="math-button-secondary !min-h-0 !px-3 !py-1.5 text-xs" disabled={apply.isPending} onClick={() => setConfirming(false)}>Cancel</button>
-          </span>
-        )}
+        <span className="min-w-0 flex-1">
+          {held.held.display} held for {held.students} student{held.students === 1 ? "" : "s"}: money received that is on no invoice. Use it on their dues, or give it back.
+        </span>
+        {held.usable.paise ? (
+          !confirming ? (
+            <button type="button" className="math-button-secondary !min-h-0 !px-3 !py-1.5 text-xs" onClick={() => setConfirming(true)}>Pay Dues With {held.usable.display}</button>
+          ) : (
+            <span className="flex items-center gap-2">
+              <button type="button" className="math-button-primary !min-h-0 !px-3 !py-1.5 text-xs" disabled={apply.isPending} onClick={() => apply.mutate()}>{apply.isPending ? "Paying…" : `Pay ${held.usable.display}`}</button>
+              <button type="button" className="math-button-secondary !min-h-0 !px-3 !py-1.5 text-xs" disabled={apply.isPending} onClick={() => setConfirming(false)}>Cancel</button>
+            </span>
+          )
+        ) : null}
       </div>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {held.rows.slice(0, 8).map((row) => (
+          <li key={row.studentId}>
+            <Link href={`/admin/payments/collections?tab=student-fees&studentId=${encodeURIComponent(row.studentId)}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-xs font-black text-violet-900 hover:underline dark:bg-violet-950/60 dark:text-violet-100">
+              {row.studentName || row.studentCode} · {row.held.display}
+            </Link>
+          </li>
+        ))}
+        {held.rows.length > 8 ? <li className="self-center text-xs font-bold">and {held.rows.length - 8} more</li> : null}
+      </ul>
       {apply.error ? <p className="mt-2 text-xs font-bold text-rose-700 dark:text-rose-300">{apiErrorMessage(apply.error)}</p> : null}
+    </li>
+  );
+}
+
+// 2026-12-03: the payments check (run by itself every few minutes) found
+// something the rules say cannot happen.
+function CheckItem({ item }: { item: PaymentsHome["attention"]["checks"][number] }) {
+  return (
+    <li className="rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-sm font-bold text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-100">
+      <div className="flex items-center gap-3"><ShieldAlert size={16} className="shrink-0" /><span className="min-w-0 flex-1">Payments check: {item.text}.</span></div>
+      <p className="mt-1 pl-7 text-xs font-semibold">{item.examples.join(" · ")}{item.count > item.examples.length ? ` · and ${item.count - item.examples.length} more` : ""}</p>
     </li>
   );
 }
@@ -133,7 +159,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
   if (follow.promisedToday) followItems.push({ key: "today", view: "today", text: `${follow.promisedToday} promised payment${follow.promisedToday === 1 ? "" : "s"} due today (${follow.promisedTodayAmount.display}).` });
   if (follow.promiseMissed) followItems.push({ key: "missed", view: "missed", text: `${follow.promiseMissed} promise${follow.promiseMissed === 1 ? "" : "s"} to pay missed.` });
   const unusualOpen = data.insights.unusualOpen;
-  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0);
+  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0) + (data.attention.checks ?? []).length;
   const monthUp = data.lastMonthToDateCollected.paise > 0 ? Math.round(((data.thisMonthCollected.paise - data.lastMonthToDateCollected.paise) / data.lastMonthToDateCollected.paise) * 100) : null;
 
   return (
@@ -183,7 +209,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
           icon={<Wallet size={17} />}
           tone="amber"
           href="/admin/payments/reports?tab=dues"
-          sub={<>{data.studentsWithDues} student{data.studentsWithDues === 1 ? "" : "s"} · {data.unpaidInvoices} invoice{data.unpaidInvoices === 1 ? "" : "s"}{data.advanceHeld.paise ? <span className="block text-violet-700 dark:text-violet-300">Advance held {data.advanceHeld.display}</span> : null}</>}
+          sub={<>{data.studentsWithDues} student{data.studentsWithDues === 1 ? "" : "s"} · {data.unpaidInvoices} invoice{data.unpaidInvoices === 1 ? "" : "s"}{data.advanceHeld.paise ? <span className="block text-violet-700 dark:text-violet-300">{data.advanceHeld.display} held</span> : null}</>}
         />
         <Stat
           label="Overdue"
@@ -226,7 +252,8 @@ function HomeBody({ data }: { data: PaymentsHome }) {
                     </Link>
                   </li>
                 ))}
-                {data.attention.advance ? <AdvanceItem advance={data.attention.advance} /> : null}
+                {(data.attention.checks ?? []).map((item) => <CheckItem key={item.key} item={item} />)}
+                {data.attention.advance ? <HeldItem held={data.attention.advance} /> : null}
                 {data.attention.setup.map((item) => (
                   <li key={item.key}>
                     <Link href={item.href} className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm font-bold text-amber-900 transition hover:border-amber-300 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">

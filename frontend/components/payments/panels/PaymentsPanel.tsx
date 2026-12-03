@@ -274,7 +274,7 @@ export function PaymentsPanel() {
                         </td>
                         <td className="max-w-[220px] px-2 py-3 text-xs font-semibold text-slate-700 dark:text-slate-200">{payment.methodSummary}</td>
                         <td className="max-w-[200px] px-2 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          {payment.invoiceNumbers.length ? payment.invoiceNumbers.join(", ") : "Advance"}
+                          {payment.invoiceNumbers.length ? payment.invoiceNumbers.join(", ") : "Held"}
                           {payment.advancePaise && payment.invoiceNumbers.length ? <span className="block text-violet-700 dark:text-violet-300">+ {payment.advanceDisplay} advance</span> : null}
                         </td>
                         <td className="whitespace-nowrap px-2 py-3 text-right font-black tabular-nums text-slate-950 dark:text-white">

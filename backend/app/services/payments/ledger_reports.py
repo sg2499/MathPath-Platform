@@ -131,7 +131,7 @@ def StudentLedger(db: Session, *, Filters: dict[str, Any]) -> dict[str, Any]:
         TotalCredit += Credit
         Summary.append({"studentId": StudentId, "studentName": Name, "studentCode": Code, "centreName": Centres.get(CentreId),
                         "openingPaise": Opening, "debitPaise": Debit, "creditPaise": Credit, "balancePaise": Balance,
-                        "balanceDisplay": FormatIndianRupees(abs(Balance)) + (" advance" if Balance < 0 else "")})
+                        "balanceDisplay": FormatIndianRupees(abs(Balance)) + (" held" if Balance < 0 else "")})
     return {"students": Summary, "rows": Rows, "totals": {"debitPaise": TotalDebit, "creditPaise": TotalCredit, "balancePaise": sum(Row["balancePaise"] for Row in Summary)}}
 
 

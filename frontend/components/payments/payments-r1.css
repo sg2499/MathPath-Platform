@@ -19,7 +19,7 @@ html.dark .mp-panel-head { background: #020617; }
 .mp-money-value { font-size: clamp(0.85rem, 3.7vw, 1.125rem); }
 
 /* Student Fees money tiles (5): rows always end flush.
-   Phone: 2 + 2 + 1 wide. Tablet: Due/Overdue/Advance, then Received/Invoiced. Wide: 5 across. */
+   Phone: 2 + 2 + 1 wide. Tablet: Due/Overdue/Held, then Received/Invoiced. Wide: 5 across. */
 .mp-fees-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mp-fees-tiles > :last-child { grid-column: span 2 / span 2; }
 @media (min-width: 768px) {
@@ -30,4 +30,11 @@ html.dark .mp-panel-head { background: #020617; }
 @media (min-width: 1280px) {
   .mp-fees-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .mp-fees-tiles > *, .mp-fees-tiles > :nth-child(n + 4) { grid-column: auto; }
+}
+/* 2026-12-03: four tiles when no money is held (the Held Money tile shows
+   only while some is held): 2 + 2 on a phone, 4 across from a tablet up. */
+.mp-fees-tiles.mp-fees-tiles--four > :last-child { grid-column: auto; }
+@media (min-width: 768px) {
+  .mp-fees-tiles.mp-fees-tiles--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mp-fees-tiles.mp-fees-tiles--four > *, .mp-fees-tiles.mp-fees-tiles--four > :nth-child(n + 4) { grid-column: auto; }
 }

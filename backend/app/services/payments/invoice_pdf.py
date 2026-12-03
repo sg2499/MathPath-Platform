@@ -620,7 +620,7 @@ def _ReceiptStory(Snapshot: dict[str, Any], P: dict[str, Any], S: dict[str, Para
         for Index, Row in enumerate(Live, start=1):
             For = Row["feeName"] + (f" · {Row['periodLabel']}" if Row.get("periodLabel") else "")
             if Row["kind"] == "ADVANCE":
-                For += " (from advance)"
+                For += " (from held money)"
             Rows.append([
                 Paragraph(str(Index), S["cell"]),
                 Paragraph(_T(Row["invoiceNumber"]), S["cell"]),
@@ -648,7 +648,7 @@ def _ReceiptStory(Snapshot: dict[str, Any], P: dict[str, Any], S: dict[str, Para
         TotalRows.append(("Discount given", Money(P["discountPaise"]), False))
     TotalRows.append(("Applied to invoices", Money(AppliedTotal), False))
     if P["advancePaise"]:
-        TotalRows.append(("Kept as advance", Money(P["advancePaise"]), True))
+        TotalRows.append(("Held (on no invoice)", Money(P["advancePaise"]), True))
     TotalsData = [[Paragraph(Label, S["rightBold"] if Bold else S["right"]), Paragraph(Value, S["rightBold"] if Bold else S["right"])] for Label, Value, Bold in TotalRows]
     Totals = Table(TotalsData, colWidths=[W * 0.24, W * 0.16])
     Totals.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), WASH), ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]))
@@ -656,7 +656,7 @@ def _ReceiptStory(Snapshot: dict[str, Any], P: dict[str, Any], S: dict[str, Para
     if P.get("discountReason") and P["discountPaise"]:
         Words += [Spacer(1, 2 * mm), Paragraph(f"<b>Discount:</b> {_T(P['discountReason'])}", S["small"])]
     if P["advancePaise"]:
-        Words += [Spacer(1, 2 * mm), Paragraph(f"{Money(P['advancePaise'])} is held as advance and will be adjusted against future invoices.", S["small"])]
+        Words += [Spacer(1, 2 * mm), Paragraph(f"{Money(P['advancePaise'])} is held for the student: it pays a future invoice, or is given back.", S["small"])]
     if P.get("note"):
         Words += [Spacer(1, 2 * mm), Paragraph(f"<b>Note:</b> {_T(P['note'])}", S["small"])]
     if Status == "CANCELLED" and P.get("cancelReason"):
@@ -820,7 +820,7 @@ def RenderStatementPdf(Business: dict[str, Any], Centre: dict[str, Any], Account
         ("Discount", Totals["discountPaise"]),
         ("Due now", Totals["duePaise"]),
         ("Of which overdue", Totals["overduePaise"]),
-        ("Advance held", Totals["advancePaise"]),
+        ("Held money", Totals["advancePaise"]),
     ]
     Cells = [[Paragraph(_T(Label.upper()), S["cellHead"]) for Label, _ in Summary], [Paragraph(f"<b>{Money(Value)}</b>" if Label == "Due now" else Money(Value), S["cell"]) for Label, Value in Summary]]
     SummaryTable = Table(Cells, colWidths=[W / len(Summary)] * len(Summary))
@@ -867,7 +867,7 @@ def RenderStatementPdf(Business: dict[str, Any], Centre: dict[str, Any], Account
     else:
         Story += [Paragraph("Nothing invoiced or paid yet.", S["body"])]
     Closing = int(Account["statement"][0]["balancePaise"]) if Account["statement"] else 0
-    ClosingText = f"Balance due: <b>{Money(Closing)}</b>" if Closing > 0 else (f"Advance held: <b>{Money(-Closing)}</b>" if Closing < 0 else "<b>Nothing due.</b>")
+    ClosingText = f"Balance due: <b>{Money(Closing)}</b>" if Closing > 0 else (f"Held money: <b>{Money(-Closing)}</b>" if Closing < 0 else "<b>Nothing due.</b>")
     Story += [Spacer(1, 4 * mm), Paragraph(ClosingText, S["right"]), Spacer(1, 8 * mm),
               Paragraph("This is a computer-generated statement. Please contact the centre if anything here looks wrong.", S["foot"])]
     Doc.build(Story)

@@ -22,7 +22,7 @@ export function PaymentStatusChip({ payment }: { payment: Pick<Payment, "status"
         {payment.statusLabel}
       </span>
       {payment.status === "RECORDED" && payment.advancePaise > 0 ? (
-        <span className="inline-flex whitespace-nowrap rounded-full bg-violet-100 px-2.5 py-1 text-xs font-black text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">Advance</span>
+        <span className="inline-flex whitespace-nowrap rounded-full bg-violet-100 px-2.5 py-1 text-xs font-black text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">Held</span>
       ) : null}
       {payment.editedAt && payment.status === "RECORDED" ? (
         <span className="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-600 dark:bg-slate-900 dark:text-slate-300">Edited</span>
@@ -148,7 +148,7 @@ export function PaymentDetailDialog({
                     <span className="min-w-0">
                       <span className="font-bold text-slate-900 dark:text-white">{row.invoiceNumber}</span>
                       <span className="block text-xs font-semibold text-slate-500">
-                        {row.feeName}{row.periodLabel ? ` · ${row.periodLabel}` : ""}{row.kind === "ADVANCE" ? " · from advance" : ""}
+                        {row.feeName}{row.periodLabel ? ` · ${row.periodLabel}` : ""}{row.kind === "ADVANCE" ? " · from held money" : ""}
 
                       </span>
                     </span>
@@ -168,7 +168,7 @@ export function PaymentDetailDialog({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums sm:ml-auto sm:max-w-sm">
               <dt className="font-semibold text-slate-600 dark:text-slate-300">Received</dt><dd className="text-right font-black">{payment.amountDisplay}</dd>
               {payment.discountPaise ? (<><dt className="font-semibold text-slate-600 dark:text-slate-300">Discount</dt><dd className="text-right font-bold">{payment.discountDisplay}</dd></>) : null}
-              <dt className="font-semibold text-violet-700 dark:text-violet-300">Advance Left</dt><dd className="text-right font-bold text-violet-700 dark:text-violet-300">{payment.advanceDisplay}</dd>
+              {payment.advancePaise ? (<><dt className="font-semibold text-violet-700 dark:text-violet-300">Still Held</dt><dd className="text-right font-bold text-violet-700 dark:text-violet-300">{payment.advanceDisplay}</dd></>) : null}
             </dl>
             {payment.discountReason && payment.discountPaise ? <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">Discount reason: {payment.discountReason}</p> : null}
             {payment.note ? <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Note: {payment.note}</p> : null}
@@ -187,7 +187,7 @@ export function PaymentDetailDialog({
               <input className="math-input" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="e.g. cheque bounced" autoFocus />
               <span className="mt-1.5 block text-xs font-semibold text-slate-500">
                 {advanceUsed
-                  ? "Part of this payment's advance is already used on later invoices, so it cannot be cancelled until those invoices are cancelled. Edit it instead if only details are wrong."
+                  ? "Some of this payment's held money is already used on later invoices, so it cannot be cancelled until those invoices are cancelled. Edit it instead if only details are wrong."
                   : `The receipt stays on record marked Cancelled, ${payment.receiptNumber} is never reused, and the invoices it paid become due again.`}
               </span>
             </label>

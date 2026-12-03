@@ -8,7 +8,8 @@
 //     Firm, Final): copy it, or send it in the app (under the student's bell).
 //   * Remind in app for many -- each gets their own reminder; anyone
 //     reminded in the last 24 hours is skipped.
-// No WhatsApp: it comes with the official integration, built last.
+// The automatic WhatsApp fee reminders show beside the last contact
+// (2026-12-03), so the office sees what the parent already got.
 
 import { Plural } from "@/lib/plural";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,6 +45,16 @@ export function LastContactText({ state }: { state: FollowUpState }) {
   return (
     <span className="text-slate-600 dark:text-slate-300">
       {how} {Ago(state.daysSinceContact)}{last.byName ? ` · ${last.byName}` : ""}{last.kind === "CONTACT" && last.note ? `: “${last.note}”` : ""}
+    </span>
+  );
+}
+
+export function WhatsAppReminderText({ state }: { state: FollowUpState }) {
+  const sent = state.lastWhatsApp;
+  if (!sent) return null;
+  return (
+    <span className="text-emerald-700 dark:text-emerald-300">
+      WhatsApp: {sent.title} {Ago(sent.daysAgo)} · {sent.statusLabel}
     </span>
   );
 }

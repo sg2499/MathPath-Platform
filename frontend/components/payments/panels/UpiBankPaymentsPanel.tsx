@@ -412,7 +412,7 @@ export function UpiBankPaymentsPanel() {
                     {result.ok ? (
                       <p className="font-semibold text-slate-600 dark:text-slate-300">
                         {result.receiptNumber}: {result.amountDisplay} by {row ? METHOD_LABELS[row.method] : ""}
-                        {result.advanceDisplay ? ` · ${result.advanceDisplay} kept as advance` : ""}
+                        {result.advanceDisplay ? ` · ${result.advanceDisplay} held` : ""}
                         {result.replayed ? " · already recorded" : ""}
                       </p>
                     ) : (
