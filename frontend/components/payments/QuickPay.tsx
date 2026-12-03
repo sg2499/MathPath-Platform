@@ -5,12 +5,13 @@
 // their unpaid invoices are ticked oldest first and the method is the one you
 // used last. 2026-12-03: each ticked invoice is paid in full, so the amount is
 // the total of the ticked invoices and is not typed (no part payments, no
-// advance). Split methods, a discount, a different receiver or a note are
+// advance); money held for the student is used first. Split methods, a
+// discount, a different receiver or a note are
 // under "More options", which opens the full Record Payment form.
 // After saving, the success screen offers the receipt.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, CheckCircle2, Download, Eye, HandCoins, Loader2, Search, SlidersHorizontal, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Download, Eye, HandCoins, Loader2, Search, SlidersHorizontal, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -22,9 +23,11 @@ import {
   downloadReceiptPdf,
   getQuickPayDefaults,
   getStudentAccount,
+  payWithHeldMoney,
   recordPayment,
   saveBlob,
   searchPayments,
+  type HeldResult,
   type Invoice,
   type Payment,
   type PaymentMethodCode,
@@ -69,6 +72,14 @@ function NewKey(): string {
 // methods are in More options.
 const METHOD_CHIPS = COUNTER_METHODS.filter((item) => item.value !== "OTHERS");
 
+/** What the payment settled on the student's dues: its own amounts and
+ * discounts, plus any held money it used (the ticked invoices are paid in full). */
+function PaidOn(payment: Payment, account: StudentAccount): number {
+  const live = (payment.allocations ?? []).filter((row) => !row.released);
+  const ticked = new Set(live.map((row) => row.invoiceId));
+  return account.unpaidInvoices.filter((row) => ticked.has(row.invoiceId)).reduce((sum, row) => sum + row.balancePaise, 0);
+}
+
 function QuickPaySheet({ initialStudentId, onClose }: { initialStudentId: string | null; onClose: () => void }) {
   const [studentId, setStudentId] = useState<string | null>(initialStudentId);
   const [done, setDone] = useState<{ payment: Payment; dueAfter: number; studentName: string } | null>(null);
@@ -84,7 +95,14 @@ function QuickPaySheet({ initialStudentId, onClose }: { initialStudentId: string
   const afterSave = (payment: Payment, account: StudentAccount, applied: number) => {
     queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
     setFullForm(null);
-    setDone({ payment, dueAfter: Math.max(0, account.totals.duePaise - applied - payment.discountPaise), studentName: account.student.name });
+    setDone({ payment, dueAfter: Math.max(0, account.totals.duePaise - applied), studentName: account.student.name });
+  };
+
+  // Held money paid the ticked invoices by itself: no receipt to show.
+  const heldUsed = (result: HeldResult, account: StudentAccount) => {
+    queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
+    toast?.({ text: `${result.appliedDisplay} of held money paid ${result.invoiceNumbers.join(", ")} for ${account.student.name}.` });
+    onClose();
   };
 
   if (fullForm) {
@@ -94,7 +112,8 @@ function QuickPaySheet({ initialStudentId, onClose }: { initialStudentId: string
         account={fullForm.account}
         preselectInvoiceIds={fullForm.invoiceIds}
         onClose={() => setFullForm(null)}
-        onSaved={(payment) => afterSave(payment, fullForm.account, payment.amountPaise - payment.advancePaise)}
+        onSaved={(payment) => afterSave(payment, fullForm.account, PaidOn(payment, fullForm.account))}
+        onHeldUsed={(result) => heldUsed(result, fullForm.account)}
       />
     );
   }
@@ -119,6 +138,7 @@ function QuickPaySheet({ initialStudentId, onClose }: { initialStudentId: string
       onClose={onClose}
       onMore={(account, invoiceIds) => setFullForm({ account, invoiceIds })}
       onSaved={afterSave}
+      onHeldUsed={heldUsed}
     />
   );
 }
@@ -202,12 +222,14 @@ function QuickPayForm({
   onClose,
   onMore,
   onSaved,
+  onHeldUsed,
 }: {
   studentId: string;
   onBack: (() => void) | null;
   onClose: () => void;
   onMore: (account: StudentAccount, invoiceIds: string[]) => void;
   onSaved: (payment: Payment, account: StudentAccount, applied: number) => void;
+  onHeldUsed: (result: HeldResult, account: StudentAccount) => void;
 }) {
   const today = TodayInIndia();
   const accountQuery = useQuery({ queryKey: ["admin", "payments", "account", studentId], queryFn: () => getStudentAccount(studentId) });
@@ -236,28 +258,40 @@ function QuickPayForm({
 
   const chosen = invoices.filter((row) => ticked?.has(row.invoiceId));
   const tickedTotal = chosen.reduce((sum, row) => sum + row.balancePaise, 0);
-  // Each ticked invoice is paid in full.
-  const received = tickedTotal;
+  // Each ticked invoice is paid in full. Money held for the student (2026-12-03)
+  // is used first; when it covers everything, nothing is received now.
+  const held = account?.totals.advancePaise ?? 0;
+  const heldUsed = Math.min(held, tickedTotal);
+  const received = tickedTotal - heldUsed;
+  const heldCoversAll = heldUsed > 0 && received === 0;
   const plan = chosen.map((row) => ({ invoice: row, pay: row.balancePaise }));
-  const applied = received;
+  const applied = tickedTotal;
+  const online = account?.onlineInProgress ?? [];
   const chip = METHOD_CHIPS.find((item) => item.value === method);
 
   const problems: string[] = [];
   if (!chosen.length) problems.push("Tick the invoices being paid. Each one is paid in full.");
-  if (chip?.needsReference && !reference.trim()) problems.push(`Enter the ${chip.label} reference number.`);
+  if (!heldCoversAll && chip?.needsReference && !reference.trim()) problems.push(`Enter the ${chip.label} reference number.`);
   if (!paymentDate || paymentDate > today) problems.push("The payment date cannot be in the future.");
 
   const save = useMutation({
-    mutationFn: () =>
-      recordPayment({
+    mutationFn: async (): Promise<Payment | HeldResult> => {
+      if (heldCoversAll) return payWithHeldMoney(studentId, chosen.map((row) => row.invoiceId));
+      return recordPayment({
         studentId,
         idempotencyKey: key,
         paymentDate,
         payBy: account?.student.parentName ?? null,
         allocations: plan.filter((line) => line.pay > 0).map((line) => ({ invoiceId: line.invoice.invoiceId, amountPaise: line.pay, discountPaise: 0 })),
         methods: [{ method: method ?? "CASH", amountPaise: received, reference: reference.trim() || null }],
-      }),
-    onSuccess: (payment) => account && onSaved(payment, account, applied),
+        heldPaise: heldUsed,
+      });
+    },
+    onSuccess: (result) => {
+      if (!account) return;
+      if ("receiptNumber" in result) onSaved(result, account, applied);
+      else onHeldUsed(result, account);
+    },
   });
 
   const submit = () => {
@@ -284,7 +318,7 @@ function QuickPayForm({
           ) : null}
           <button type="submit" form="quick-pay-form" className="math-button-primary" disabled={save.isPending || !account || !numberingReady}>
             {save.isPending ? <Loader2 size={17} className="animate-spin" /> : <CheckCircle2 size={17} />}
-            {received ? `Record ${FormatRupees(received)}` : "Record payment"}
+            {heldCoversAll ? `Pay With Held ${FormatRupees(heldUsed)}` : received ? `Record ${FormatRupees(received)}` : "Record payment"}
           </button>
         </>
       }
@@ -303,6 +337,18 @@ function QuickPayForm({
             <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
               The starting receipt number is not set yet. Set it in Payment Settings → Document Numbering first.
             </div>
+          ) : null}
+          {online.length ? (
+            <div role="alert" className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
+              <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+              <span>The parent started paying {online[0].amountDisplay} online{online[0].invoiceNumbers.length ? ` for ${online[0].invoiceNumbers.join(", ")}` : ""} in the last 30 minutes, and it has not finished. Check with them first, so they do not pay twice.</span>
+            </div>
+          ) : null}
+          {held > 0 ? (
+            <p className="flex items-start gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-900 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-100">
+              <Wallet size={16} className="mt-0.5 shrink-0" />
+              <span>{FormatRupees(held)} is held for this student (money received that is on no invoice). It is used first on the ticked invoices.</span>
+            </p>
           ) : null}
 
           <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label="Invoices Being Paid">
@@ -353,9 +399,11 @@ function QuickPayForm({
             <div className="grid gap-1.5">
               <span className="text-sm font-black text-slate-900 dark:text-white">Amount Received</span>
               <span className="math-input flex items-center text-lg font-black tabular-nums">{FormatRupees(received)}</span>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">The ticked invoices, each paid in full. Part payments are not accepted.</span>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {heldCoversAll ? "The held money pays the ticked invoices in full: nothing is received now, and no receipt is made." : heldUsed ? `The ticked invoices, each paid in full, less ${FormatRupees(heldUsed)} of held money. Part payments are not accepted.` : "The ticked invoices, each paid in full. Part payments are not accepted."}
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="How It Was Paid">
+            <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${heldCoversAll ? "hidden" : ""}`} role="radiogroup" aria-label="How It Was Paid">
               {METHOD_CHIPS.map((item) => {
                 const selected = method === item.value;
                 return (
@@ -372,7 +420,7 @@ function QuickPayForm({
                 );
               })}
             </div>
-            {chip?.needsReference ? (
+            {chip?.needsReference && !heldCoversAll ? (
               <label className="grid gap-1.5">
                 <span className="text-sm font-black text-slate-900 dark:text-white">{chip.label} reference</span>
                 <input className="math-input" value={reference} onChange={(event) => setReference(event.target.value)} placeholder={method === "UPI" ? "UPI transaction ID" : method === "CHEQUE" ? "Cheque number" : "Reference number"} aria-invalid={tried && !reference.trim()} />
@@ -385,6 +433,12 @@ function QuickPayForm({
               <span className="font-bold text-slate-600 dark:text-slate-300">Paid In Full</span>
               <span className="font-black tabular-nums text-slate-900 dark:text-white">{FormatRupees(applied)}</span>
             </div>
+            {heldUsed ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-bold text-violet-700 dark:text-violet-300">Held Money Used</span>
+                <span className="font-black tabular-nums text-violet-700 dark:text-violet-300">{FormatRupees(heldUsed)}</span>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800">
               <span className="font-bold text-slate-600 dark:text-slate-300">Still Due After This</span>
               <span className="font-black tabular-nums text-slate-900 dark:text-white">{FormatRupees(Math.max(0, account.totals.duePaise - applied))}</span>
@@ -445,8 +499,8 @@ function QuickPayDone({ payment, studentName, dueAfter, onNext, onClose }: { pay
             <dd className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">{FormatRupees(dueAfter)}</dd>
           </div>
           <div className="rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-800">
-            <dt className="font-bold text-slate-500 dark:text-slate-400">Kept As Advance</dt>
-            <dd className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">{payment.advanceDisplay}</dd>
+            <dt className="font-bold text-slate-500 dark:text-slate-400">Received</dt>
+            <dd className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">{payment.amountDisplay}</dd>
           </div>
         </dl>
         <div className="grid gap-2 sm:grid-cols-2">

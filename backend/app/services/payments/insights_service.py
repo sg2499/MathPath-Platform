@@ -658,7 +658,7 @@ def _Describe(Row: PaymentAuditLog) -> dict[str, Any]:
             Icon, Amount = "cancel", _RupeesText(Before.get("amount"))
             Text = f"Cancelled {Number}: {Amount} from {Student}"
         elif Action == "ADVANCE_APPLIED":
-            Text = f"Used advance from {Number} ({Student}) against new invoices"
+            Text = f"Used held money from {Number} ({Student}) on new invoices"
     elif Kind == "INVOICE":
         Icon = "invoice"
         Number = Shape.get("invoiceNumber") or "an invoice"
@@ -926,5 +926,5 @@ def _DescribeRun(Run: list[PaymentAuditLog]) -> dict[str, Any]:
             Text = f"Moved {_Students(Count)}: " + ", ".join(f"{Number} to {Name}" for Name, Number in sorted(PerCentre.items()))
         return {"text": Text, "href": "/admin/payments/settings?tab=centres"}
     if Kind == "PAYMENT":
-        return {"text": f"Used advance from {Count} payments against new invoices"}
+        return {"text": f"Used held money from {Count} payments on new invoices"}
     return {}

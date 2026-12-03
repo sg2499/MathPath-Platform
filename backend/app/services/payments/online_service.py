@@ -235,7 +235,7 @@ def NotifyInvoicesRaised(db: Session, InvoiceIdsByStudent: dict[str, list[str]])
         if Due > 0:
             Message = f"{Names}: {FormatIndianRupees(Due)} to pay. Open Fees to see the invoice."
         else:
-            Message = f"{Names}: already settled from your advance. Open Fees to see the invoice."
+            Message = f"{Names}: already settled from money you paid earlier. Open Fees to see the invoice."
         NotifyStudent(
             db, StudentRow, Type="FEES_INVOICE_RAISED", Tone="BLUE",
             Title="New invoice" if len(Invoices) == 1 else f"{len(Invoices)} new invoices",

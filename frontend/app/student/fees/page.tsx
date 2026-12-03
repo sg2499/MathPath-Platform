@@ -142,11 +142,11 @@ function StudentFeesPageContent() {
               {Due ? (Data.payDetails ? (Data.online.live ? "What is due, and every invoice and receipt. Pay online, by UPI or bank transfer, or at the centre." : "What is due, and every invoice and receipt. Pay by UPI or bank transfer, or at the centre.") : "What is due, and every invoice and receipt. Pay online in a minute, or at the centre.") : "You are all paid up. Your invoices and receipts are below."}
             </p>
           </div>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div className={`mt-6 grid grid-cols-2 gap-3 sm:gap-4 ${Data.totals.advancePaise ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
             <FeesMetric label="To pay" value={Data.totals.dueDisplay} icon={<IndianRupee size={14} />} tone={Data.totals.overduePaise ? "alert" : Due ? "plain" : "good"} note={Data.totals.nextDueDate ? `Due ${FormatDate(Data.totals.nextDueDate)}` : Due ? "Due now" : "All paid"} />
             <FeesMetric label="Overdue" value={Data.totals.overdueDisplay} icon={<Clock3 size={14} />} tone={Data.totals.overduePaise ? "alert" : "plain"} note={Data.totals.overdueCount ? `${Data.totals.overdueCount} invoice${Data.totals.overdueCount === 1 ? "" : "s"}` : "None overdue"} />
             <FeesMetric label="Paid so far" value={Data.totals.paidDisplay} icon={<ReceiptText size={14} />} note={`${Data.payments.length} receipt${Data.payments.length === 1 ? "" : "s"}`} />
-            <FeesMetric label="Advance" value={Data.totals.advanceDisplay} icon={<PiggyBank size={14} />} note={Data.totals.advancePaise ? "For next invoices" : "None held"} />
+            {Data.totals.advancePaise ? <FeesMetric label="Paid ahead" value={Data.totals.advanceDisplay} icon={<PiggyBank size={14} />} note="Used on your next invoice" /> : null}
           </div>
         </div>
 
@@ -241,7 +241,7 @@ function StudentFeesPageContent() {
                     <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
                       {Row.paidHow ?? (Row.channel === "ONLINE" ? "Paid online" : "Paid at the centre")}
                       {Row.invoiceNumbers.length ? ` · for ${Row.invoiceNumbers.join(", ")}` : ""}
-                      {Row.advancePaise ? ` · ${Row.advanceDisplay} kept as advance` : ""}
+                      {Row.advancePaise ? ` · ${Row.advanceDisplay} held for your next invoice` : ""}
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-3 sm:justify-end">

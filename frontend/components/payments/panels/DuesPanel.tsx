@@ -226,7 +226,7 @@ export function DuesPanel() {
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <AgeChip days={row.maxDaysOverdue} label={row.bucketLabel} bucket={row.bucket} />
                           <span className="text-xs font-semibold text-slate-500">{row.invoices.length} {row.invoices.length === 1 ? "invoice" : "invoices"}{row.oldestDueDate ? ` · oldest due ${FormatDate(row.oldestDueDate)}` : ""}</span>
-                          {row.advancePaise ? <span className="text-xs font-bold text-violet-700 dark:text-violet-300">{row.advanceDisplay} advance held</span> : null}
+                          {row.advancePaise ? <span className="text-xs font-bold text-violet-700 dark:text-violet-300">{row.advanceDisplay} held</span> : null}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap xl:justify-end">

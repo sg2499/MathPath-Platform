@@ -38,7 +38,7 @@ function FormatDate(isoDate: string | null | undefined): string {
 }
 
 function Balance({ paise }: { paise: number }) {
-  if (paise < 0) return <span className="text-emerald-700 dark:text-emerald-300">{FormatRupees(-paise)} advance</span>;
+  if (paise < 0) return <span className="text-emerald-700 dark:text-emerald-300">{FormatRupees(-paise)} held</span>;
   return <span className={paise ? "text-amber-700 dark:text-amber-300" : ""}>{FormatRupees(paise)}</span>;
 }
 

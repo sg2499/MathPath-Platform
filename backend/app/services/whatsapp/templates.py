@@ -41,8 +41,9 @@ class Template:
     # Made on the platform (2026-11-30) and sent by hand, not by an event.
     custom: bool = False
     # 2026-12-03: minutes a message waits before it may go. The invoice
-    # message waits 10, so an invoice cancelled straight after it is made
-    # (a slip corrected) never reaches the parent, nor does its cancellation.
+    # message waits 10 and the receipt 5, so a slip corrected straight away
+    # (cancelled, or a receipt edited) never reaches the parent, nor does its
+    # cancellation or correction.
     hold_minutes: int = 0
 
     def Fields(self) -> list[str]:
@@ -71,7 +72,8 @@ PAYMENTS: list[Template] = [
         name="payment_receipt",
         title="Money receipt",
         group="PAYMENTS",
-        when="A payment is recorded: cash, UPI, online, or advance applied.",
+        hold_minutes=5,
+        when="A payment is recorded: cash, UPI, bank transfer or online.",
         document="RECEIPT",
         document_label="Receipt PDF",
         quiet_hours_exempt=True,
@@ -482,6 +484,7 @@ def FromState(State) -> Template | None:
             quiet_hours_exempt=Base.quiet_hours_exempt,
             footer=Base.footer if State.footer is None else State.footer,
             category=Base.category,
+            hold_minutes=Base.hold_minutes,
         )
     Examples = {**AUTO_FIELDS, **{str(Key): str(Value) for Key, Value in _Json(State.examples_json).items()}}
     return Template(

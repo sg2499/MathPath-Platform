@@ -27,6 +27,8 @@ are never messaged.
 """
 from __future__ import annotations
 
+import logging
+
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -46,6 +48,8 @@ from app.models.models import (
 )
 from app.services.whatsapp import outbox
 from app.services.whatsapp.events import DayText, TimeText, _Base, _Safely
+
+logger = logging.getLogger(__name__)
 
 PRACTICE_CLEARING_PERCENT = 70
 
@@ -370,14 +374,19 @@ def QueueMissedSheets(Db: Session, *, Now: datetime | None = None) -> int:
             ByStudent.setdefault(Row.assigned_to_id, []).append(DpsRow)
     Queued = 0
     for StudentId in sorted(ByStudent):
-        StudentRow = _Student(Db, StudentId)
-        if StudentRow is None or not StudentRow.is_active:
-            continue
-        Sheets, LevelRow = _SheetsText(Db, ByStudent[StudentId])
-        Queued += len(outbox.Enqueue(
-            Db, "practice_sheet_not_submitted", StudentRow,
-            {**_Base(StudentRow), "sheets": Sheets, "level": _LevelName(LevelRow) or "MathPath", "_send_by": SendBy.astimezone(timezone.utc).isoformat()},
-            f"practice_missed:{StudentId}:{Local.date().isoformat()}",
-        ))
+        # 2026-12-03: one student at a time, so one bad record never stops the rest.
+        try:
+            with Db.begin_nested():
+                StudentRow = _Student(Db, StudentId)
+                if StudentRow is None or not StudentRow.is_active:
+                    continue
+                Sheets, LevelRow = _SheetsText(Db, ByStudent[StudentId])
+                Queued += len(outbox.Enqueue(
+                    Db, "practice_sheet_not_submitted", StudentRow,
+                    {**_Base(StudentRow), "sheets": Sheets, "level": _LevelName(LevelRow) or "MathPath", "_send_by": SendBy.astimezone(timezone.utc).isoformat()},
+                    f"practice_missed:{StudentId}:{Local.date().isoformat()}",
+                ))
+        except Exception:
+            logger.exception("WhatsApp practice sheet message for %s could not be queued", StudentId)
     Db.commit()
     return Queued

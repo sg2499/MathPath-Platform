@@ -3,7 +3,7 @@
 // Moved into a panel 2026-10-08 (Phase 4): shown as a tab of its Payments
 // section; the page wrapper (menu, sub-tabs) is the section page.
 // 2026-10-08 (Payments Phase 3): Student Fees -- one student's account: what
-// is due and overdue, their advance, a statement with a running balance,
+// is due and overdue, any held money, a statement with a running balance,
 // their payments and invoices, and Record Payment.
 // ?studentId=... opens a student; &pay=<invoiceId> also opens Record Payment
 // with that invoice ticked.
@@ -13,13 +13,13 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PaymentDetailDialog, PaymentStatusChip } from "@/components/payments/PaymentDetail";
 import { PaymentForm } from "@/components/payments/PaymentForm";
+import { RefundHeldDialog } from "@/components/payments/RefundHeldDialog";
 import { PayLinkCard } from "@/components/payments/PayLinkCard";
 import { WhatsAppStudentCard } from "@/components/payments/panels/WhatsAppPanels";
 import { InlineError, PaymentsMetric, PaymentsLoading } from "@/components/payments/PaymentsUi";
 import { ReplaceAddressKeepingTab } from "@/components/payments/PaymentsSection";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import {
-  applyStudentAdvance,
   downloadInvoicePdf,
   downloadReceiptPdf,
   getStudentAccount,
@@ -40,7 +40,7 @@ import {
   Loader2,
   PiggyBank,
   Search,
-  Sparkles,
+  Undo2,
   UserRound,
   Wallet,
   X,
@@ -86,6 +86,7 @@ export function StudentFeesPanel() {
   const [viewing, setViewing] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ payment: Payment; wasEdit: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [refundOpen, setRefundOpen] = useState(false);
   const pendingPay = useRef<string | null>(null);
 
   // The address says which student to open and, with &pay=, to open Record
@@ -164,13 +165,6 @@ export function StudentFeesPanel() {
     queryClient.invalidateQueries({ queryKey: ["admin", "payments", "settings"] });
   };
 
-  const advanceMutation = useMutation({
-    mutationFn: () => applyStudentAdvance(studentId),
-    onSuccess: (result) => {
-      setNotice(`${result.appliedDisplay} of advance applied to unpaid invoices, oldest first.`);
-      refresh();
-    },
-  });
   const receiptPdf = useMutation({
     mutationFn: (payment: Payment) => downloadReceiptPdf(payment.paymentId),
     onSuccess: (blob, payment) => saveBlob(blob, `${payment.receiptNumber}.pdf`),
@@ -197,7 +191,7 @@ export function StudentFeesPanel() {
           <div>
             <p className="math-block-header"><Wallet size={14} />Collections</p>
             <h1 className="math-title">Student Fees</h1>
-            <p className="math-subtitle">One student&apos;s account: what is due, their advance, every invoice and payment, and Record Payment.</p>
+            <p className="math-subtitle">One student&apos;s account: what is due, every invoice and payment, and Record Payment.</p>
           </div>
           {/* The results list sits in the flow (not floating): the hero clips overflow. */}
           <div className="max-w-2xl">
@@ -262,17 +256,21 @@ export function StudentFeesPanel() {
                   <Link href={`/admin/payments/collections?tab=upi-bank&search=${encodeURIComponent(account.student.studentCode)}${account.unpaidInvoices.length === 1 ? `&tick=${encodeURIComponent(account.unpaidInvoices[0].invoiceId)}` : ""}`} className="math-button-secondary whitespace-nowrap"><Landmark size={17} />Paid By UPI / Bank</Link>
                 ) : null}
                 <Link href={`/admin/payments/invoices?tab=generate&studentId=${encodeURIComponent(account.student.studentId)}`} className="math-button-secondary whitespace-nowrap"><FilePlus2 size={17} />Create Invoice</Link>
-                {totals.advancePaise > 0 && totals.duePaise > 0 ? (
-                  <button type="button" className="math-button-secondary whitespace-nowrap" disabled={advanceMutation.isPending} onClick={() => advanceMutation.mutate()}>
-                    {advanceMutation.isPending ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />}Apply Advance To Dues
-                  </button>
+                {totals.advancePaise > 0 ? (
+                  <button type="button" className="math-button-secondary whitespace-nowrap" onClick={() => setRefundOpen(true)}><Undo2 size={17} />Give Back Held Money</button>
                 ) : null}
               </div>
             </div>
-            <div className="mp-fees-tiles mt-5 grid gap-3">
+            {totals.advancePaise > 0 ? (
+              <p className="mt-5 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-900 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-100">
+                <span className="font-black">{totals.advanceDisplay} is held for {account.student.name}</span>: money received that is on no invoice (an invoice paid and then cancelled, or a payment made twice).
+                {totals.duePaise > 0 ? " Record Payment uses it first on the invoices you tick." : " It pays their next invoice it covers in full."} Or give it back.
+              </p>
+            ) : null}
+            <div className={`mp-fees-tiles mt-5 grid gap-3 ${totals.advancePaise > 0 ? "" : "mp-fees-tiles--four"}`}>
               <PaymentsMetric label="Due" value={<span className="text-lg sm:text-xl">{totals.dueDisplay}</span>} icon={<Wallet size={14} />} tone={totals.duePaise ? "amber" : "emerald"} />
               <PaymentsMetric label="Overdue" value={<span className="text-lg sm:text-xl">{totals.overdueDisplay}</span>} icon={<AlertTriangle size={14} />} tone={totals.overduePaise ? "amber" : "slate"} />
-              <PaymentsMetric label="Advance" value={<span className="text-lg sm:text-xl">{totals.advanceDisplay}</span>} icon={<PiggyBank size={14} />} tone="cyan" />
+              {totals.advancePaise > 0 ? <PaymentsMetric label="Held Money" value={<span className="text-lg sm:text-xl">{totals.advanceDisplay}</span>} icon={<PiggyBank size={14} />} tone="cyan" /> : null}
               <PaymentsMetric label="Received" value={<span className="text-lg sm:text-xl">{totals.receivedDisplay}</span>} icon={<HandCoins size={14} />} tone="emerald" />
               <PaymentsMetric label="Invoiced" value={<span className="text-lg sm:text-xl">{totals.invoicedDisplay}</span>} icon={<FilePlus2 size={14} />} />
             </div>
@@ -286,7 +284,7 @@ export function StudentFeesPanel() {
                   <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
                   {saved.wasEdit
                     ? `${saved.payment.receiptNumber} saved.`
-                    : `${saved.payment.amountDisplay} received · receipt ${saved.payment.receiptNumber}${saved.payment.advancePaise ? ` · ${saved.payment.advanceDisplay} kept as advance` : ""}.`}
+                    : `${saved.payment.amountDisplay} received · receipt ${saved.payment.receiptNumber}${saved.payment.advancePaise ? ` · ${saved.payment.advanceDisplay} held` : ""}.`}
                 </span>
                 <span className="flex flex-wrap gap-2">
                   <button type="button" className="math-button-secondary h-10 whitespace-nowrap" disabled={receiptPdf.isPending} onClick={() => receiptPdf.mutate(saved.payment)}>
@@ -302,7 +300,7 @@ export function StudentFeesPanel() {
                 <button type="button" className="text-xs font-black underline" onClick={() => setNotice(null)}>Dismiss</button>
               </div>
             ) : null}
-            {advanceMutation.error || receiptPdf.error || invoicePdf.error ? <div className="mt-4"><InlineError error={advanceMutation.error || receiptPdf.error || invoicePdf.error} /></div> : null}
+            {receiptPdf.error || invoicePdf.error ? <div className="mt-4"><InlineError error={receiptPdf.error || invoicePdf.error} /></div> : null}
           </section>
 
           <section className="mt-6 math-card p-5 sm:p-6">
@@ -365,7 +363,7 @@ export function StudentFeesPanel() {
                             <td data-label="Date" className="whitespace-nowrap px-2 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">{FormatDate(entry.date)}</td>
                             <td className="ad-card-title whitespace-nowrap px-2 py-3 font-black tabular-nums text-slate-900 dark:text-white">
                               {entry.number}
-                              <span className="block text-xs font-semibold text-slate-500">{entry.type === "INVOICE" ? "Invoice" : "Payment"}{entry.cancelled ? " · cancelled" : ""}</span>
+                              <span className="block text-xs font-semibold text-slate-500">{entry.type === "INVOICE" ? "Invoice" : entry.type === "REFUND" ? "Held money given back" : "Payment"}{entry.cancelled ? " · cancelled" : ""}</span>
                             </td>
                             <td data-label="Details" className="max-w-[280px] px-2 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200">{entry.description}</td>
                             <td data-label="Charged" className="whitespace-nowrap px-2 py-3 text-right font-bold tabular-nums">{entry.cancelled ? <span className="line-through">{entry.type === "INVOICE" ? entry.amountDisplay : ""}</span> : entry.chargeDisplay ?? ""}</td>
@@ -375,7 +373,7 @@ export function StudentFeesPanel() {
                         ))}
                       </tbody>
                     </table>
-                    <p className="mt-3 text-xs font-semibold text-slate-500">Newest first. Balance is what the student owes after each entry; “advance” means they are in credit. Discounts count as paid.</p>
+                    <p className="mt-3 text-xs font-semibold text-slate-500">Newest first. Balance is what the student owes after each entry; “held” means money received that is on no invoice. Discounts count as paid.</p>
                   </div>
                 ) : (
                   <EmptyState title="No Activity Yet" description="Invoices and payments for this student will appear here." />
@@ -447,6 +445,25 @@ export function StudentFeesPanel() {
               setViewing(null);
               setSaved({ payment, wasEdit });
               setNotice(null);
+              refresh();
+            }}
+            onHeldUsed={(result) => {
+              setFormOpen(false);
+              setSaved(null);
+              setNotice(`${result.appliedDisplay} of held money paid ${result.invoiceNumbers.join(", ")} in full.${result.heldLeftPaise ? ` ${result.heldLeftDisplay} is still held.` : ""}`);
+              refresh();
+            }}
+          />
+          <RefundHeldDialog
+            open={refundOpen}
+            onClose={() => setRefundOpen(false)}
+            studentId={account.student.studentId}
+            studentName={account.student.name}
+            heldPaise={totals.advancePaise}
+            onDone={(text) => {
+              setRefundOpen(false);
+              setSaved(null);
+              setNotice(text);
               refresh();
             }}
           />

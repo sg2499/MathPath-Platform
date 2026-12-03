@@ -224,33 +224,49 @@ def _StartWhatsAppSender() -> None:
         from app.services.whatsapp import client as wa_client
         from app.services.whatsapp.learning_events import MissedSheetsTimeReached, QueueMissedSheets
         from app.services.whatsapp.reminders import QueueReminders, ReminderTimeReached
+        from app.services.whatsapp.admin import SyncPendingTemplates
         from app.services.whatsapp.sender import INDIA, SendDue
 
         time.sleep(45)
         RemindedOn = None
         MissedSheetsOn = None
+        TemplatesCheckedAt = 0.0
+        RetryAt: dict[str, float] = {}
+
+        def _Job(Name: str, Work) -> bool:
+            """2026-12-03: each job on its own, so one failing (a bad record,
+            Meta down) never stops the others, above all the sending. A job
+            that failed waits 10 minutes before it is tried again."""
+            if time.monotonic() < RetryAt.get(Name, 0.0):
+                return False
+            Session_ = SessionLocal()
+            try:
+                Work(Session_)
+                RetryAt.pop(Name, None)
+                return True
+            except Exception:
+                Session_.rollback()
+                logger.exception("WhatsApp: %s failed", Name)
+                if Name != "sender":
+                    RetryAt[Name] = time.monotonic() + 10 * 60
+                return False
+            finally:
+                Session_.close()
+
         while True:
             if wa_client.KeysReady():
-                Session_ = SessionLocal()
-                try:
-                    Today = datetime.now(INDIA).date()
-                    if RemindedOn != Today and ReminderTimeReached():
-                        Queued = QueueReminders(Session_, Today=Today)
+                Today = datetime.now(INDIA).date()
+                if RemindedOn != Today and ReminderTimeReached():
+                    if _Job("fee reminders", lambda Db: logger.info("WhatsApp: %s fee reminders queued", QueueReminders(Db, Today=Today))):
                         RemindedOn = Today
-                        if Queued:
-                            logger.info("WhatsApp: %s fee reminders queued", Queued)
-                    # 2026-12-03: 9 pm, today's practice sheets not submitted.
-                    if MissedSheetsOn != Today and MissedSheetsTimeReached():
-                        Queued = QueueMissedSheets(Session_)
+                # 2026-12-03: 9 pm, today's practice sheets not submitted.
+                if MissedSheetsOn != Today and MissedSheetsTimeReached():
+                    if _Job("practice sheet messages", lambda Db: logger.info("WhatsApp: %s practice-not-submitted messages queued", QueueMissedSheets(Db))):
                         MissedSheetsOn = Today
-                        if Queued:
-                            logger.info("WhatsApp: %s practice-not-submitted messages queued", Queued)
-                    SendDue(Session_)
-                except Exception:
-                    Session_.rollback()
-                    logger.exception("WhatsApp sender failed")
-                finally:
-                    Session_.close()
+                if time.monotonic() - TemplatesCheckedAt >= 30 * 60:
+                    TemplatesCheckedAt = time.monotonic()
+                    _Job("template check with Meta", SyncPendingTemplates)
+                _Job("sender", SendDue)
             time.sleep(15)
 
     threading.Thread(target=_Loop, name="whatsapp-sender", daemon=True).start()

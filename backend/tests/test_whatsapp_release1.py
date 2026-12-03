@@ -251,6 +251,11 @@ def test_receipt_edit_and_cancel_messages_carry_the_balance():
     assert params["amount"] == "1,100.00" and params["payment_mode"] == "by UPI" and params["invoice_nos"] == monthly.invoice_number
     assert params["balance_due"] == "350.00" and params["payment_date"] == "8 Oct 2026"
     assert receipt[0].document_kind == "RECEIPT" and receipt[0].document_ref_id == paid["paymentId"]
+    # The receipt has gone (it waits 5 minutes first): an edit or a
+    # cancellation now tells the parent.
+    for row in receipt:
+        row.status, row.sent_at = "SENT", datetime.now(timezone.utc)
+    db.commit()
     rec.EditPayment(db, PaymentId=paid["paymentId"], Request={
         "paymentDate": "2026-10-08", "payBy": "Parent", "allocations": [{"invoiceId": monthly.id, "amountPaise": 100000, "discountPaise": 10000}],
         "methods": [{"method": "CASH", "amountPaise": 100000, "reference": None}], "discountReason": "Sibling"}, Reason="Forgot the sibling discount", Actor=admin)

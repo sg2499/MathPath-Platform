@@ -387,7 +387,7 @@ def test_receipt_pdf_has_everything():
     content = invoice_pdf.RenderReceiptsPdf([(json.loads(row.snapshot_json), rec.PaymentPayload(db, row, Names={}))])
     text = PdfReader(io.BytesIO(content)).pages[0].extract_text()
     for expected in ["MONEY RECEIPT", "MP-MRCPT-631", "RECEIVED", "Aarav Sen", fee.invoice_number, "Cash", "UPI", "UTR-PDF-1",
-                     "2,000.00", "Discount given", "Kept as advance", "1,000.00", "Rupees Two Thousand Only", "sibling", "Authorised Signatory", "Money Receipt"]:
+                     "2,000.00", "Discount given", "Held (on no invoice)", "1,000.00", "Rupees Two Thousand Only", "sibling", "Authorised Signatory", "Money Receipt"]:
         assert expected in text, expected
     rec.EditPayment(db, PaymentId=row.id, Request={"allocations": [{"invoiceId": fee.id, "amountPaise": 100000, "discountPaise": 10000}], "methods": [{"method": "CASH", "amountPaise": 100000}], "discountReason": "sibling"}, Reason="fix", Actor=admin)
     rec.CancelPayment(db, PaymentId=row.id, Reason="bounced", Actor=admin)

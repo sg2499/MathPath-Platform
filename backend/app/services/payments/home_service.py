@@ -145,6 +145,8 @@ def PaymentsHome(db: Session) -> dict[str, Any]:
             ],
             "setup": Setup,
             "advance": _AdvanceAttention(db),
+            # 2026-12-03: the payments check, run by itself.
+            "checks": _ChecksAttention(db),
         },
         "online": {
             "live": Online["onlinePaymentsLive"],
@@ -324,19 +326,28 @@ def Search(db: Session, Query: Any) -> dict[str, Any]:
     return {"query": Text, "students": Students, "invoices": Invoices, "receipts": Receipts, "online": Online, "expenses": Expenses}
 
 
+def _ChecksAttention(db: Session) -> list[dict[str, Any]]:
+    from app.services.payments.integrity import HomeAttention
+
+    return HomeAttention(db)
+
+
 def _AdvanceAttention(db: Session) -> dict[str, Any] | None:
-    """Advance that could pay dues right now (otherwise it waits for the next invoice)."""
-    from app.services.payments.receipts_service import AdvanceWithDues
+    """2026-12-03: money held for students (a cancelled invoice's payment, an
+    online double payment): to use on their dues or give back."""
+    from app.services.payments.receipts_service import HeldMoneyOverview
 
     try:
-        Rows = AdvanceWithDues(db)
+        Overview_ = HeldMoneyOverview(db)
     except Exception:  # never let Home fail because of it
         db.rollback()
         return None
-    if not Rows:
+    if not Overview_:
         return None
     return {
-        "students": len(Rows),
-        "usable": _Money(sum(Row["usablePaise"] for Row in Rows)),
-        "names": [Row["studentName"] for Row in Rows[:3]],
+        "students": Overview_["students"],
+        "held": Overview_["total"],
+        "usable": _Money(Overview_["usablePaise"]),
+        "names": [Row["studentName"] for Row in Overview_["rows"][:3]],
+        "rows": Overview_["rows"],
     }

@@ -487,7 +487,7 @@ export function InvoicesPanel() {
                 <input className="math-input" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="e.g. invoiced for the wrong month" autoFocus />
                 <span className="mt-1.5 block text-xs font-semibold text-slate-500">
                   The invoice stays on record marked Cancelled, and {opened.invoiceNumber} is never reused.
-                  {opened.paidPaise > 0 ? ` The ${opened.paidDisplay} paid on it becomes the student's advance, applied to their next invoices.` : ""}
+                  {opened.paidPaise > 0 ? ` The ${opened.paidDisplay} paid on it is held for the student: it pays their next invoice it covers in full, or is used with a payment at Record Payment, or can be given back.` : ""}
                 </span>
               </label>
             ) : null}

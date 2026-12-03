@@ -145,6 +145,8 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
   const chosen = releasable.filter((row) => selected.has(row.draftId));
   const total = chosen.reduce((sum, row) => sum + (row.fee?.paise ?? 0), 0);
   const advance = chosen.reduce((sum, row) => sum + row.advanceToApply.paise, 0);
+  // 2026-12-03: the held-money column shows only when a waiting student has some.
+  const anyHeld = waiting.some((row) => row.advanceToApply.paise > 0);
   const blocked = data.problems.length > 0;
 
   const create = useMutation({
@@ -207,7 +209,7 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
                   <th className="py-2 pr-3">Student</th>
                   <th className="py-2 pr-3">Mode</th>
                   <th className="py-2 pr-3 text-right">Fee</th>
-                  <th className="py-2 pr-3 text-right">From Advance</th>
+                  {anyHeld ? <th className="py-2 pr-3 text-right">From Held Money</th> : null}
                   <th className="py-2 pr-3 text-right">To Pay</th>
                   <th className="py-2 text-right" />
                 </tr>
@@ -225,7 +227,7 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
                     </td>
                     <td data-label="Mode" className="py-3 pr-3"><span className="flex flex-wrap gap-1"><ModePill mode={row.billingMode} /><RateGroupPill group={row.rateGroup} source={row.rateGroupSource} /></span></td>
                     <td data-label="Fee" className="py-3 pr-3 text-right font-black tabular-nums text-slate-900 dark:text-white">{row.fee?.display ?? "—"}<span className="block text-xs font-semibold text-slate-500">{row.fee?.name}</span></td>
-                    <td data-label="From Advance" className="py-3 pr-3 text-right tabular-nums text-violet-700 dark:text-violet-300">{row.advanceToApply.paise ? row.advanceToApply.display : "—"}</td>
+                    {anyHeld ? <td data-label="From Held Money" className="py-3 pr-3 text-right tabular-nums text-violet-700 dark:text-violet-300">{row.advanceToApply.paise ? row.advanceToApply.display : "—"}</td> : null}
                     <td data-label="To Pay" className="py-3 pr-3 text-right font-black tabular-nums text-slate-900 dark:text-white">{row.fee ? row.dueAfterAdvance.display : "—"}</td>
                     <td className="ad-card-wide py-3 text-right">
                       <button type="button" className="math-role-action-button h-9 px-3 text-xs" onClick={() => setDropping(row)}><UserX size={13} />Don&apos;t Bill</button>
@@ -240,7 +242,7 @@ function MonthBody({ data, onPeriod, onMonth }: { data: BillingMonth; onPeriod: 
           <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-900/60 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
               {chosen.length} of {waiting.length} ticked · <span className="tabular-nums">{FormatRupees(total)}</span>
-              {advance ? <span className="text-violet-700 dark:text-violet-300"> · {FormatRupees(advance)} from advance</span> : null}
+              {advance ? <span className="text-violet-700 dark:text-violet-300"> · {FormatRupees(advance)} from held money</span> : null}
             </p>
             <button type="button" className="math-button-primary" disabled={!chosen.length || blocked} onClick={() => setReviewing(true)}>
               <Send size={17} />Review And Release {chosen.length || ""}
@@ -438,7 +440,7 @@ function ReleaseDialog({ data, chosen, total, advance, onClose, onDone }: { data
         </dl>
         <ul className="grid gap-1.5 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 dark:bg-slate-900/60 dark:text-slate-200">
           {Object.entries(byMode).map(([mode, info]) => <li key={mode}>{info.count} {mode} student{info.count === 1 ? "" : "s"} at {info.fee}</li>)}
-          {advance ? <li className="text-violet-800 dark:text-violet-200"><Wallet size={14} className="mr-1 inline" />{FormatRupees(advance)} of students&apos; advance is used on these invoices</li> : null}
+          {advance ? <li className="text-violet-800 dark:text-violet-200"><Wallet size={14} className="mr-1 inline" />{FormatRupees(advance)} of money held for students pays these invoices in full</li> : null}
           <li>Each invoice gets its number now. Students see it in Fees, with a notification under the bell (while the Fees tab is on).</li>
         </ul>
         {release.error ? <InlineError error={release.error} /> : null}
@@ -457,7 +459,7 @@ function ReleasedDialog({ result, periodLabel, onClose }: { result: BillingRelea
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white"><CheckCircle2 size={26} /></span>
             <div className="min-w-0">
               <p className="text-lg font-black text-emerald-900 dark:text-emerald-100">{batch.firstNumber === batch.lastNumber ? batch.firstNumber : `${batch.firstNumber} to ${batch.lastNumber}`}</p>
-              <p className="text-sm font-semibold text-emerald-800/90 dark:text-emerald-200/90">{batch.totalDisplay} billed{batch.advanceAppliedPaise ? ` · ${batch.advanceAppliedDisplay} from advance` : ""}</p>
+              <p className="text-sm font-semibold text-emerald-800/90 dark:text-emerald-200/90">{batch.totalDisplay} billed{batch.advanceAppliedPaise ? ` · ${batch.advanceAppliedDisplay} from held money` : ""}</p>
             </div>
           </div>
         ) : null}

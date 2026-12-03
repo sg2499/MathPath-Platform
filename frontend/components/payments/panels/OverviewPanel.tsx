@@ -82,7 +82,7 @@ export function OverviewPanel() {
               <PaymentsMetric label="Received Today" value={<span className="text-lg sm:text-xl">{data.todayCollected.display}</span>} icon={<HandCoins size={14} />} tone="emerald" />
               <PaymentsMetric label="Received This Month" value={<span className="text-lg sm:text-xl">{data.thisMonthCollected.display}</span>} icon={<CalendarDays size={14} />} tone="cyan" />
               <PaymentsMetric label="Due" value={<span className="text-lg sm:text-xl">{data.due.display}</span>} icon={<Wallet size={14} />} tone={data.due.paise ? "amber" : "emerald"} />
-              <PaymentsMetric label="Advance Held" value={<span className="text-lg sm:text-xl">{data.advanceHeld.display}</span>} icon={<PiggyBank size={14} />} />
+              <PaymentsMetric label="Held Money" value={<span className="text-lg sm:text-xl">{data.advanceHeld.display}</span>} icon={<PiggyBank size={14} />} />
             </div>
           ) : null}
         </div>

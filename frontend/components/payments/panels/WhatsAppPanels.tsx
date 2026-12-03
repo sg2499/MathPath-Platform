@@ -762,7 +762,9 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
                         />
                       ) : null}
                       <button type="button" className="grid min-w-0 flex-1 gap-1 text-left sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-4" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : event.eventKey)}>
-                        <span className="text-xs font-black tabular-nums text-slate-400 sm:pt-0.5">{formatMathPathTime(event.createdAt)}</span>
+                        <span className="text-xs font-black tabular-nums text-slate-400 sm:pt-0.5" title={event.goesAt ? "Waits a few minutes, so a slip corrected at once never reaches the parent" : undefined}>
+                          {event.goesAt ? <><span className="block text-[11px] font-bold">Goes at</span>{formatMathPathTime(event.goesAt)}</> : formatMathPathTime(event.sentAt ?? event.createdAt)}
+                        </span>
                         <span className="min-w-0">
                           <span className="flex flex-wrap items-center gap-2">
                             <span className="font-black text-slate-950 dark:text-white">{event.templateTitle}</span>

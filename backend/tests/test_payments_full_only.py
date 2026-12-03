@@ -74,9 +74,8 @@ def test_an_old_advance_never_part_pays_a_new_invoice(monkeypatch):
     assert rec.AdvanceWithDues(db) == []  # ₹200 cannot pay a ₹1,100 invoice, so nothing to flag
 
 
-def test_the_integrity_check_finds_old_ways_and_writes_off_the_advance(monkeypatch):
-    import importlib.util
-    from pathlib import Path
+def test_the_payments_check_finds_old_ways_and_held_money_can_be_given_back(monkeypatch):
+    from app.services.payments import integrity
 
     db, admin, monthly, bag = _setup()
     fee = _invoice(db, "s1", "Monthly Fee")
@@ -84,19 +83,17 @@ def test_the_integrity_check_finds_old_ways_and_writes_off_the_advance(monkeypat
     _pay(db, admin, allocations=[(fee.id, 50000, 0)], methods=[("CASH", 70000, None)], keepAdvance=True)
     monkeypatch.setattr(rec, "ALLOW_OLD_STYLE_PAYMENTS", False)
 
-    path = Path(__file__).resolve().parent.parent / "scripts" / "payments_integrity_check.py"
-    spec = importlib.util.spec_from_file_location("integrity", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    problems = module.Check(db)
-    assert problems["1. Part-paid invoices"] and problems["2. Money held as advance"]
-    assert "3. Stored figures differ from the payments" not in problems
-    done = module.WriteOffAdvance(db, "Old-portal advance, settled outside the platform")
-    assert len(done) == 1 and "₹200.00 written off" in done[0]
+    problems = integrity.Check(db)
+    assert problems[integrity.PART_PAID] and problems[integrity.HELD]
+    assert integrity.STORED not in problems
+    integrity.ForgetCheck()
+    assert [item["key"] for item in integrity.HomeAttention(db)] == [integrity.PART_PAID]
+    done = rec.RefundHeldMoney(db, StudentId="s1", Request={"amountPaise": 20000, "method": "CASH", "reason": "Paid twice"}, Actor=admin)
+    assert done["refundedDisplay"] == "₹200.00" and done["heldLeftPaise"] == 0
     receipt = db.query(PaymentReceipt).one()
-    assert receipt.amount_paise == 50000 and rec.StudentAdvanceBalance(db, "s1") == 0
-    problems = module.Check(db)
-    assert "2. Money held as advance" not in problems and "4. Method lines do not add up" not in problems
+    assert receipt.amount_paise == 70000  # the receipt keeps what was received
+    problems = integrity.Check(db)
+    assert integrity.HELD not in problems and integrity.LINES not in problems
 
 
 # --- The invoice message waits 10 minutes -----------------------------------------------------

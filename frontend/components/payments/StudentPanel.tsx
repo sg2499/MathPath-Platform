@@ -18,7 +18,7 @@ import { createPortal } from "react-dom";
 import { InlineError } from "@/components/payments/PaymentsUi";
 import { PayLinkCard } from "@/components/payments/PayLinkCard";
 import { WhatsAppStudentCard } from "@/components/payments/panels/WhatsAppPanels";
-import { LastContactText, PromisePill, useFollowUp } from "@/components/payments/FollowUp";
+import { LastContactText, PromisePill, WhatsAppReminderText, useFollowUp } from "@/components/payments/FollowUp";
 import { useQuickPay } from "@/components/payments/QuickPay";
 import { addFollowUpNote, downloadStatementPdf, getStudentAccount, getStudentBilling, getStudentFollowUp, saveBlob } from "@/lib/api/payments";
 import { usePaymentsToast } from "@/components/payments/PaymentsToast";
@@ -175,10 +175,10 @@ function StudentPanel({ studentId, onClose }: { studentId: string | null; onClos
           ) : (
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-              <div className="grid grid-cols-3 gap-2">
+              <div className={`grid gap-2 ${totals.advancePaise ? "grid-cols-3" : "grid-cols-2"}`}>
                 <Money label="Due" value={totals.dueDisplay} tone={totals.duePaise ? "amber" : "emerald"} icon={<Wallet size={13} />} />
                 <Money label="Overdue" value={totals.overdueDisplay} tone={totals.overduePaise ? "rose" : "slate"} icon={<AlertTriangle size={13} />} />
-                <Money label="Advance" value={totals.advanceDisplay} tone={totals.advancePaise ? "violet" : "slate"} icon={<PiggyBank size={13} />} />
+                {totals.advancePaise ? <Money label="Held" value={totals.advanceDisplay} tone="violet" icon={<PiggyBank size={13} />} /> : null}
               </div>
 
               <section aria-labelledby="sp-unpaid">
@@ -290,6 +290,7 @@ function PanelFollowUp({ studentId, studentName, owes, onLeave }: { studentId: s
         <PromisePill state={data} />
       </div>
       <p className="mt-1 text-xs font-semibold"><LastContactText state={data} /></p>
+      {data.lastWhatsApp ? <p className="mt-0.5 text-xs font-semibold"><WhatsAppReminderText state={data} /></p> : null}
       {data.entries.length ? (
         <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-1.5 border-l-2 border-slate-200 pl-3 dark:border-slate-700">
           {data.entries.slice(0, 3).map((entry) => (

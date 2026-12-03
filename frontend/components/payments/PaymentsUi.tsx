@@ -138,7 +138,9 @@ const ACTION_LABELS: Record<string, string> = {
   SET_NEXT_NUMBER: "Next number set",
   SET_CENTRE: "Centre changed",
   CANCEL: "Cancelled",
-  ADVANCE_APPLIED: "Advance applied",
+  ADVANCE_APPLIED: "Held money used",
+  HELD_REFUNDED: "Held money given back",
+  ADVANCE_WRITTEN_OFF: "Old-portal advance written off",
   REVOKE: "Pay link switched off",
 };
 
@@ -175,9 +177,9 @@ const FIELD_LABELS: Record<string, string> = {
   discountReason: "Discount reason",
   methods: "Paid by method",
   appliedTo: "Applied to",
-  advance: "Advance",
-  advanceLeft: "Advance left",
-  movedToAdvance: "Moved to advance",
+  advance: "Held",
+  advanceLeft: "Still held",
+  movedToAdvance: "Now held",
   payBy: "Paid by",
   receivedBy: "Received by",
   note: "Note",

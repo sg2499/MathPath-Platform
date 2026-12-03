@@ -64,6 +64,8 @@ export type WhatsAppTemplate = {
   document: string | null;
   button: string | null;
   quietHoursExempt: boolean;
+  // 2026-12-03: minutes it waits after the event, so a slip corrected at once never reaches the parent.
+  holdMinutes: number;
   status: TemplateStatus;
   category: string | null;
   reason: string | null;
@@ -125,6 +127,9 @@ export type WhatsAppEvent = {
   testMode: boolean;
   status: WhatsAppMessageStatus;
   createdAt: string | null;
+  // 2026-12-03: when it went, or (still waiting) when it will go.
+  sentAt: string | null;
+  goesAt: string | null;
   text: string;
   document: string | null;
   messages: WhatsAppMessage[];

@@ -103,7 +103,7 @@ PAYMENT_COLUMNS: list[tuple[str, str, int]] = [
     ("References", "references", 26),
     ("Amount (Rs)", "amountPaise", 13),
     ("Discount (Rs)", "discountPaise", 13),
-    ("Advance Left (Rs)", "advancePaise", 15),
+    ("Held (Rs)", "advancePaise", 15),
     ("Invoices", "invoices", 30),
     ("Status", "statusLabel", 11),
     ("Cancel Reason", "cancelReason", 26),

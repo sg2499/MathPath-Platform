@@ -87,6 +87,9 @@ def QueueReminders(Db: Session, *, Today: date | None = None) -> int:
             "days_overdue": str(Late),
             "pay_by_date": events.DayText(Today + timedelta(days=FINAL_PAY_WITHIN_DAYS)),
             "centre_phone": outbox.CentrePhone(Settings_),
+            # 2026-12-03: read again by the sender as it sends, so a parent
+            # who pays meanwhile is not reminded.
+            "_invoice_ids": ",".join(Row.id for Row in Invoices),
         }
         try:
             with Db.begin_nested():
