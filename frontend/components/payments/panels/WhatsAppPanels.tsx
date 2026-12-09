@@ -29,8 +29,8 @@ import { FieldLabel, InlineError, PaymentsDialog, PaymentsLoading, PaymentsMetri
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { formatMathPathDateTime, formatMathPathTime } from "@/lib/date";
 import {
-  getStudentWhatsApp, getWhatsAppNumbers, getWhatsAppTemplates, listWhatsAppMessages, recheckWhatsAppNumber, retryWhatsAppMessage, retryWhatsAppMessages,
-  setWhatsAppConsent, setWhatsAppStopped, updateWhatsAppSettings,
+  getStudentWhatsApp, getWhatsAppNumbers, getWhatsAppTemplates, listWhatsAppMessages, listWhatsAppReplies, recheckWhatsAppNumber, retryWhatsAppMessage, retryWhatsAppMessages,
+  setWhatsAppConsent, setWhatsAppStopped, updateWhatsAppSettings, withdrawWhatsAppMessage,
   type NumberProblem, type WhatsAppCategory, type WhatsAppEvent, type WhatsAppLogFilters, type WhatsAppMessage, type WhatsAppNumber,
   type WhatsAppSettings, type WhatsAppSettingsUpdate,
 } from "@/lib/api/whatsapp";
@@ -529,6 +529,7 @@ const TICKS: Record<string, { icon: ReactNode; label: string; className: string 
   DELIVERED: { icon: <CheckCheck size={14} />, label: "Delivered", className: "text-slate-700 dark:text-slate-200" },
   READ: { icon: <CheckCheck size={14} />, label: "Read", className: "text-sky-600 dark:text-sky-300" },
   FAILED: { icon: <AlertTriangle size={14} />, label: "Failed", className: "text-rose-600 dark:text-rose-300" },
+  SKIPPED: { icon: <Ban size={14} />, label: "Not sent", className: "text-slate-400 dark:text-slate-500" },
 };
 
 function Ticks({ message }: { message: Pick<WhatsAppMessage, "status"> }) {
@@ -543,6 +544,7 @@ const CATEGORY_TABS: { key: WhatsAppCategory; label: string; icon: ReactNode }[]
   { key: "LEARNING", label: "Learning", icon: <BookOpenCheck size={15} /> },
   { key: "BY_HAND", label: "Sent By Hand", icon: <Send size={15} /> },
   { key: "TESTS", label: "Tests", icon: <FlaskConical size={15} /> },
+  { key: "REPLIES", label: "Replies", icon: <MessageCircle size={15} /> },
 ];
 const CATEGORY_KEYS = CATEGORY_TABS.map((tab) => tab.key);
 
@@ -590,11 +592,53 @@ function eventTimeline(message: WhatsAppMessage): { label: string; at: string | 
   ].filter((row) => row.at);
 }
 
+// 2026-12-09: what parents wrote back (an "already paid", a question), so the
+// office sees it the same day. The MathPath number answers once a day with
+// the centre's phone; replies are read here.
+function RepliesList({ period, q, studentId }: { period: string; q: string; studentId?: string }) {
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [period, q, studentId]);
+  const query = useQuery({
+    queryKey: [...KEY, "replies", period, q, studentId, page],
+    queryFn: () => listWhatsAppReplies({ period, q: q || undefined, studentId }, page),
+    refetchInterval: 30_000,
+  });
+  const data = query.data;
+  if (query.isLoading) return <div className="mt-5"><PaymentsLoading label="Loading replies..." /></div>;
+  if (query.error) return <div className="mt-5"><ErrorState message="Replies could not be loaded. Refresh the page to try again." /></div>;
+  if (!data?.replies.length) return <div className="mt-5"><EmptyNote>{`No replies from parents for ${(data?.periodLabel ?? "this period").toLowerCase()}${q ? " and this search" : ""}.`}</EmptyNote></div>;
+  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  return (
+    <>
+      <ul className="mt-5 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white/80 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+        {data.replies.map((reply) => (
+          <li key={reply.id} className="grid gap-1 px-4 py-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4">
+            <span className="text-xs font-black tabular-nums text-slate-400 sm:pt-0.5">{formatMathPathDateTime(reply.receivedAt)}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-black text-slate-950 dark:text-white">
+                {reply.studentName ? `${reply.studentName} (${reply.studentCode})` : "Number not on any student"}
+                <span className="ml-2 text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">{formatPhone(reply.from)}</span>
+              </span>
+              <span className="mt-1 inline-block max-w-xl whitespace-pre-line rounded-2xl rounded-tl-md bg-slate-100 px-3 py-2 text-[13px] font-medium leading-relaxed text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                {reply.text || "(empty)"}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {pages > 1 ? <Pager page={page} pages={pages} total={data.total} noun="replies" onPage={setPage} /> : null}
+    </>
+  );
+}
+
 export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const queryClient = useQueryClient();
   const [category, setCategory] = useSubTab<WhatsAppCategory>(CATEGORY_KEYS, "ALL");
-  const [status, setStatus] = useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("status") === "FAILED" ? "FAILED" : ""));
+  const [status, setStatus] = useState(() => {
+    const wanted = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("status") : null;
+    return wanted === "FAILED" || wanted === "QUEUED" ? wanted : "";
+  });
   const [period, setPeriod] = useState("month");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -613,6 +657,17 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
   const query = useQuery({ queryKey: [...KEY, "messages", filters, page], queryFn: () => listWhatsAppMessages(filters, page), enabled: ready, refetchInterval: 20_000 });
   const refresh = () => queryClient.invalidateQueries({ queryKey: [...KEY, "messages"] });
   const retryOne = useMutation({ mutationFn: retryWhatsAppMessage, onSuccess: refresh });
+  const [withdrawing, setWithdrawing] = useState<WhatsAppEvent | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const withdraw = useMutation({
+    mutationFn: () => withdrawWhatsAppMessage(withdrawing?.eventKey ?? "", withdrawReason.trim() || "Paid, recording later"),
+    onSuccess: (result) => {
+      setNote(`${withdrawing?.templateTitle ?? "The message"} for ${result.studentName ?? "this student"} will not be sent.`);
+      setWithdrawing(null);
+      refresh();
+    },
+  });
+  const replies = category === "REPLIES";
   const retryBody = () => (allInFilter ? { filters: { category, period, q: q || undefined, studentId } } : { messageIds: [...chosen] });
   const preview = useMutation({ mutationFn: () => retryWhatsAppMessages({ ...retryBody(), preview: true }) });
   const retryMany = useMutation({
@@ -676,7 +731,7 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
             <option value="all">All time</option>
           </select>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Status">
+        <div className={`mt-3 flex flex-wrap gap-2 ${replies ? "hidden" : ""}`} role="group" aria-label="Status">
           {STATUS_CHIPS.map((chip) => {
             const count = chip.value && data ? data.statusCounts[chip.value as keyof typeof data.statusCounts] + (chip.value === "QUEUED" ? data.statusCounts.SENDING : 0) : null;
             const active = status === chip.value;
@@ -700,7 +755,9 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
 
         {note ? <div className="mt-4"><Notice>{note}</Notice></div> : null}
 
-        {failedView && data && data.statusCounts.FAILED > 0 ? (
+        {replies ? <RepliesList period={period} q={q} studentId={studentId} /> : null}
+
+        {!replies && failedView && data && data.statusCounts.FAILED > 0 ? (
           <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 dark:border-rose-900/60 dark:bg-rose-950/25 sm:flex-row sm:items-center">
             <label className="inline-flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100 sm:mr-auto">
               <input
@@ -730,13 +787,13 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
           </div>
         ) : null}
 
-        {query.isLoading ? <div className="mt-5"><PaymentsLoading label="Loading messages..." /></div> : null}
-        {query.error ? <div className="mt-5"><ErrorState message="Messages could not be loaded. Refresh the page to try again." /></div> : null}
-        {data && !data.events.length ? (
+        {!replies && query.isLoading ? <div className="mt-5"><PaymentsLoading label="Loading messages..." /></div> : null}
+        {!replies && query.error ? <div className="mt-5"><ErrorState message="Messages could not be loaded. Refresh the page to try again." /></div> : null}
+        {!replies && data && !data.events.length ? (
           <div className="mt-5"><EmptyNote>{filtered ? `No messages here for ${data.periodLabel.toLowerCase()}${q ? " and this search" : ""}.` : "No messages of this kind this month."}</EmptyNote></div>
         ) : null}
 
-        {groups.map((group) => (
+        {(replies ? [] : groups).map((group) => (
           <div key={group.key || "earlier"} className="mt-5">
             <h3 className="mb-2 text-xs font-black uppercase tracking-[0.12em] text-slate-400">{dayHeading(group.key)}</h3>
             <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white/80 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
@@ -792,6 +849,15 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
                         <div className="min-w-0 max-w-xl rounded-2xl rounded-tl-md bg-[#e7fbe0] p-3 text-[13px] leading-relaxed text-slate-900 dark:bg-emerald-950/40 dark:text-emerald-50">
                           {event.document ? <p className="mb-2 flex items-center gap-2 text-xs font-black"><FileText size={14} className="text-rose-600" />{event.document}</p> : null}
                           <p className="whitespace-pre-line font-medium">{event.text}</p>
+                          {event.status === "QUEUED" && !event.sentAt ? (
+                            <button
+                              type="button"
+                              className="math-role-action-button mt-3 h-9 bg-white px-3 text-xs dark:bg-slate-950"
+                              onClick={() => { withdraw.reset(); setWithdrawReason(""); setWithdrawing(event); }}
+                            >
+                              <Ban size={14} />Don&apos;t Send
+                            </button>
+                          ) : null}
                         </div>
                         <ul className="grid content-start gap-3">
                           {event.messages.map((message) => (
@@ -828,7 +894,7 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
           </div>
         ))}
         <div className="mt-3"><InlineError error={retryOne.error} /></div>
-        {data && pages > 1 ? <Pager page={page} pages={pages} total={data.total} noun="messages" onPage={(next) => { setPage(next); setOpen(null); }} /> : null}
+        {!replies && data && pages > 1 ? <Pager page={page} pages={pages} total={data.total} noun="messages" onPage={(next) => { setPage(next); setOpen(null); }} /> : null}
         {month ? (
           <p className="mt-5 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
             {month.monthLabel}: {month.delivered} delivered, an estimated ₹{month.estimatedCost} with 18% GST (₹{month.ratePerMessage} a delivered utility message).
@@ -837,6 +903,31 @@ export function WhatsAppMessagesPanel({ studentId }: { studentId?: string }) {
           </p>
         ) : null}
       </section>
+
+      <PaymentsDialog
+        open={Boolean(withdrawing)}
+        title="Don't send this message?"
+        onClose={() => { if (!withdraw.isPending) setWithdrawing(null); }}
+        footer={
+          <>
+            <button type="button" className="math-button-secondary" disabled={withdraw.isPending} onClick={() => setWithdrawing(null)}>Keep It</button>
+            <button type="button" className="math-button-primary" disabled={withdraw.isPending} onClick={() => withdraw.mutate()}>
+              {withdraw.isPending ? <Loader2 size={17} className="animate-spin" /> : <Ban size={17} />}Don&apos;t Send
+            </button>
+          </>
+        }
+      >
+        <div className="grid gap-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+          <p>
+            {withdrawing?.templateTitle} for {withdrawing?.studentName ?? "this student"} will not go to any of their numbers. It stays in the log as &ldquo;Not sent&rdquo;, and is not made again this month.
+          </p>
+          <label className="block">
+            <FieldLabel hint="kept in the history">Why</FieldLabel>
+            <input className="math-input" value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} placeholder="Paid, recording later" />
+          </label>
+          <InlineError error={withdraw.error} />
+        </div>
+      </PaymentsDialog>
 
       <PaymentsDialog
         open={confirmRetry}

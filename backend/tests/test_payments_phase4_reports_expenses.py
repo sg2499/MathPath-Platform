@@ -106,13 +106,13 @@ def test_collections_excel_and_day_summary_pdf():
 def test_dues_ages_and_totals_match_every_account():
     db, admin, monthly, bag = _world_with_payments()
     report = rep.DuesReport(db, Filters={})
-    # s1: bag 350 (due 11 Nov, 9 days overdue). s2: Nov fee 700 left + bag 350 (9 days), Sept fee 900 left (due 11 Sep, 70 days).
+    # s1: bag 350 (due 11 Nov, 9 days overdue). s2: Nov fee 700 left + bag 350 (9 days), Sept fee 900 left (monthly, due 15 Sep, 66 days).
     assert report["total"]["display"] == "₹2,300.00"
     assert {row["bucket"]: row["display"] for row in report["buckets"]} == {"NOT_DUE": "₹0.00", "D0_30": "₹1,400.00", "D31_60": "₹0.00", "D61_90": "₹900.00", "D90_PLUS": "₹0.00"}
     assert report["overdue"]["display"] == "₹2,300.00" and report["studentCount"] == 2 and report["invoiceCount"] == 4
     first = report["students"][0]
-    assert first["studentName"] == "Bina Roy" and first["dueDisplay"] == "₹1,950.00" and first["maxDaysOverdue"] == 70 and first["bucket"] == "D61_90"
-    assert first["oldestDueDate"] == "2026-09-11"
+    assert first["studentName"] == "Bina Roy" and first["dueDisplay"] == "₹1,950.00" and first["maxDaysOverdue"] == 66 and first["bucket"] == "D61_90"
+    assert first["oldestDueDate"] == "2026-09-15"
     # The report agrees with each student's own account to the paisa.
     for row in report["students"]:
         assert row["duePaise"] == rec.StudentAccount(db, row["studentId"])["totals"]["duePaise"]

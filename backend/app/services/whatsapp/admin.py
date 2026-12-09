@@ -17,8 +17,9 @@ from sqlalchemy.orm import Session
 from app.core.errors import api_error
 from app.models import User
 from app.models.models import Student
-from app.models.whatsapp import WhatsAppMessage, WhatsAppNumber, WhatsAppSettings, WhatsAppTemplateState
+from app.models.whatsapp import WhatsAppInbound, WhatsAppMessage, WhatsAppNumber, WhatsAppSettings, WhatsAppTemplateState
 from app.services.payments.audit import WritePaymentAudit
+from app.services.payments.money import FormatIndianRupees
 from app.services.whatsapp import client as wa_client
 from app.services.whatsapp import numbers as wa_numbers
 from app.services.whatsapp import outbox
@@ -160,6 +161,8 @@ def UpdateSettings(Db: Session, *, Fields: dict[str, Any], Actor: User | None) -
         for Name, On in (Fields["templateSwitches"] or {}).items():
             if Name not in wa_templates.BY_NAME:
                 api_error(422, "TEMPLATE_UNKNOWN", f"There is no template called {Name}.")
+            if On and wa_templates.BY_NAME[Name].retired:
+                api_error(409, "TEMPLATE_RETIRED", f"“{wa_templates.Get(Name).title}” is no longer used.")
             if On and not Switches.get(Name):
                 State = States.get(Name)
                 if not State or State.status != "APPROVED":
@@ -304,7 +307,8 @@ def TemplatesPayload(Db: Session) -> dict[str, Any]:
         .all()
     )
     Now = datetime.now(timezone.utc)
-    Items = [_TemplateRow(Item, States.get(Item.name), Switches, Counts, Now) for Item in wa_templates.EffectiveAll(Db)]
+    # 2026-12-09: retired templates (the old fee reminders) are not listed.
+    Items = [_TemplateRow(Item, States.get(Item.name), Switches, Counts, Now) for Item in wa_templates.EffectiveAll(Db) if not Item.retired]
     return {
         "templates": [Item for Item in Items if not Item["custom"]],
         "custom": [Item for Item in Items if Item["custom"]],
@@ -319,7 +323,7 @@ def SubmitTemplates(Db: Session, *, Names: list[str] | None, Actor: User | None,
         api_error(409, "KEYS_MISSING", "The WhatsApp keys are not on the server yet.")
     Client = Client or wa_client.GetClient()
     States = _States(Db)
-    Wanted = Names or [Item.name for Item in wa_templates.EffectiveAll(Db)]
+    Wanted = Names or [Item.name for Item in wa_templates.EffectiveAll(Db) if not Item.retired]
     Results = []
     Now = datetime.now(timezone.utc)
     for Name in Wanted:
@@ -484,7 +488,7 @@ def _MessageRow(Row: WhatsAppMessage, Names: dict[str, tuple[str, str]], Templat
 DOCUMENT_TEMPLATES = ("invoice_issued", "payment_receipt", "receipt_corrected", "invoice_cancelled", "receipt_cancelled")
 REMINDER_TEMPLATES = ("fee_due_reminder", "fee_overdue_first", "fee_overdue_second", "fee_overdue_final", "online_payment_failed")
 CATEGORIES = ("ALL", "DOCUMENTS", "REMINDERS", "LEARNING", "BY_HAND", "TESTS")
-STATUSES = ("QUEUED", "SENDING", "SENT", "DELIVERED", "READ", "FAILED")
+STATUSES = ("QUEUED", "SENDING", "SENT", "DELIVERED", "READ", "FAILED", "SKIPPED")
 RETRY_WITHIN = timedelta(days=7)
 # Meta's 131026: plain words for the office.
 UNDELIVERABLE_HELP = "WhatsApp could not deliver to this number: it may not be on WhatsApp, or the parent needs to update WhatsApp and accept its latest terms. Ask them by call or SMS, then send again."
@@ -626,7 +630,7 @@ def _EventRow(Rows: list[WhatsAppMessage], Names: dict[str, tuple[str, str]], Te
     # The event's headline status: anything failed first, then waiting, then
     # the best tick of the rest (2026-12-03: one parent having read it is
     # what matters; each number's own ticks show underneath).
-    Order = ["FAILED", "QUEUED", "SENDING", "READ", "DELIVERED", "SENT"]
+    Order = ["FAILED", "QUEUED", "SENDING", "READ", "DELIVERED", "SENT", "SKIPPED"]
     Headline = next(Status for Status in Order if Status in Statuses) if Statuses <= set(Order) else First.status
     # When it went (or, waiting, when it will go): invoices and receipts
     # wait a few minutes after they are made.
@@ -702,9 +706,107 @@ def MessageLog(Db: Session, *, Filters: dict[str, Any], Page: int = 1, PageSize:
         "category": Category,
         "status": Status,
         "periodLabel": PeriodLabel,
-        "counts": Counts,
+        "counts": {**Counts, "REPLIES": _RepliesQuery(Db, Filters).count()},
         "statusCounts": StatusCounts,
         "month": MonthCost(Db),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-09: parents' replies, and taking a waiting message off
+# ---------------------------------------------------------------------------
+
+def _RepliesQuery(Db: Session, Filters: dict[str, Any]):
+    Start, End, _Label = _Period(Filters.get("period"))
+    Query = Db.query(WhatsAppInbound)
+    if Start is not None:
+        Query = Query.filter(WhatsAppInbound.received_at >= Start)
+    if End is not None:
+        Query = Query.filter(WhatsAppInbound.received_at < End)
+    if Filters.get("studentId"):
+        Query = Query.filter(WhatsAppInbound.student_id == Filters["studentId"])
+    Search = str(Filters.get("q") or "").strip()
+    if Search:
+        Digits = re.sub(r"\D", "", Search)
+        Students = Db.query(Student.id).join(User, Student.user_id == User.id).filter(or_(User.full_name.ilike(f"%{Search}%"), Student.student_code.ilike(f"%{Search}%")))
+        Conditions = [WhatsAppInbound.student_id.in_(Students), WhatsAppInbound.text.ilike(f"%{Search}%")]
+        if len(Digits) >= 4 and not re.search(r"[A-Za-z]", Search):
+            Conditions.append(WhatsAppInbound.from_e164.like(f"%{Digits}%"))
+        Query = Query.filter(or_(*Conditions))
+    return Query
+
+
+def Replies(Db: Session, *, Filters: dict[str, Any], Page: int = 1, PageSize: int = 25) -> dict[str, Any]:
+    """What parents wrote to the MathPath number (an "already paid", a
+    question), newest first, with the student their number belongs to."""
+    _Start, _End, PeriodLabel = _Period(Filters.get("period"))
+    Query = _RepliesQuery(Db, Filters)
+    Total = Query.count()
+    Page = max(1, int(Page or 1))
+    PageSize = min(100, max(1, int(PageSize or 25)))
+    Rows = Query.order_by(WhatsAppInbound.received_at.desc()).offset((Page - 1) * PageSize).limit(PageSize).all()
+    Names = _StudentNames(Db, {Row.student_id for Row in Rows})
+    return {
+        "replies": [{
+            "id": Row.id, "from": Row.from_e164, "studentId": Row.student_id,
+            "studentCode": Names.get(Row.student_id, ("", ""))[0] or None, "studentName": Names.get(Row.student_id, ("", ""))[1] or None,
+            "kind": Row.kind, "text": Row.text or ("(a picture, voice note or file)" if Row.kind != "text" else ""),
+            "autoReplied": bool(Row.auto_replied), "receivedAt": _Iso(Row.received_at),
+        } for Row in Rows],
+        "total": Total, "page": Page, "pageSize": PageSize, "periodLabel": PeriodLabel,
+    }
+
+
+def WithdrawWaiting(Db: Session, *, EventKey: str, Reason: str | None, Actor: User | None) -> dict[str, Any]:
+    """Don't Send: takes a message that has not gone yet off the queue, for
+    every number of that event (a family known to have paid)."""
+    Key = str(EventKey or "").strip()
+    Rows = Db.query(WhatsAppMessage).filter(WhatsAppMessage.event_key == Key).all() if Key else []
+    Waiting = [Row for Row in Rows if Row.status == "QUEUED" and Row.sent_at is None]
+    if not Waiting:
+        api_error(409, "NOTHING_WAITING", "This message has already gone, or was taken off. Refresh the list.")
+    Names = _StudentNames(Db, {Waiting[0].student_id})
+    Template = wa_templates.BY_NAME.get(Waiting[0].template)
+    Why = " ".join(str(Reason or "").split())[:300] or "Not to be sent"
+    for Row in Waiting:
+        # Kept (as "Not sent") so the reminder job never puts it back.
+        Row.status = "SKIPPED"
+        Row.next_attempt_at = None
+        Row.error_text = f"Not sent: {Why}"[:1000]
+    WritePaymentAudit(Db, EntityType="WHATSAPP_MESSAGE", EntityId=Key[:100], Action="WITHDRAW", Actor=Actor, Reason=Why,
+                      After={"template": Template.title if Template else Waiting[0].template, "student": Names.get(Waiting[0].student_id, ("", ""))[0], "numbers": len(Waiting)})
+    Db.commit()
+    return {"withdrawn": len(Waiting), "studentName": Names.get(Waiting[0].student_id, ("", ""))[1] or None}
+
+
+def RemindersToday(Db: Session) -> dict[str, Any] | None:
+    """Payments Home: today's fee reminders still waiting to go at 5 pm."""
+    from app.services.whatsapp.reminders import REMINDER_TEMPLATES as TODAYS, SendTime
+
+    Today = datetime.now(INDIA).date()
+    Rows = (
+        Db.query(WhatsAppMessage)
+        .filter(WhatsAppMessage.template.in_(TODAYS), WhatsAppMessage.status == "QUEUED", WhatsAppMessage.sent_at.is_(None),
+                WhatsAppMessage.test_mode.is_(False))
+        .all()
+    )
+    Events: dict[str, WhatsAppMessage] = {}
+    for Row in Rows:
+        Events.setdefault(Row.event_key or Row.dedupe_key, Row)
+    if not Events:
+        return None
+    Template = wa_templates.BY_NAME.get(next(iter(Events.values())).template)
+    Total = 0
+    for Row in Events.values():
+        try:
+            Total += int(round(float(str(json.loads(Row.params_json or "{}").get("amount_due") or "0").replace(",", "")) * 100))
+        except ValueError:
+            pass
+    GoesAt = min(_Aware(Row.next_attempt_at) or datetime.now(timezone.utc) for Row in Events.values())
+    return {
+        "families": len(Events), "title": Template.title if Template else "Fee reminder",
+        "goesAt": _Iso(GoesAt), "isToday": GoesAt.astimezone(INDIA).date() == Today,
+        "sendAt": _Iso(SendTime(Today)), "amountDisplay": FormatIndianRupees(Total),
     }
 
 

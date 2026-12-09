@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
+  BellRing,
   CalendarCheck,
   CheckCircle2,
   CreditCard,
@@ -134,6 +135,23 @@ function HeldItem({ held }: { held: NonNullable<PaymentsHome["attention"]["advan
   );
 }
 
+// 2026-12-09: today's fee reminders wait until 5 pm, so the office can record
+// the day's UPI, bank and cash payments, or take off a family it knows has paid.
+function RemindersItem({ item }: { item: NonNullable<PaymentsHome["attention"]["reminders"]> }) {
+  const at = new Date(item.goesAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  return (
+    <li className="rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-sm font-bold text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-100">
+      <div className="flex flex-wrap items-center gap-3">
+        <BellRing size={16} className="shrink-0" />
+        <span className="min-w-0 flex-1">
+          {item.title} goes at {at} to {item.families} {item.families === 1 ? "family" : "families"} ({item.amountDisplay} owed). Record today&apos;s UPI, bank and cash payments before then, or take off a family you know has paid.
+        </span>
+        <Link href="/admin/payments/whatsapp?tab=messages&view=REMINDERS&status=QUEUED" className="math-button-secondary !min-h-0 !px-3 !py-1.5 text-xs">See The List</Link>
+      </div>
+    </li>
+  );
+}
+
 // 2026-12-03: the payments check (run by itself every few minutes) found
 // something the rules say cannot happen.
 function CheckItem({ item }: { item: PaymentsHome["attention"]["checks"][number] }) {
@@ -159,7 +177,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
   if (follow.promisedToday) followItems.push({ key: "today", view: "today", text: `${follow.promisedToday} promised payment${follow.promisedToday === 1 ? "" : "s"} due today (${follow.promisedTodayAmount.display}).` });
   if (follow.promiseMissed) followItems.push({ key: "missed", view: "missed", text: `${follow.promiseMissed} promise${follow.promiseMissed === 1 ? "" : "s"} to pay missed.` });
   const unusualOpen = data.insights.unusualOpen;
-  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0) + (data.attention.checks ?? []).length;
+  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0) + (data.attention.checks ?? []).length + (data.attention.reminders ? 1 : 0);
   const monthUp = data.lastMonthToDateCollected.paise > 0 ? Math.round(((data.thisMonthCollected.paise - data.lastMonthToDateCollected.paise) / data.lastMonthToDateCollected.paise) * 100) : null;
 
   return (
@@ -252,6 +270,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
                     </Link>
                   </li>
                 ))}
+                {data.attention.reminders ? <RemindersItem item={data.attention.reminders} /> : null}
                 {(data.attention.checks ?? []).map((item) => <CheckItem key={item.key} item={item} />)}
                 {data.attention.advance ? <HeldItem held={data.attention.advance} /> : null}
                 {data.attention.setup.map((item) => (

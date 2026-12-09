@@ -118,9 +118,17 @@ export function GenerateInvoicesPanel() {
     }
   }, [students]);
 
+  // 2026-12-09: a monthly fee is due on its month's 15th (10 days after the
+  // invoice when it is raised after that); anything else 10 days after.
   useEffect(() => {
-    if (!dueTouched && /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) setDueDate(AddDays(invoiceDate, 10));
-  }, [invoiceDate, dueTouched]);
+    if (dueTouched || !/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) return;
+    if (hasMonthly) {
+      const fifteenth = `${year}-${String(month).padStart(2, "0")}-15`;
+      setDueDate(fifteenth >= invoiceDate ? fifteenth : AddDays(invoiceDate, 10));
+    } else {
+      setDueDate(AddDays(invoiceDate, 10));
+    }
+  }, [invoiceDate, dueTouched, hasMonthly, month, year]);
 
   const options = useMemo(() => {
     const unique = (values: (string | null | undefined)[]) => Array.from(new Set(values.filter((value): value is string => Boolean(value)))).sort((a, b) => a.localeCompare(b));
@@ -320,7 +328,7 @@ export function GenerateInvoicesPanel() {
                 <input type="date" className="math-input" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
               </label>
               <label className="block">
-                <FieldLabel hint="10 days by default">Due Date</FieldLabel>
+                <FieldLabel hint={hasMonthly ? "the 15th for a monthly fee" : "10 days by default"}>Due Date</FieldLabel>
                 <input type="date" className="math-input" value={dueDate} min={invoiceDate} onChange={(event) => { setDueTouched(true); setDueDate(event.target.value); }} />
               </label>
             </div>

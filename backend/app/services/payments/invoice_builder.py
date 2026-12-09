@@ -491,6 +491,17 @@ def _CheckedDates(Request: dict[str, Any], *, Admission: bool) -> tuple[date, da
     return InvoiceDate, DueDate
 
 
+def _MonthlyDue(Request: dict[str, Any], Specs: list[dict[str, Any]], InvoiceDate: date, DueDate: date, *, Admission: bool) -> date:
+    """2026-12-09: an invoice carrying a month's fee is due on that month's
+    15th unless a due date was chosen (an admission is due when it is made)."""
+    from app.services.payments.invoices_service import MonthlyDueDate
+
+    Period = next((Spec.get("periodKey") for Spec in Specs if Spec.get("periodKey")), None)
+    if Admission or Request.get("dueDate") or not Period:
+        return DueDate
+    return MonthlyDueDate(InvoiceDate, Period)
+
+
 def _PaymentTotal(Payment: dict[str, Any] | None) -> int:
     from app.services.payments.receipts_service import _Paise
 
@@ -510,6 +521,7 @@ def PreviewInvoice(db: Session, *, Request: dict[str, Any], Admission: bool = Fa
         api_error(404, "STUDENT_NOT_FOUND", "Choose a student.")
     InvoiceDate, DueDate = _CheckedDates(Request, Admission=Admission)
     Specs = _ParseLineSpecs(db, StudentRow, Request.get("lines") or [], InvoiceDate, Admission=Admission)
+    DueDate = _MonthlyDue(Request, Specs, InvoiceDate, DueDate, Admission=Admission)
     Priced = PriceLines(Specs, Request.get("invoiceDiscount"))
     Problems = []
     Needs: dict[tuple[str, str], int] = {}
@@ -612,6 +624,7 @@ def CreateInvoice(db: Session, *, Request: dict[str, Any], IdempotencyKey: str, 
 
     InvoiceDate, DueDate = _CheckedDates(Request, Admission=Admission)
     Specs = _ParseLineSpecs(db, StudentRow, Request.get("lines") or [], InvoiceDate, Admission=Admission)
+    DueDate = _MonthlyDue(Request, Specs, InvoiceDate, DueDate, Admission=Admission)
     Priced = PriceLines(Specs, Request.get("invoiceDiscount"))
     Reason = _Clean(Request.get("discountReason"), 300)
     Approver = _Approver(db, Request.get("approvedByUserId"), Actor) if Priced["hasDiscount"] else None

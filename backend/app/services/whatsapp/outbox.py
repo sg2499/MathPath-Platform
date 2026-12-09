@@ -76,6 +76,7 @@ def Enqueue(
     ButtonStudentId: str | None = None,
     Manual: bool = False,
     Recipients: list[str] | None = None,
+    GoesAt: datetime | None = None,
 ) -> list[WhatsAppMessage]:
     """Queue `TemplateName` for every parent number of `StudentRow`.
     `Key` names the event (e.g. "receipt:<payment id>"); together with the
@@ -83,23 +84,23 @@ def Enqueue(
     never queues it twice. Returns the rows queued now."""
     # The wording as it now stands (edited on the platform, or made there).
     Template = wa_templates.Effective(Db, TemplateName)
-    if Template is None:
+    if Template is None or Template.retired:
+        return []
+    # 2026-12-09 (Shailesh): demo and test students are never sent anything,
+    # not even to the test phones ("no communication should be sent").
+    if StudentRow is not None and IsDemoStudent(StudentRow):
         return []
     Settings_ = GetSettings(Db)
     # A template sent by hand (Manual) needs no switch: the admin chose to send it.
     if not Settings_.enabled or (not Manual and not TemplateSwitches(Settings_).get(TemplateName, False)):
         return []
-    # 2026-12-02 (Shailesh): demo students get every message too, with the
-    # real documents, but only on the test phones, so the whole flow can be
-    # tried on MP-ST-001 to 009 at any time, test mode on or off.
-    Demo = StudentRow is not None and IsDemoStudent(StudentRow)
-    TestOnly = bool(Settings_.test_mode) or Demo
+    TestOnly = bool(Settings_.test_mode)
     Missing = [Name for Name in Template.Fields() if not str(Params.get(Name, "")).strip()]
     if Missing:
         # A template with an empty field is refused by Meta; better to log it here.
         logger.warning("WhatsApp %s for %s not queued: empty fields %s", TemplateName, Key, Missing)
         return []
-    if Recipients is not None and not Demo:
+    if Recipients is not None:
         pass  # chosen by the caller (a hand-sent template in test mode)
     elif TestOnly:
         Recipients = TestNumbers(Settings_)
@@ -107,7 +108,8 @@ def Enqueue(
         Recipients = wa_numbers.SendableNumbers(Db, StudentRow) if StudentRow is not None else []
     Now = datetime.now(timezone.utc)
     Base = wa_templates.BY_NAME.get(TemplateName)
-    GoesAt = Now + timedelta(minutes=Base.hold_minutes) if Base is not None and Base.hold_minutes else Now
+    if GoesAt is None:
+        GoesAt = Now + timedelta(minutes=Base.hold_minutes) if Base is not None and Base.hold_minutes else Now
     Queued: list[WhatsAppMessage] = []
     for Number in Recipients:
         EventKey = f"{'test:' if TestOnly else ''}{Key}"[:200]

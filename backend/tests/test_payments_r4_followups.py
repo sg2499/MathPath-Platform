@@ -51,7 +51,7 @@ def test_list_is_most_urgent_first_with_views():
     data = fu.FollowUps(db)
     assert [row["studentId"] for row in data["students"]] == ["s2", "s1"]
     s2 = data["students"][0]
-    assert s2["dueDisplay"] == "₹1,450.00" and s2["maxDaysOverdue"] == 9 and s2["suggestedTemplate"] == "GENTLE"
+    assert s2["dueDisplay"] == "₹1,450.00" and s2["maxDaysOverdue"] == 5 and s2["suggestedTemplate"] == "GENTLE"
     assert s2["followUp"]["lastContact"] is None and s2["followUp"]["promise"] is None
     counts = {view["key"]: view["count"] for view in data["views"]}
     assert counts == {"ALL": 2, "OVERDUE": 2, "TODAY": 0, "MISSED": 0, "NEVER": 2, "RECENT": 0}

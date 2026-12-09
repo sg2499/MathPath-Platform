@@ -54,6 +54,17 @@ from app.services.payments.setup_service import EnsurePaymentDefaults
 
 INDIA = ZoneInfo("Asia/Kolkata")
 DEFAULT_DUE_DAYS = 10
+# 2026-12-09 (Shailesh): monthly fees are invoiced on the 1st and due on the
+# 15th; the first reminder goes after the 15th and the final one on the 25th.
+MONTHLY_DUE_DAY = 15
+
+
+def MonthlyDueDate(InvoiceDate: date, PeriodKey: str | None = None) -> date:
+    """A monthly fee is due on the 15th of its month. One raised after that
+    (a late joiner, a month billed late) is due 10 days after its date."""
+    Year, Month = (int(PeriodKey[:4]), int(PeriodKey[5:7])) if PeriodKey else (InvoiceDate.year, InvoiceDate.month)
+    Due = date(Year, Month, MONTHLY_DUE_DAY)
+    return Due if Due >= InvoiceDate else InvoiceDate + timedelta(days=DEFAULT_DUE_DAYS)
 MAX_STUDENTS_PER_RUN = 1000
 MAX_FEE_ITEMS_PER_RUN = 20
 MAX_INVOICES_PER_PDF = 500
@@ -125,7 +136,9 @@ def _CheckedRequest(db: Session, Request: dict[str, Any]) -> dict[str, Any]:
             api_error(422, "BILLING_PERIOD_REQUIRED", "Choose a valid month and year for the monthly fee.")
 
     InvoiceDate = _ParseDate(Request.get("invoiceDate"), "Invoice date") or TodayInIndia()
-    DueDate = _ParseDate(Request.get("dueDate"), "Due date") or (InvoiceDate + timedelta(days=DEFAULT_DUE_DAYS))
+    DueDate = _ParseDate(Request.get("dueDate"), "Due date") or (
+        MonthlyDueDate(InvoiceDate, f"{Year:04d}-{Month:02d}") if HasMonthly else InvoiceDate + timedelta(days=DEFAULT_DUE_DAYS)
+    )
     if DueDate < InvoiceDate:
         api_error(422, "DUE_BEFORE_INVOICE", "The due date cannot be before the invoice date.")
     if InvoiceDate > TodayInIndia() + timedelta(days=366) or InvoiceDate < date(2020, 1, 1):

@@ -147,6 +147,8 @@ def PaymentsHome(db: Session) -> dict[str, Any]:
             "advance": _AdvanceAttention(db),
             # 2026-12-03: the payments check, run by itself.
             "checks": _ChecksAttention(db),
+            # 2026-12-09: today's fee reminders, waiting to go at 5 pm.
+            "reminders": _RemindersAttention(db),
         },
         "online": {
             "live": Online["onlinePaymentsLive"],
@@ -324,6 +326,16 @@ def Search(db: Session, Query: Any) -> dict[str, Any]:
     ]
 
     return {"query": Text, "students": Students, "invoices": Invoices, "receipts": Receipts, "online": Online, "expenses": Expenses}
+
+
+def _RemindersAttention(db: Session) -> dict[str, Any] | None:
+    try:
+        from app.services.whatsapp.admin import RemindersToday
+
+        return RemindersToday(db)
+    except Exception:  # never let Home fail because of it
+        db.rollback()
+        return None
 
 
 def _ChecksAttention(db: Session) -> list[dict[str, Any]]:

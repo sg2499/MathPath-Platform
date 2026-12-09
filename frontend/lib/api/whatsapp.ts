@@ -75,7 +75,7 @@ export type WhatsAppTemplate = {
   sentThisMonth: number;
 };
 
-export type WhatsAppMessageStatus = "QUEUED" | "SENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";
+export type WhatsAppMessageStatus = "QUEUED" | "SENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "SKIPPED";
 
 export type WhatsAppMessage = {
   id: string;
@@ -102,7 +102,7 @@ export type WhatsAppMessage = {
   failedAt: string | null;
 };
 
-export type WhatsAppCategory = "ALL" | "DOCUMENTS" | "REMINDERS" | "LEARNING" | "BY_HAND" | "TESTS";
+export type WhatsAppCategory = "ALL" | "DOCUMENTS" | "REMINDERS" | "LEARNING" | "BY_HAND" | "TESTS" | "REPLIES";
 
 export type WhatsAppMonth = {
   monthLabel: string;
@@ -222,6 +222,22 @@ export async function retryWhatsAppMessages(body: { messageIds?: string[]; filte
 
 export async function recheckWhatsAppNumber(numberId: string): Promise<WhatsAppNumber> {
   return (await api.post<WhatsAppNumber>(`${BASE}/numbers/${encodeURIComponent(numberId)}/recheck`)).data;
+}
+
+// 2026-12-09: what parents wrote to the MathPath number.
+export type WhatsAppReply = {
+  id: string; from: string; studentId: string | null; studentCode: string | null; studentName: string | null;
+  kind: string; text: string; autoReplied: boolean; receivedAt: string | null;
+};
+export type WhatsAppReplies = { replies: WhatsAppReply[]; total: number; page: number; pageSize: number; periodLabel: string };
+
+export async function listWhatsAppReplies(filters: { period?: string; q?: string; studentId?: string }, page = 1, pageSize = 25): Promise<WhatsAppReplies> {
+  return (await api.get<WhatsAppReplies>(`${BASE}/replies`, { params: { ...filters, page, pageSize } })).data;
+}
+
+/** Don't Send: a message still waiting to go is taken off (kept as "Not sent"). */
+export async function withdrawWhatsAppMessage(eventKey: string, reason: string): Promise<{ withdrawn: number; studentName: string | null }> {
+  return (await api.post(`${BASE}/messages/withdraw`, { eventKey, reason })).data;
 }
 
 export async function retryWhatsAppMessage(messageId: string): Promise<WhatsAppMessage> {

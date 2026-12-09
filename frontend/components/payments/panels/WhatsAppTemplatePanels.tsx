@@ -278,8 +278,8 @@ const GROUPS: { key: string; area: Area; title: string; kicker: string; icon: Re
     kicker: "Reminders",
     title: "Fee Reminders",
     icon: <BellRing size={14} />,
-    description: "Sent before the due date and, while the fee stays unpaid, three times after it.",
-    names: ["fee_due_reminder", "fee_overdue_first", "fee_overdue_second", "fee_overdue_final"],
+    description: "Fees are due on the 15th. Families who still owe get a reminder on the 16th and a final one on the 25th, both at 5 pm. The list is ready at 10 am on Payments Home, and each message is checked again as it goes.",
+    names: ["fee_overdue_first", "fee_overdue_final"],
   },
   {
     key: "problems",

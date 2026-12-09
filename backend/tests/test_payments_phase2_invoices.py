@@ -102,7 +102,7 @@ def test_preview_shows_what_will_be_created_and_what_is_skipped():
     assert preview["numberingReady"] is True and preview["nextNumber"] == "MP-INV-001037"
     assert preview["invoiceCount"] == 4 and preview["skippedCount"] == 2
     assert preview["totalDisplay"] == "₹2,900.00"
-    assert preview["dueDate"] == "2026-11-11"  # 10 days after the invoice date
+    assert preview["dueDate"] == "2026-11-15"  # a monthly fee is due on the 15th (9 Dec 2026)
     assert {line["reason"] for line in preview["skipped"]} == {"Student is inactive"}
     # Nothing is written by a preview.
     assert db.query(PaymentInvoice).count() == 0
@@ -121,7 +121,7 @@ def test_generate_creates_numbered_invoices_with_the_gst_split_and_audit():
     assert (fee.amount_paise, fee.taxable_paise, fee.cgst_paise, fee.sgst_paise) == (110000, 93220, 8390, 8390)
     assert fee.period_key == "2026-11" and rows[1].period_key is None
     assert fee.description == "Math Path Abacus · IM-L3 · Monthly Fee · November 2026"
-    assert fee.status == "PENDING" and fee.due_date.isoformat() == "2026-11-11"
+    assert fee.status == "PENDING" and fee.due_date.isoformat() == "2026-11-15"
     seq = db.get(PaymentNumberSequence, "INVOICE")
     assert seq.next_number == 1041 and seq.last_issued_number == 1040
     assert db.query(PaymentAuditLog).filter(PaymentAuditLog.entity_type == "INVOICE", PaymentAuditLog.action == "CREATE").count() == 4
@@ -306,7 +306,7 @@ def test_list_filters_and_totals_leave_out_cancelled():
     assert inv.ListInvoices(db, Filters={"centreId": "NONE"})["totalCount"] == 2
     assert inv.ListInvoices(db, Filters={"dateFrom": "2026-11-02"})["totalCount"] == 0
     # Overdue: unpaid and past the due date.
-    assert inv.ListInvoices(db, Filters={"status": "OVERDUE"})["totalCount"] == (3 if inv.TodayInIndia().isoformat() > "2026-11-11" else 0)
+    assert inv.ListInvoices(db, Filters={"status": "OVERDUE"})["totalCount"] == (3 if inv.TodayInIndia().isoformat() > "2026-11-15" else 0)
     page = inv.ListInvoices(db, Filters={}, Page=2, PageSize=3)
     assert len(page["invoices"]) == 1 and page["invoices"][0]["createdByName"] == "Admin One"
 

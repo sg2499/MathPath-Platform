@@ -114,7 +114,7 @@ def test_month_view_drop_restore_and_release():
     invoices = {i.student_id: i for i in db.query(PaymentInvoice).all()}
     assert invoices["s1"].fee_name == "Monthly Fee" and invoices["s1"].amount_paise == 110000
     assert invoices["s2"].fee_name == "Monthly Fee International" and invoices["s2"].amount_paise == 220000
-    assert invoices["s1"].invoice_date == date(2026, 11, 3) and invoices["s1"].due_date == date(2026, 11, 13)
+    assert invoices["s1"].invoice_date == date(2026, 11, 3) and invoices["s1"].due_date == date(2026, 11, 15)
     assert {i.period_key for i in invoices.values()} == {"2026-11"} and sorted(i.invoice_number for i in invoices.values()) == ["MP-INV-001037", "MP-INV-001038"]
     advance = db.query(PaymentAllocation).filter_by(invoice_id=invoices["s1"].id, kind="ADVANCE").one()
     assert advance.amount_paise == 50000  # the advance was applied on release
