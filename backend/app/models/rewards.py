@@ -13,6 +13,10 @@ rewards and collect them at the centre. Plan:
                     when cancelled or rejected (spend/refund transaction ids
                     are kept here).
   * reward_goals    the one reward a student has pinned as their goal.
+  * coin_settings   (2026-12-09) the coin rules an admin can change: what a
+                    sheet, mock and assessment pay, the milestone coins, the
+                    level each reward tier opens at, and when milestones
+                    started counting. One row.
 """
 from sqlalchemy import (
     Boolean,
@@ -44,6 +48,9 @@ class RewardItem(Base):
     stock = Column(Integer, nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
     sort_order = Column(Integer, nullable=False, default=0)
+    # 2026-12-09: 1 to 4. A tier opens at the levels set in the coin rules
+    # (coin_rules.TierFor), so the best rewards wait for the senior levels.
+    tier = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     updated_by_user_id = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -87,3 +94,17 @@ class RewardGoal(Base):
     student_id = Column(String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False, unique=True)
     item_id = Column(String, ForeignKey("reward_items.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CoinSettings(Base):
+    """The coin rules (2026-12-09). One row, id "default". settings_json holds
+    only what an admin changed; anything missing falls back to
+    coin_rules.DEFAULTS. milestones_from is when milestone coins started
+    counting, so nothing before it is ever paid out."""
+
+    __tablename__ = "coin_settings"
+    id = Column(String(20), primary_key=True)
+    settings_json = Column(Text, nullable=False, default="{}")
+    milestones_from = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_by_user_id = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

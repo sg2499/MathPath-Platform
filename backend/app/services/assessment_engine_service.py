@@ -2564,6 +2564,18 @@ def PromoteAssessmentStudentToNextLevel(Db: Session, AssessmentAssignmentId: str
     Db.commit()
     Db.refresh(Promotion)
     Db.refresh(StudentItem)
+    # 2026-12-09 (coins by progress): +400 for the level passed (+600 with
+    # 90%+). Its own try/except: the promotion is already saved.
+    try:
+        from app.services.coin_rules import LevelPassed
+
+        LevelPassed(Db, Promotion)
+        Db.refresh(Promotion)
+        Db.refresh(StudentItem)
+    except Exception:  # noqa: BLE001
+        Db.rollback()
+        import logging
+        logging.exception("Failed to pay the level-passed coins for promotion %s", Promotion.id)
 
     return {
         "promoted": True,
@@ -3479,6 +3491,10 @@ def _ProcessAssessmentGamificationSideEffects(Db: Session, Attempt: AssessmentAt
         StudentItem = Db.get(Student, Attempt.student_id)
         if not StudentItem:
             return None
+        # 2026-12-09 (coins by progress): an assessment pays its coins the
+        # first time it is passed, not again on a re-attempt.
+        from app.services.coin_rules import PassedBefore, Rules as CoinRules
+
         return EconomyService.evaluate_activity_performance(
             db=Db,
             user_id=StudentItem.user_id,
@@ -3487,6 +3503,7 @@ def _ProcessAssessmentGamificationSideEffects(Db: Session, Attempt: AssessmentAt
             duration_seconds=Attempt.duration_seconds,
             time_taken_seconds=Attempt.time_taken_seconds,
             reference_id=Attempt.id,
+            passed_before=PassedBefore(Db, "ASSESSMENT", Attempt, CoinRules(Db)),
         )
     except Exception as e:
         Db.rollback()

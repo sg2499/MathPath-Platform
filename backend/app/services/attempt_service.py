@@ -647,6 +647,11 @@ def _process_attempt_gamification_side_effects(db: Session, attempt: Attempt) ->
         # this on the attempt itself (see the punctuality_status comment
         # there), so this is the one and only place the fact is decided.
         punctuality_status = getattr(attempt, "punctuality_status", None) or "NOT_SCHEDULED"
+        # 2026-12-09 (coins by progress): doing a sheet again only pays what
+        # it adds over the best earlier attempt at the same sheet.
+        from app.services.coin_rules import EarlierSheetCoins, Rules as CoinRules
+
+        earlier_coins = EarlierSheetCoins(db, attempt, CoinRules(db))
         econ_result = EconomyService.evaluate_activity_performance(
             db=db,
             user_id=student.user_id,
@@ -656,11 +661,27 @@ def _process_attempt_gamification_side_effects(db: Session, attempt: Attempt) ->
             time_taken_seconds=attempt.time_taken_seconds,
             reference_id=attempt.id,
             punctuality_status=punctuality_status,
+            earlier_coins=earlier_coins,
         )
     except Exception as e:
         db.rollback()
         import logging
         logging.error(f"Failed to award economy for attempt {attempt.id}: {e}")
+
+    # 2026-12-09 (coins by progress): a lesson mastered (+25 the first time
+    # every sheet of it is at 80%+), and where the student is on it, shown on
+    # the reward modal. Its own try/except: it can never undo the award above.
+    try:
+        from app.services.coin_rules import LessonMastered
+
+        lesson_coins = LessonMastered(db, attempt)
+        if econ_result and econ_result.get("reward_breakdown") is not None:
+            econ_result["reward_breakdown"]["coinMilestones"] = lesson_coins["milestones"]
+            econ_result["reward_breakdown"]["lessonProgress"] = lesson_coins["lesson"]
+    except Exception as e:
+        db.rollback()
+        import logging
+        logging.error(f"Failed to check lesson mastery for attempt {attempt.id}: {e}")
 
     unlocked_badges: list = []
     try:

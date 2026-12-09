@@ -3,7 +3,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { X, Check, Sparkles, Coins, ArrowRight } from 'lucide-react';
+import { X, Check, Sparkles, Coins, ArrowRight, BookCheck } from 'lucide-react';
 
 // Mirrors EconomyService.evaluate_activity_performance()'s "reward_breakdown"
 // dict (backend/app/services/economy_service.py) -- every number here is an
@@ -20,7 +20,28 @@ export interface RewardBreakdownLine {
   // DPS-only (see punctualityStatus below) -- always 0 for ASSESSMENT/MOCK
   // and for a DPS sheet with no schedule to be "on time" against.
   punctualityBonus: number;
+  // 2026-12-09 (coins by progress), coins only: what an earlier attempt at
+  // the same sheet already earned (or this mock/assessment's coins, already
+  // paid when it was passed before). Subtracted: base + bonuses - earlier = total.
+  earlierCoins?: number;
   total: number;
+}
+
+/** 2026-12-09: a milestone this activity completed, paid on top. */
+export interface RewardCoinMilestone {
+  kind: string;
+  coins: number;
+  label: string;
+}
+
+/** 2026-12-09: where the student is on mastering this sheet's lesson. */
+export interface RewardLessonProgress {
+  number: number | null;
+  level: string | null;
+  mastered: number;
+  total: number;
+  coins: number;
+  minPercent: number;
 }
 
 export type RewardAccuracyTier = 'PERFECT' | 'EXCELLENT' | 'GREAT' | 'FAIR' | 'NEEDS_PRACTICE';
@@ -43,6 +64,8 @@ export interface RewardBreakdown {
   timeTakenSeconds: number | null;
   allottedSeconds: number | null;
   activityType: RewardActivityType;
+  coinMilestones?: RewardCoinMilestone[];
+  lessonProgress?: RewardLessonProgress | null;
 }
 
 export interface RewardEarnedModalProps {
@@ -79,10 +102,10 @@ const ACTIVITY_BASE_LABEL: Record<RewardActivityType, string> = {
   MOCK: 'Base For This Mock Exam',
 };
 
-const ACTIVITY_FOOTNOTE_NOUN: Record<RewardActivityType, string> = {
-  DPS: 'sheet',
-  ASSESSMENT: 'assessment',
-  MOCK: 'mock exam',
+const EARLIER_LABEL: Record<RewardActivityType, string> = {
+  DPS: 'Already Earned On This Sheet',
+  ASSESSMENT: 'Already Earned For This Assessment',
+  MOCK: 'Already Earned For This Mock Exam',
 };
 
 function toWholeMinutes(seconds: number | null): number {
@@ -113,11 +136,20 @@ export function RewardEarnedModal({ breakdown, onContinue }: RewardEarnedModalPr
   const isPunctualityHit = punctualityStatus === 'ON_TIME';
   const eyebrow = ACTIVITY_EYEBROW[activityType] ?? 'Activity';
   const baseLabel = ACTIVITY_BASE_LABEL[activityType] ?? 'Base For This Activity';
-  const footnoteNoun = ACTIVITY_FOOTNOTE_NOUN[activityType] ?? 'activity';
 
   // STEADY never gets a "X of Y min" qualifier -- it's the "no bonus, no
   // penalty" tier and can also mean timing data was missing entirely, so a
   // fabricated-looking time range would be misleading rather than helpful.
+  // 2026-12-09 (coins by progress): an earlier attempt's coins, milestones
+  // reached with this one, and the lesson it belongs to
+  const earlier = coins.earlierCoins ?? 0;
+  const milestones = breakdown.coinMilestones ?? [];
+  const milestoneCoins = milestones.reduce((Sum, Each) => Sum + Each.coins, 0);
+  const coinsTotal = coins.total + milestoneCoins;
+  const lesson = breakdown.lessonProgress ?? null;
+  const lessonJustMastered = milestones.some((Each) => Each.kind === 'LESSON_MASTERED');
+  const showLessonHint = activityType === 'DPS' && !!lesson && lesson.total > 0 && !lessonJustMastered && lesson.mastered < lesson.total;
+
   const takenMin = toWholeMinutes(timeTakenSeconds);
   const allottedMin = toWholeMinutes(allottedSeconds);
   const showSpeedTime = speedTier !== 'STEADY' && !!timeTakenSeconds && !!allottedSeconds;
@@ -206,7 +238,7 @@ export function RewardEarnedModal({ breakdown, onContinue }: RewardEarnedModalPr
 
           <div className="px-2 py-1.5 text-center">
             <div className="bg-gradient-to-r from-amber-400 via-orange-400 to-orange-600 bg-clip-text text-5xl font-black leading-none tracking-tight tabular-nums text-transparent sm:text-6xl">
-              {coins.total}
+              {coinsTotal}
             </div>
             <div className="mt-2.5 flex items-center justify-center gap-1.5">
               <Coins className="h-[13px] w-[13px] text-orange-300" />
@@ -276,19 +308,50 @@ export function RewardEarnedModal({ breakdown, onContinue }: RewardEarnedModalPr
             </div>
           ) : null}
 
+          {earlier > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-dashed border-slate-700/70 py-3.5">
+              <span className="text-[14.5px] font-semibold text-slate-300">{EARLIER_LABEL[activityType] ?? 'Already Earned'}</span>
+              <span className="ml-auto whitespace-nowrap text-[14.5px] font-extrabold tabular-nums text-slate-200">
+                &minus; {earlier} Coins
+              </span>
+            </div>
+          ) : null}
+
+          {milestones.map((Milestone) => (
+            <div key={`${Milestone.kind}-${Milestone.label}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-dashed border-slate-700/70 py-3.5">
+              <span className="flex items-center gap-2.5">
+                <BookCheck className="h-4 w-4 shrink-0 text-amber-300" />
+                <span className="text-[14.5px] font-semibold text-slate-100">{Milestone.label}</span>
+              </span>
+              <span className="ml-auto whitespace-nowrap text-[14.5px] font-extrabold tabular-nums text-amber-300">
+                + {Milestone.coins} Coins
+              </span>
+            </div>
+          ))}
+
           <div className="mt-1.5 flex items-center justify-between border-t-2 border-slate-500/45 pb-1 pt-5">
             <span className="text-base font-black text-slate-50">Total</span>
             <span className="text-[19px] font-black tabular-nums">
               <span className="text-indigo-300">{xp.total} XP</span>
               <span className="mx-1 font-bold text-slate-600">&middot;</span>
-              <span className="text-orange-300">{coins.total} Coins</span>
+              <span className="text-orange-300">{coinsTotal} Coins</span>
             </span>
           </div>
         </div>
 
+        {showLessonHint && lesson ? (
+          <div className="mt-5 flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3.5">
+            <BookCheck className="h-5 w-5 shrink-0 text-amber-300" />
+            <p className="text-[13.5px] font-semibold leading-snug text-slate-200">
+              {lesson.level ? `${lesson.level} · ` : ''}Lesson {lesson.number}: <span className="tabular-nums text-amber-200">{lesson.mastered} of {lesson.total}</span> sheets at {lesson.minPercent}% or more.
+              {' '}Get {lesson.total - lesson.mastered === 1 ? 'the last one' : `the other ${lesson.total - lesson.mastered}`} there to master it for <span className="text-amber-200">+{lesson.coins} coins</span>.
+            </p>
+          </div>
+        ) : null}
+
         <p className="mb-2 mt-5 text-[12.5px] leading-relaxed text-slate-500">
-          Base scales with the {footnoteNoun}. Accuracy is the bigger reward &mdash; speed only adds a smaller nudge on
-          top, never a penalty for taking your time.
+          Accuracy is the bigger reward. Speed adds a little XP, and adds coins only with a top score; taking your time is
+          never a penalty. The big coins come from mastering lessons, steady weeks and passing levels.
           {showPunctualityRow
             ? isPunctualityHit
               ? ' Finishing this sheet the same day it unlocked also earned you the punctuality bonus.'

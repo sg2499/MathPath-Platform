@@ -7,13 +7,19 @@
    goal on a lit pedestal with an abacus rod for progress, then the shelf of
    rewards. One orchestrated moment: unlocking, when coins pour into the
    reward and a pickup ticket is stamped with the code. Everything else is
-   quiet. Styles: the "reward store" block in app/student/student-elevate.css. */
+   quiet. Styles: the "reward store" block in app/student/student-elevate.css.
+
+   2026-12-09 (coins by progress): the window says how coins are earned now,
+   with where the student is on each (lessons mastered, steady weeks, levels
+   passed, mocks), and the shelf comes in tiers: rewards of a tier not open
+   yet are shown locked, with the level on the student's own path where they
+   open. Scan and plan: `claude/mathpath-coins-rewards-scan-dec9.md`. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, Gift, History, PackageCheck, RotateCcw, Sparkles, Store, Target, Ticket, X } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, BookCheck, CalendarCheck, Check, Gift, GraduationCap, History, Lock, PackageCheck, RotateCcw, Sparkles, Store, Target, Ticket, Trophy, X } from "lucide-react";
 
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
@@ -26,6 +32,7 @@ import {
   setRewardGoal,
   unlockReward,
   type CoinEntry,
+  type CoinProgress,
   type RewardOrder,
   type RewardStore as StoreData,
   type StoreItem,
@@ -168,7 +175,7 @@ function Window({ store, onOpen }: { store: StoreData; onOpen: (Item: StoreItem)
           </span>
         </div>
       </div>
-      <p className="se-rw-lede">Every DPS sheet, mock and assessment earns MathCoins. Unlock a reward here, then collect it at the centre.</p>
+      <p className="se-rw-lede">Every sheet earns MathCoins, and the big coins come from progress: lessons mastered, steady weeks and levels passed. The bigger rewards open as you move up. Unlock a reward here, then collect it at the centre.</p>
 
       <div className={`se-rw-pedestal${Goal ? "" : " is-empty"}`}>
         {Goal ? (
@@ -185,7 +192,9 @@ function Window({ store, onOpen }: { store: StoreData; onOpen: (Item: StoreItem)
               </div>
             </div>
             <div className="se-rw-pedestal-action">
-              {Goal.canUnlock ? (
+              {Goal.locked ? (
+                <span className="se-rw-pedestal-note"><Lock size={15} /> Opens at <strong>{Goal.unlocksAt}</strong></span>
+              ) : Goal.canUnlock ? (
                 <button type="button" className="se-rw-btn se-rw-btn-gold" onClick={() => onOpen(Goal)}>
                   <Sparkles size={16} /> You Can Unlock It
                 </button>
@@ -202,6 +211,58 @@ function Window({ store, onOpen }: { store: StoreData; onOpen: (Item: StoreItem)
           </p>
         )}
       </div>
+      <EarnGuide progress={store.progress} />
+    </section>
+  );
+}
+
+/** How coins are earned, with where the student is on each. */
+function EarnGuide({ progress }: { progress: CoinProgress }) {
+  const R = progress.rules;
+  const Steady = progress.steady;
+  const Week = Steady.thisWeek;
+  const WeekNote = !Week.scheduled
+    ? "No sheets scheduled this week yet."
+    : Week.missed
+      ? "A sheet slipped this week, so a new run starts next week."
+      : `This week: ${Week.onTime} of ${Week.scheduled} done on the day.`;
+  return (
+    <section className="se-rw-earn" aria-labelledby="se-rw-earn-title">
+      <h2 id="se-rw-earn-title" className="se-rw-earn-title">Ways To Earn</h2>
+      <ul className="se-rw-earn-list">
+        <li className="se-rw-earn-item">
+          <span className="se-rw-earn-coins">{R.sheetBase}–{R.sheetTop + R.sheetOnTime + R.sheetSpeedCoins}</span>
+          <span className="se-rw-earn-name"><Sparkles size={15} /> Each Sheet</span>
+          <span className="se-rw-earn-rule">{R.sheetBase} from {R.sheetMinPercent}%, {R.sheetTop} from {R.sheetTopPercent}%. +{R.sheetOnTime} done the day it opens, +{R.sheetSpeedCoins} for speed with {R.sheetSpeedMinPercent}% or more.</span>
+        </li>
+        <li className="se-rw-earn-item">
+          <span className="se-rw-earn-coins">+{R.lessonCoins}</span>
+          <span className="se-rw-earn-name"><BookCheck size={15} /> Lesson Mastered</span>
+          <span className="se-rw-earn-rule">Every sheet of a lesson at {R.lessonMinPercent}% or more.</span>
+        </li>
+        <li className="se-rw-earn-item">
+          <span className="se-rw-earn-coins">+{Steady.coins}</span>
+          <span className="se-rw-earn-name"><CalendarCheck size={15} /> {Steady.target} Steady Weeks</span>
+          <span className="se-rw-earn-beads" role="img" aria-label={`${Steady.run} of ${Steady.target} steady weeks`}>
+            {Array.from({ length: Steady.target }, (_, Index) => <span key={Index} className={Index < Steady.run ? "is-on" : ""} />)}
+            <span className="se-rw-earn-count">{Steady.run} of {Steady.target}</span>
+          </span>
+          <span className="se-rw-earn-rule">Every scheduled sheet done the day it opens. {WeekNote}</span>
+        </li>
+        <li className="se-rw-earn-item">
+          <span className="se-rw-earn-coins">+{R.levelCoins}</span>
+          <span className="se-rw-earn-name"><GraduationCap size={15} /> Level Passed</span>
+          <span className="se-rw-earn-rule">+{R.levelHighCoins} with {R.levelHighPercent}% or more in the level assessment.</span>
+        </li>
+        <li className="se-rw-earn-item">
+          <span className="se-rw-earn-coins">+{R.mockTopCoins}</span>
+          <span className="se-rw-earn-name"><Trophy size={15} /> Top {R.mockTopPlaces} In A Mock</span>
+          <span className="se-rw-earn-rule">And {R.mockCoins} the first time you pass each mock or assessment.</span>
+        </li>
+      </ul>
+      {progress.nextTier?.unlocksAt ? (
+        <p className="se-rw-earn-next"><Lock size={15} /> <span>More rewards open at <strong>{progress.nextTier.unlocksAt}</strong>.</span>{progress.levelCode ? <span>You&apos;re on {progress.levelCode}.</span> : null}</p>
+      ) : null}
     </section>
   );
 }
@@ -209,10 +270,10 @@ function Window({ store, onOpen }: { store: StoreData; onOpen: (Item: StoreItem)
 // ---------- the shelf ----------------------------------------------------------------
 
 function RewardCard({ item, mine, onOpen }: { item: StoreItem; mine: number; onOpen: () => void }) {
-  const State = !item.inStock ? "out" : item.canUnlock ? "can" : "saving";
+  const State = item.locked ? "locked" : !item.inStock ? "out" : item.canUnlock ? "can" : "saving";
   return (
     <li className={`se-rw-card is-${State}${item.isGoal ? " is-goal" : ""}`}>
-      <button type="button" className="se-rw-card-hit" onClick={onOpen} aria-label={`${item.name}, ${Coins(item.price)} coins`}>
+      <button type="button" className="se-rw-card-hit" onClick={onOpen} aria-label={`${item.name}, ${Coins(item.price)} coins${item.locked ? `, opens at ${item.unlocksAt}` : ""}`}>
         <span className="se-rw-case">
           <Photo url={item.imageUrl} name={item.name} />
           {item.isGoal ? <span className="se-rw-flag se-rw-flag-goal"><Target size={13} /> My Goal</span> : null}
@@ -225,7 +286,9 @@ function RewardCard({ item, mine, onOpen }: { item: StoreItem; mine: number; onO
               <CoinRing progress={item.progress} size={42} />
               <span className="se-rw-price-value">{Coins(item.price)}</span>
             </span>
-            {State === "can" ? (
+            {State === "locked" ? (
+              <span className="se-rw-chip se-rw-chip-lock"><Lock size={13} /> Opens at {item.unlocksAt}</span>
+            ) : State === "can" ? (
               <span className="se-rw-chip se-rw-chip-go">Unlock</span>
             ) : State === "out" ? (
               <span className="se-rw-chip se-rw-chip-out">Not available right now</span>
@@ -252,6 +315,18 @@ function Shelf({ store, onOpen }: { store: StoreData; onOpen: (Item: StoreItem) 
     return List.sort((A, B) => (HighFirst ? B.price - A.price : A.price - B.price) || A.name.localeCompare(B.name));
   }, [store.items, Within, HighFirst]);
   const CanCount = store.items.filter((Item) => Item.canUnlock).length;
+  // open rewards first, then each tier that opens further along the path
+  const Groups = useMemo(() => {
+    const Open = Items.filter((Item) => !Item.locked);
+    const Tiers = Array.from(new Set(Items.filter((Item) => Item.locked).map((Item) => Item.tier))).sort((A, B) => A - B);
+    return [
+      ...(Open.length ? [{ key: "open", title: Tiers.length ? "Open To You" : null, where: null as string | null, items: Open }] : []),
+      ...Tiers.map((Tier) => {
+        const InTier = Items.filter((Item) => Item.locked && Item.tier === Tier);
+        return { key: `tier-${Tier}`, title: "Opens At", where: InTier[0]?.unlocksAt ?? null, items: InTier };
+      }),
+    ];
+  }, [Items]);
 
   return (
     <section className="se-rw-shelf-wrap" aria-label="Rewards">
@@ -270,11 +345,24 @@ function Shelf({ store, onOpen }: { store: StoreData; onOpen: (Item: StoreItem) 
         </button>
       </div>
       {Items.length ? (
-        <ul className="se-rw-shelf">
-          {Items.map((Item) => (
-            <RewardCard key={Item.id} item={Item} mine={Mine[Item.id] || 0} onOpen={() => onOpen(Item)} />
+        <div className="se-rw-tiers">
+          {Groups.map((Group) => (
+            <section key={Group.key} className={`se-rw-tier${Group.key === "open" ? "" : " is-locked"}`} aria-label={Group.title ? `${Group.title}${Group.where ? ` ${Group.where}` : ""}` : "Rewards"}>
+              {Group.title ? (
+                <h2 className="se-rw-tier-title">
+                  {Group.key === "open" ? <Sparkles size={17} /> : <Lock size={17} />}
+                  {Group.title}{Group.where ? <> <strong>{Group.where}</strong></> : null}
+                  <span className="se-rw-seg-count">{Group.items.length}</span>
+                </h2>
+              ) : null}
+              <ul className="se-rw-shelf">
+                {Group.items.map((Item) => (
+                  <RewardCard key={Item.id} item={Item} mine={Mine[Item.id] || 0} onOpen={() => onOpen(Item)} />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       ) : (
         <div className="se-rw-empty">
           <Sparkles size={22} />
@@ -405,7 +493,7 @@ function RewardSheet({ item, store, onClose, onSeeMine }: { item: StoreItem; sto
           </div>
         ) : (
           <div className="se-rw-sheet-grid">
-            <div className={`se-rw-sheet-case${!Live.inStock ? " is-out" : ""}`}>
+            <div className={`se-rw-sheet-case${!Live.inStock || Live.locked ? " is-out" : ""}`}>
               <Photo url={Live.imageUrl} name={Live.name} />
             </div>
             <div className="se-rw-sheet-body">
@@ -434,7 +522,9 @@ function RewardSheet({ item, store, onClose, onSeeMine }: { item: StoreItem; sto
               ) : (
                 <>
                   <p className="se-rw-sheet-balance">
-                    {!Live.inStock ? (
+                    {Live.locked ? (
+                      <><Lock size={15} className="se-rw-inline-icon" /> This reward opens at <strong>{Live.unlocksAt}</strong>. Keep going: make it your goal and it will be waiting when you get there.</>
+                    ) : !Live.inStock ? (
                       <>This reward is not available right now. It will be back, so you can still make it your goal.</>
                     ) : Live.canUnlock ? (
                       <>You have <strong>{Coins(store.balance)}</strong> coins. After unlocking, you&apos;ll have <strong>{Coins(After)}</strong>.</>
@@ -630,7 +720,7 @@ function CoinHistoryList() {
       <div className="se-rw-empty">
         <History size={22} />
         <p className="se-rw-empty-title">No coins yet</p>
-        <p>Finish a DPS sheet with 50% or more to earn your first MathCoins.</p>
+        <p>Finish a DPS sheet with 60% or more to earn your first MathCoins.</p>
       </div>
     );
   }
@@ -741,7 +831,7 @@ export function RewardGoalPill() {
       <span className="se-rw-pill-icon"><Target size={15} /></span>
       <span className="se-rw-pill-text">
         My Goal · {Goal.name}
-        <span className="se-rw-pill-togo">{Goal.canUnlock ? " · Unlock It Now" : !Goal.inStock ? " · Not available right now" : ` · ${Coins(Goal.coinsToGo)} more coins`}</span>
+        <span className="se-rw-pill-togo">{Goal.locked ? ` · Opens at ${Goal.unlocksAt}` : Goal.canUnlock ? " · Unlock It Now" : !Goal.inStock ? " · Not available right now" : ` · ${Coins(Goal.coinsToGo)} more coins`}</span>
       </span>
     </Link>
   );

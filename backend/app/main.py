@@ -203,6 +203,37 @@ def _StartBirthdayCheck() -> None:
     threading.Thread(target=_Loop, name="birthday-greetings", daemon=True).start()
 
 
+def _StartCoinMilestones() -> None:
+    """2026-12-09 (coins by progress): every hour, pay the steady-week runs
+    and the top places of mocks that have closed. Safe on several workers:
+    each milestone is paid once, checked under the student's wallet lock."""
+    import os
+    import threading
+    import time
+
+    if os.getenv("COIN_MILESTONES_CHECK", "1") == "0":
+        return
+
+    def _Loop() -> None:
+        time.sleep(120)
+        while True:
+            Session_ = SessionLocal()
+            try:
+                from app.services.coin_rules import RunMilestones
+
+                Paid = RunMilestones(Session_)
+                if Paid.get("steady") or Paid.get("mockTop"):
+                    logger.info("Coins: %s steady-week and %s mock top-place milestones paid", Paid.get("steady"), Paid.get("mockTop"))
+            except Exception:
+                Session_.rollback()
+                logger.exception("Coin milestones check failed")
+            finally:
+                Session_.close()
+            time.sleep(60 * 60)
+
+    threading.Thread(target=_Loop, name="coin-milestones", daemon=True).start()
+
+
 def _StartWhatsAppSender() -> None:
     """2026-11-29 (WhatsApp Release 1): every 15 seconds, send the queued
     WhatsApp messages; once a day from 10:00 India time, queue the fee
@@ -309,6 +340,18 @@ class _StartupSchemaLock:
 
 def _EnsureSchema():
     Base.metadata.create_all(bind=engine)
+    # 2026-12-09: reward tiers (coins by progress). First, before anything
+    # below reads reward_items through the model (the reward seed does).
+    from app.services.schema_migration import ensure_reward_tier_column
+    ensure_reward_tier_column()
+    # ... and the coin rules row, made here (under the startup lock) so no
+    # request ever has to make it; it also marks when milestones start counting.
+    from app.services.coin_rules import SettingsRow
+    _Db = SessionLocal()
+    try:
+        SettingsRow(_Db)
+    finally:
+        _Db.close()
     from app.services.schema_migration import ensure_student_profile_columns, ensure_teacher_columns, ensure_student_teacher_id_column, ensure_user_columns, ensure_dps_publication_columns, ensure_dps_section_marks_column, ensure_assessment_reattempt_columns, ensure_assessment_questions_lesson_id_nullable, ensure_student_level_promotions_table, ensure_assignment_attempt_chain_columns, ensure_parent_report_email_logs_table, ensure_assessment_readiness_testing_overrides_table, ensure_notifications_table, ensure_competition_mock_tables, ensure_mock_notifications_fixed, ensure_mock_gamification_tables, ensure_mock_accuracy_fixed, ensure_user_economy_columns, ensure_competition_mock_attempt_gamification_column, ensure_attempt_notification_processed_column, ensure_assessment_attempt_notification_processed_column, ensure_attempt_gamification_processed_column, ensure_assessment_attempt_gamification_processed_column, ensure_level_next_level_id_column, ensure_assignment_notified_at_column, ensure_assignments_assigned_to_id_indexed, ensure_attempt_punctuality_status_column, ensure_annual_competition_tables, ensure_annual_competition_go_live_columns, ensure_annual_competition_answer_text_column, ensure_annual_competition_practice_bank_columns, ensure_annual_competition_practice_event_decoupling
     ensure_user_columns()
     ensure_student_profile_columns()
@@ -417,6 +460,7 @@ def on_startup():
     # run from every worker: the month is drafted once, under a row lock.
     _StartMonthlyDraftsCheck()
     _StartBirthdayCheck()
+    _StartCoinMilestones()
     _StartWhatsAppSender()
 
     # Seed gamification badges safely

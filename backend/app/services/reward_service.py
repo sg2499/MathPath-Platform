@@ -14,7 +14,7 @@ keeps the item as it was at the moment of unlocking."""
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
@@ -113,15 +113,31 @@ def _CheckDescription(Value) -> str | None:
     return Text or None
 
 
-def CreateItem(Db: Session, *, Name, Price, Description=None, Stock=None, IsActive=True, UserId: str | None = None) -> RewardItem:
+def _CheckTier(Value) -> int:
+    """2026-12-09: 1 to 4 (the level each tier opens at is in the coin rules)."""
+    try:
+        Tier = int(Value)
+    except (TypeError, ValueError):
+        raise RewardError(400, "VALIDATION_ERROR", "Pick a tier from 1 to 4.") from None
+    if Tier not in (1, 2, 3, 4) or isinstance(Value, bool):
+        raise RewardError(400, "VALIDATION_ERROR", "Pick a tier from 1 to 4.")
+    return Tier
+
+
+def CreateItem(Db: Session, *, Name, Price, Description=None, Stock=None, IsActive=True, Tier=None, UserId: str | None = None) -> RewardItem:
+    from app.services.coin_rules import TierForPrice
+
     Last = Db.query(func.max(RewardItem.sort_order)).scalar() or 0
+    PriceValue = _CheckPrice(Price)
     Item = RewardItem(
         name=_CheckName(Name),
         description=_CheckDescription(Description),
-        price_coins=_CheckPrice(Price),
+        price_coins=PriceValue,
         stock=_CheckStock(Stock),
         is_active=bool(IsActive),
         sort_order=Last + 10,
+        # a new reward takes the tier its price falls in, unless one is picked
+        tier=_CheckTier(Tier) if Tier is not None else TierForPrice(PriceValue),
         updated_by_user_id=UserId,
     )
     Db.add(Item)
@@ -133,7 +149,7 @@ def CreateItem(Db: Session, *, Name, Price, Description=None, Stock=None, IsActi
 _UNSET = object()
 
 
-def UpdateItem(Db: Session, ItemId: str, *, Name=_UNSET, Price=_UNSET, Description=_UNSET, Stock=_UNSET, IsActive=_UNSET, UserId: str | None = None) -> RewardItem:
+def UpdateItem(Db: Session, ItemId: str, *, Name=_UNSET, Price=_UNSET, Description=_UNSET, Stock=_UNSET, IsActive=_UNSET, Tier=_UNSET, UserId: str | None = None) -> RewardItem:
     """Edits never touch an order already unlocked (orders keep their own
     name, photo and price)."""
     Item = Db.query(RewardItem).filter(RewardItem.id == ItemId).with_for_update().first()
@@ -149,6 +165,8 @@ def UpdateItem(Db: Session, ItemId: str, *, Name=_UNSET, Price=_UNSET, Descripti
         Item.stock = _CheckStock(Stock)
     if IsActive is not _UNSET:
         Item.is_active = bool(IsActive)
+    if Tier is not _UNSET:
+        Item.tier = _CheckTier(Tier)
     Item.updated_by_user_id = UserId
     Item.updated_at = _Now()
     Db.commit()
@@ -197,6 +215,7 @@ def ItemPayload(Item: RewardItem, Counts: dict | None = None) -> dict:
         "stock": Item.stock,
         "inStock": Item.stock is None or Item.stock > 0,
         "isActive": bool(Item.is_active),
+        "tier": int(Item.tier or 1),
         "isStarter": Item.seed_key is not None,
         "sortOrder": Item.sort_order,
         "unlocked": sum(Mine.get(S, 0) for S in ("UNLOCKED", "READY", "COLLECTED")),
@@ -256,6 +275,12 @@ def UnlockReward(Db: Session, StudentRow: Student, ItemId: str, RequestKey: str 
     if Found is not None:
         return Found, False
 
+    # 2026-12-09: the tier open to the student, worked out before the wallet
+    # is locked (it only reads), so the locked part stays as short as it was
+    from app.services.coin_rules import TierFor, UnlocksAt
+
+    OpenTier = TierFor(Db, StudentRow)
+
     Wallet = EconomyService.lock_wallet(Db, UserId)
     Found = _Earlier()  # a twin request may have finished while we waited for the lock
     if Found is not None:
@@ -269,6 +294,11 @@ def UnlockReward(Db: Session, StudentRow: Student, ItemId: str, RequestKey: str 
     if Item.stock is not None and Item.stock <= 0:
         Db.rollback()
         raise RewardError(409, "OUT_OF_STOCK", "This reward is not available right now.")
+    # 2026-12-09: the reward's tier must be open at the student's level
+    if int(Item.tier or 1) > OpenTier:
+        Db.rollback()
+        Where = UnlocksAt(Db, StudentRow, int(Item.tier or 1))
+        raise RewardError(409, "TIER_LOCKED", f"This reward opens at {Where}. Keep going: you'll get there." if Where else "This reward opens at a higher level.")
     Price = int(Item.price_coins)
     if Wallet.coin_balance < Price:
         Short = Price - Wallet.coin_balance
@@ -459,18 +489,28 @@ def SetGoal(Db: Session, StudentRow: Student, ItemId: str | None) -> RewardGoal 
 # ---------- the student's store -------------------------------------------------
 
 def StorePayload(Db: Session, StudentRow: Student) -> dict:
+    from app.services.coin_rules import Rules, StudentProgress, TierFor, UnlocksAt, _Chain
+
     Wallet = EconomyService.get_user_economy(Db, StudentRow.user_id)
     Balance = int(Wallet.coin_balance or 0)
     Goal = Db.query(RewardGoal).filter(RewardGoal.student_id == StudentRow.id).first()
+    # 2026-12-09: each reward's tier, open or not at the student's level
+    RulesNow = Rules(Db)
+    Chain = _Chain(Db)
+    OpenTier = TierFor(Db, StudentRow, RulesNow, Chain)
+    Where = {Tier: UnlocksAt(Db, StudentRow, Tier, RulesNow, Chain) for Tier in (2, 3, 4)}
     Items = []
     for Item in ListItems(Db, ActiveOnly=True):
         Payload = ItemPayload(Item)
         for Key in ("unlocked", "waiting", "ready", "collected", "isStarter", "sortOrder", "isActive", "updatedAt"):
             Payload.pop(Key, None)
+        Tier = int(Item.tier or 1)
         Payload["stock"] = None  # students see in stock / not available, not the count
+        Payload["locked"] = Tier > OpenTier
+        Payload["unlocksAt"] = Where.get(Tier) if Payload["locked"] else None
         Payload["coinsToGo"] = max(0, Item.price_coins - Balance)
         Payload["progress"] = round(min(1.0, Balance / Item.price_coins), 4) if Item.price_coins else 1.0
-        Payload["canUnlock"] = Payload["inStock"] and Balance >= Item.price_coins
+        Payload["canUnlock"] = Payload["inStock"] and not Payload["locked"] and Balance >= Item.price_coins
         Payload["isGoal"] = Goal is not None and Goal.item_id == Item.id
         Items.append(Payload)
     Orders = (
@@ -486,6 +526,7 @@ def StorePayload(Db: Session, StudentRow: Student) -> dict:
         "spent": -int(Db.query(func.coalesce(func.sum(EconomyTransaction.amount_coins), 0)).filter(EconomyTransaction.user_id == StudentRow.user_id, EconomyTransaction.transaction_type == "SPEND").scalar() or 0),
         "items": Items,
         "goal": GoalItem,
+        "progress": StudentProgress(Db, StudentRow, RulesNow),
         "orders": [OrderPayload(Order) for Order in Orders],
         "counts": {
             "unlocked": sum(1 for Order in Orders if Order.status == "UNLOCKED"),
@@ -500,6 +541,11 @@ _SOURCE_LABELS = {
     "DPS_COMPLETION_CORRECTION": "DPS Sheet (Score Corrected)",
     "MOCK_COMPLETION": "Mock Exam",
     "ASSESSMENT_COMPLETION": "Assessment",
+    # 2026-12-09: milestones
+    "LESSON_MASTERED": "Lesson Mastered",
+    "STEADY_WEEKS": "Steady Weeks",
+    "LEVEL_PASSED": "Level Passed",
+    "MOCK_TOP": "Top In A Mock",
 }
 
 
@@ -540,6 +586,39 @@ def _ActivityNames(Db: Session, Rows: list) -> dict[str, str]:
             .all()
         ):
             Names[AttemptId] = Title
+    # 2026-12-09: milestones
+    from app.models import StudentLevelPromotion
+
+    Lessons = {Row.reference_id for Row in Rows if Row.source_action == "LESSON_MASTERED" and Row.reference_id}
+    if Lessons:
+        for LessonId, LessonNumber, LevelCode in (
+            Db.query(Lesson.id, Lesson.lesson_number, Level.level_code)
+            .outerjoin(Level, Level.id == Lesson.level_id)
+            .filter(Lesson.id.in_(Lessons))
+            .all()
+        ):
+            Names[LessonId] = " · ".join(Part for Part in (LevelCode, f"Lesson {LessonNumber}") if Part)
+    Promotions = {Row.reference_id for Row in Rows if Row.source_action == "LEVEL_PASSED" and Row.reference_id}
+    if Promotions:
+        for PromotionId, From, To in (
+            Db.query(StudentLevelPromotion.id, StudentLevelPromotion.from_level_code, StudentLevelPromotion.to_level_code)
+            .filter(StudentLevelPromotion.id.in_(Promotions))
+            .all()
+        ):
+            Names[PromotionId] = f"{From} to {To}"
+    Tops = {Row.reference_id for Row in Rows if Row.source_action == "MOCK_TOP" and Row.reference_id}
+    if Tops:
+        for ExamId, Title in Db.query(CompetitionMockExam.id, CompetitionMockExam.title).filter(CompetitionMockExam.id.in_(Tops)).all():
+            Names[ExamId] = Title
+    for Row in Rows:
+        if Row.source_action == "STEADY_WEEKS" and Row.reference_id:
+            try:
+                from datetime import date as _Date, timedelta as _Delta
+
+                Last = _Date.fromisoformat(Row.reference_id) + _Delta(days=6)
+                Names[Row.reference_id] = f"week to {Last.day} {Last:%b %Y}"
+            except ValueError:
+                pass
     return Names
 
 
@@ -775,3 +854,77 @@ def CoinLevels(Db: Session) -> list[dict]:
         .all()
     )
     return [{"id": Id, "code": Code} for Id, Code in sorted(Rows, key=lambda Row: Row[1] or "")]
+
+
+def AdminBudget(Db: Session) -> dict:
+    """2026-12-09 (coins by progress): what the coins mean for the reward
+    budget. Real, active students only.
+      * held: coins students hold now, and roughly what that is in rupees
+        (Coin Rules > rupees per coin);
+      * thisMonth / lastMonth: coins earned, by where they came from;
+      * tiers: for each tier, its rewards and how many students could
+        unlock one of them today (tier open at their level and enough coins
+        for its cheapest reward in stock)."""
+    from app.services.birthday_service import INDIA, TodayIndia
+    from app.services.coin_rules import Rules, TierFor, _Chain
+
+    R = Rules(Db)
+    Rows = (
+        Db.query(Student, UserEconomy)
+        .outerjoin(UserEconomy, UserEconomy.user_id == Student.user_id)
+        .filter(Student.is_active == True, Student.is_demo == False)  # noqa: E712
+        .all()
+    )
+    Chain = _Chain(Db)
+    Students = [(StudentRow, int(Wallet.coin_balance or 0) if Wallet else 0) for StudentRow, Wallet in Rows]
+    Tiers = {StudentRow.id: TierFor(Db, StudentRow, R, Chain) for StudentRow, _ in Students}
+    Held = sum(Balance for _, Balance in Students)
+
+    First = TodayIndia().replace(day=1)
+    ThisStart = datetime(First.year, First.month, 1, tzinfo=INDIA)
+    PreviousFirst = (First - timedelta(days=1)).replace(day=1)
+    LastStart = datetime(PreviousFirst.year, PreviousFirst.month, 1, tzinfo=INDIA)
+    UserIds = [StudentRow.user_id for StudentRow, _ in Students]
+
+    def Earned(Start: datetime, End: datetime | None) -> dict:
+        Query = Db.query(EconomyTransaction.source_action, func.sum(EconomyTransaction.amount_coins)).filter(
+            EconomyTransaction.user_id.in_(UserIds or [""]),
+            EconomyTransaction.transaction_type == "EARN",
+            EconomyTransaction.created_at >= Start,
+        )
+        if End is not None:
+            Query = Query.filter(EconomyTransaction.created_at < End)
+        By = {Source: int(Total or 0) for Source, Total in Query.group_by(EconomyTransaction.source_action).all()}
+        Groups = {
+            "sheets": sum(Value for Key, Value in By.items() if Key.startswith("DPS")),
+            "mocksAndAssessments": By.get("MOCK_COMPLETION", 0) + By.get("ASSESSMENT_COMPLETION", 0),
+            "milestones": sum(By.get(Key, 0) for Key in ("LESSON_MASTERED", "STEADY_WEEKS", "LEVEL_PASSED", "MOCK_TOP")),
+        }
+        Groups["total"] = sum(By.values())
+        return Groups
+
+    Items = [Item for Item in ListItems(Db, ActiveOnly=True)]
+    TierRows = []
+    for Tier in (1, 2, 3, 4):
+        InTier = [Item for Item in Items if int(Item.tier or 1) == Tier]
+        Available = [Item.price_coins for Item in InTier if Item.stock is None or Item.stock > 0]
+        Cheapest = min(Available) if Available else None
+        TierRows.append({
+            "tier": Tier,
+            "opensAt": [] if Tier == 1 else list(R[f"tier{Tier}From"]),
+            "items": len(InTier),
+            "lowest": min((Item.price_coins for Item in InTier), default=None),
+            "highest": max((Item.price_coins for Item in InTier), default=None),
+            "studentsOpen": sum(1 for StudentRow, _ in Students if Tiers[StudentRow.id] >= Tier),
+            "canUnlockNow": sum(1 for StudentRow, Balance in Students if Cheapest is not None and Tiers[StudentRow.id] >= Tier and Balance >= Cheapest),
+        })
+    Rate = float(R["rupeesPerCoin"])
+    return {
+        "students": len(Students),
+        "held": {"coins": Held, "rupees": round(Held * Rate)},
+        "rupeesPerCoin": Rate,
+        "thisMonth": Earned(ThisStart, None),
+        "lastMonth": Earned(LastStart, ThisStart),
+        "tiers": TierRows,
+        "milestonesFrom": R["milestonesFrom"].isoformat() if R["milestonesFrom"] else None,
+    }

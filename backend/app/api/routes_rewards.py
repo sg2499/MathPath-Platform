@@ -91,6 +91,7 @@ class ItemBody(BaseModel):
     price: int | None = None
     stock: int | None = None
     isActive: bool | None = None
+    tier: int | None = None
 
 
 class ReorderBody(BaseModel):
@@ -113,7 +114,7 @@ def admin_items(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
 @admin_router.post("/items")
 def admin_create_item(body: ItemBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     try:
-        Item = R.CreateItem(db, Name=body.name, Price=body.price, Description=body.description, Stock=body.stock, IsActive=True if body.isActive is None else body.isActive, UserId=user.id)
+        Item = R.CreateItem(db, Name=body.name, Price=body.price, Description=body.description, Stock=body.stock, IsActive=True if body.isActive is None else body.isActive, Tier=body.tier, UserId=user.id)
     except R.RewardError as Error:
         _Fail(Error)
     return {"item": R.ItemPayload(Item), **R.AdminCatalogue(db)}
@@ -123,7 +124,7 @@ def admin_create_item(body: ItemBody, db: Session = Depends(get_db), user: User 
 def admin_update_item(item_id: str, body: ItemBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     Sent = body.model_dump(exclude_unset=True)
     Fields = {}
-    for Key, Arg in (("name", "Name"), ("description", "Description"), ("price", "Price"), ("stock", "Stock"), ("isActive", "IsActive")):
+    for Key, Arg in (("name", "Name"), ("description", "Description"), ("price", "Price"), ("stock", "Stock"), ("isActive", "IsActive"), ("tier", "Tier")):
         if Key in Sent:
             Fields[Arg] = Sent[Key]
     try:
@@ -252,3 +253,32 @@ def admin_coin_history(student_id: str, limit: int = Query(default=100, ge=1, le
     if StudentRow is None:
         api_error(404, "NOT_FOUND", "Student not found.")
     return R.CoinHistory(db, StudentRow.user_id, limit, before)
+
+
+# ---------- coin rules (2026-12-09) ---------------------------------------------------
+
+@admin_router.get("/coin-rules")
+def admin_coin_rules(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.coin_rules import RulesPayload
+
+    return RulesPayload(db)
+
+
+class CoinRulesBody(BaseModel):
+    rules: dict
+
+
+@admin_router.put("/coin-rules")
+def admin_save_coin_rules(body: CoinRulesBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.coin_rules import CoinRulesError, RulesPayload, SaveRules
+
+    try:
+        SaveRules(db, body.rules, user.id)
+    except CoinRulesError as Error:
+        api_error(400, Error.code, Error.message)
+    return RulesPayload(db)
+
+
+@admin_router.get("/budget")
+def admin_budget(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return R.AdminBudget(db)
