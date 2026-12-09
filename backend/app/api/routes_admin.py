@@ -3099,6 +3099,63 @@ def admin_assessment_attempt_result_route(
     return AssessmentResultPayload(db, attempt, IncludeReview=True)
 
 
+class AdminPaperMarksEntry(BaseModel):
+    sectionNumber: int
+    marks: float
+
+
+class AdminPaperMarksRequest(BaseModel):
+    sections: list[AdminPaperMarksEntry]
+
+
+class AdminPaperMarksCorrectionRequest(BaseModel):
+    sections: list[AdminPaperMarksEntry]
+    reason: str
+
+
+@router.get("/assessment-assignments/{assignment_id}/paper-marks")
+def admin_paper_marks_state(
+    assignment_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_dep),
+):
+    """2026-12-09: a paper written in class, its sections and any marks."""
+    from app.services.assessment_paper_marks import PaperMarksState
+
+    Row = db.get(AssessmentAssignment, assignment_id)
+    if not Row or not Row.is_active:
+        api_error(404, "ASSESSMENT_ASSIGNMENT_NOT_FOUND", "Assessment assignment not found.")
+    return PaperMarksState(db, Row)
+
+
+@router.post("/assessment-assignments/{assignment_id}/paper-marks")
+def admin_record_paper_marks(
+    assignment_id: str,
+    payload: AdminPaperMarksRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_dep),
+):
+    from app.services.assessment_paper_marks import RecordPaperMarks
+
+    Attempt = RecordPaperMarks(db, assignment_id, [Row.model_dump() for Row in payload.sections], user)
+    return {"recorded": True, "message": "Marks saved.", "result": AssessmentResultPayload(db, Attempt)}
+
+
+@router.post("/assessment-attempts/{attempt_id}/paper-marks/correct")
+def admin_correct_paper_marks(
+    attempt_id: str,
+    payload: AdminPaperMarksCorrectionRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_dep),
+):
+    """2026-12-09: only an admin corrects paper marks once saved, with a
+    reason; every correction is kept with its before and after."""
+    from app.services.assessment_paper_marks import CorrectPaperMarks
+
+    Attempt = CorrectPaperMarks(db, attempt_id, [Row.model_dump() for Row in payload.sections], payload.reason, user)
+    return {"corrected": True, "message": "Marks corrected.", "result": AssessmentResultPayload(db, Attempt)}
+
+
 @router.post("/assessment-attempts/{attempt_id}/remarks")
 def admin_save_assessment_attempt_remark(
     attempt_id: str,

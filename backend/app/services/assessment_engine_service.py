@@ -2700,6 +2700,15 @@ def _CompletedAssessmentAttemptHistoryPayload(Db: Session, AssignmentId: str) ->
     return History
 
 
+def _PaperExamHeld(Assignment: AssessmentAssignment) -> bool:
+    StartAt = Assignment.scheduled_start_at or Assignment.assigned_at
+    if StartAt is None:
+        return True
+    if StartAt.tzinfo is None:
+        StartAt = StartAt.replace(tzinfo=timezone.utc)
+    return NowUtc() >= StartAt
+
+
 def AssessmentAssignmentPayload(Db: Session, Assignment: AssessmentAssignment) -> dict[str, Any]:
     StudentItem = Db.get(Student, Assignment.student_id)
     StudentUser = Db.get(User, StudentItem.user_id) if StudentItem else None
@@ -2761,6 +2770,7 @@ def AssessmentAssignmentPayload(Db: Session, Assignment: AssessmentAssignment) -
     BenchmarkStatus = ("PASS" if Result and Result.cleared else "BELOW_BENCHMARK" if Result else "PENDING")
     RequiresAttention = bool(Result and not Result.cleared)
     ProgressionPayload = AssessmentProgressionPayload(Db, Assignment, Result=Result, Attempt=Attempt, LevelItem=LevelItem, ModuleItem=ModuleItem)
+    PaperMode = "PAPER" if str(getattr(Assignment, "sitting_mode", None) or "ONLINE").upper() == "PAPER" else "ONLINE"
 
     return {
         "assignmentId": Assignment.id,
@@ -2809,6 +2819,11 @@ def AssessmentAssignmentPayload(Db: Session, Assignment: AssessmentAssignment) -
         **AssessmentScheduleState(Assignment),
         # The teacher may change the time until the student starts.
         "canReschedule": Attempt is None and Result is None,
+        # 2026-12-09: sat online or written on paper in class. On paper, the
+        # teacher enters the marks once the exam time has passed.
+        "sittingMode": PaperMode,
+        "canChangeSittingMode": Attempt is None and Result is None,
+        "canEnterPaperMarks": PaperMode == "PAPER" and Attempt is None and Result is None and _PaperExamHeld(Assignment),
         "startedAt": Iso(Attempt.started_at) if Attempt else None,
         "submittedAt": Iso(Attempt.submitted_at) if Attempt else None,
         "attemptDate": Iso(Attempt.started_at) if Attempt else None,
@@ -2905,6 +2920,9 @@ def EnsureAssessmentAttemptActiveOrAutoSubmit(Db: Session, Attempt: AssessmentAt
     """
     if Attempt.status != "IN_PROGRESS":
         return Attempt
+    if str(getattr(Attempt, "sitting_mode", None) or "ONLINE").upper() == "PAPER":
+        # Marks from a paper are graded as they are saved; never auto-submit.
+        return Attempt
     if AssessmentRemainingSeconds(Attempt) > 0:
         return Attempt
     return _SubmitAssessmentAttemptCore(Db, Attempt, Auto=True)
@@ -2936,7 +2954,8 @@ def StudentAssessmentStartPayload(Db: Session, StudentItem: Student, AssignmentI
         .first()
     )
     Schedule = AssessmentScheduleState(Assignment)
-    if not LatestAttempt and not LatestResult and not Schedule["instructionsOpen"]:
+    OnPaper = str(getattr(Assignment, "sitting_mode", None) or "ONLINE").upper() == "PAPER"
+    if not OnPaper and not LatestAttempt and not LatestResult and not Schedule["instructionsOpen"]:
         # Not yet: the instructions open 10 minutes before the set time.
         api_error(
             403,
@@ -2956,6 +2975,9 @@ def StudentAssessmentStartPayload(Db: Session, StudentItem: Student, AssignmentI
         Action = "Resume Assessment"
     elif LatestResult:
         Action = "View Result"
+    if OnPaper and not LatestResult:
+        # 2026-12-09: written on paper in class; the teacher enters the marks.
+        Action = "Written On Paper"
     return {
         "assignmentId": Assignment.id,
         "assessmentVersionId": Assignment.assessment_version_id,
@@ -2969,7 +2991,8 @@ def StudentAssessmentStartPayload(Db: Session, StudentItem: Student, AssignmentI
         "attemptId": LatestAttempt.id if LatestAttempt else None,
         "resultAttemptId": LatestResult.assessment_attempt_id if LatestResult else None,
         "action": Action,
-        "canRetake": IsAssessmentOpenAccessStudent(StudentItem) and Action == "View Result",
+        "canRetake": IsAssessmentOpenAccessStudent(StudentItem) and Action == "View Result" and not OnPaper,
+        "sittingMode": "PAPER" if OnPaper else "ONLINE",
         **Schedule,
         "details": {
             "questions": Version.total_questions if Version else 0,
@@ -3018,8 +3041,11 @@ def StartAssessmentAttempt(Db: Session, StudentItem: Student, AssignmentId: str)
         .order_by(AssessmentAttempt.attempt_number.desc())
         .first()
     )
-    if LatestAttempt and LatestAttempt.status == "IN_PROGRESS":
+    if LatestAttempt and LatestAttempt.status == "IN_PROGRESS" and str(getattr(LatestAttempt, "sitting_mode", None) or "ONLINE").upper() != "PAPER":
         return LatestAttempt
+    if str(getattr(Assignment, "sitting_mode", None) or "ONLINE").upper() == "PAPER":
+        # 2026-12-09: written on paper in class; the teacher enters the marks.
+        api_error(409, "ASSESSMENT_ON_PAPER", "This assessment is written on paper in class. Your teacher will enter your marks.")
     Schedule = AssessmentScheduleState(Assignment)
     if not Schedule["startOpen"]:
         # Start opens exactly at the teacher-set time, never before.
@@ -3392,9 +3418,6 @@ def _SubmitAssessmentAttemptCore(Db: Session, Attempt: AssessmentAttempt, Auto: 
                 WrongCount += 1
     UnansweredCount = max(0, TotalQuestions - AttemptedCount)
     MaxScore = float(Version.total_marks or 100) if Version else 100.0
-    Score = NormalizeAssessmentScore(RawScore, MaxScore)
-    Percentage = NormalizeAssessmentPercentage(Score, MaxScore)
-    Status = ResultStatus(Percentage)
 
     # AUTO_SUBMITTED means the timer ran out; the true end-of-attempt moment
     # is started_at + duration_seconds, not whenever this code happens to run
@@ -3414,6 +3437,39 @@ def _SubmitAssessmentAttemptCore(Db: Session, Attempt: AssessmentAttempt, Auto: 
     else:
         SubmittedAt = Now
 
+    # Time on the paper itself: the section-slide pauses are not counted.
+    TimeTaken = (
+        max(0, int((SubmittedAt - StartedAt).total_seconds()) - AssessmentBriefingCreditedSeconds(Attempt)) if StartedAt else None
+    )
+    return _FinaliseGradedAssessmentAttempt(
+        Db, Attempt, Assignment,
+        RawScore=RawScore, MaxScore=MaxScore, AttemptedCount=AttemptedCount, CorrectCount=CorrectCount,
+        WrongCount=WrongCount, UnansweredCount=UnansweredCount, SubmittedAt=SubmittedAt, TimeTakenSeconds=TimeTaken,
+    )
+
+
+def _FinaliseGradedAssessmentAttempt(
+    Db: Session,
+    Attempt: AssessmentAttempt,
+    Assignment: AssessmentAssignment | None,
+    *,
+    RawScore: float,
+    MaxScore: float,
+    AttemptedCount: int,
+    CorrectCount: int,
+    WrongCount: int,
+    UnansweredCount: int,
+    SubmittedAt: datetime,
+    TimeTakenSeconds: int | None,
+) -> AssessmentAttempt:
+    """Everything that follows a graded attempt, whether it was sat online or
+    on paper (2026-12-09): the score and 70% benchmark, the result row, the
+    assignment's status, the re-attempt request below 70%, the next level's
+    books when cleared, the notifications and WhatsApp result, and XP and
+    coins. One path, so a paper result counts exactly like an online one."""
+    Score = NormalizeAssessmentScore(RawScore, MaxScore)
+    Percentage = NormalizeAssessmentPercentage(Score, MaxScore)
+    Status = ResultStatus(Percentage)
     Attempt.status = Status
     Attempt.submitted_at = SubmittedAt
     Attempt.attempted_count = AttemptedCount
@@ -3425,10 +3481,7 @@ def _SubmitAssessmentAttemptCore(Db: Session, Attempt: AssessmentAttempt, Auto: 
     Attempt.percentage = Percentage
     Attempt.performance_band = PerformanceBand(Percentage)
     Attempt.result_status = Status
-    # Time on the paper itself: the section-slide pauses are not counted.
-    Attempt.time_taken_seconds = (
-        max(0, int((SubmittedAt - StartedAt).total_seconds()) - AssessmentBriefingCreditedSeconds(Attempt)) if StartedAt else None
-    )
+    Attempt.time_taken_seconds = TimeTakenSeconds
 
     if Assignment:
         Assignment.status = "CLEARED" if Status == "CLEARED" else "NEEDS_RE_ATTEMPT"
@@ -3641,6 +3694,22 @@ def AssessmentResultPayload(Db: Session, Attempt: AssessmentAttempt, IncludeRevi
         ),
         **ProgressionPayload,
     }
+    # 2026-12-09: a paper written in class. The marks were entered section by
+    # section, so there is no question-by-question review to show; the
+    # section marks, who entered them and any corrections come instead.
+    if str(getattr(Attempt, "sitting_mode", None) or "ONLINE").upper() == "PAPER":
+        from app.services.assessment_paper_marks import PaperAttemptSummary
+
+        Paper = PaperAttemptSummary(Db, Attempt)
+        Payload["sittingMode"] = "PAPER"
+        Payload["paperSections"] = Paper["sections"]
+        Payload["recordedByName"] = Paper["recordedByName"]
+        Payload["recordedAt"] = Paper["recordedAt"]
+        Payload["paperCorrections"] = Paper["corrections"]
+        if IncludeReview:
+            Payload["questionReview"] = []
+        return Payload
+    Payload["sittingMode"] = "ONLINE"
     if IncludeReview:
         Answers = {
             Answer.assessment_question_id: Answer

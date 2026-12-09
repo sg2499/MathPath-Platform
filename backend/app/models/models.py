@@ -1085,6 +1085,9 @@ class AssessmentAssignment(Base):
     scheduled_start_at = Column(DateTime(timezone=True), nullable=True)
     instructions = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    # 2026-12-09 (Shailesh): how the student sits it. ONLINE on the portal,
+    # or PAPER in class (the printed paper), whose marks the teacher enters.
+    sitting_mode = Column(String(20), default="ONLINE", server_default="ONLINE", nullable=False)
 
     assessment_version = relationship("AssessmentVersion")
     blueprint = relationship("AssessmentBlueprint")
@@ -1135,6 +1138,15 @@ class AssessmentAttempt(Base):
     # timer. {"<section number>": {"shownAt": iso, "creditedSeconds": n}};
     # each section's pause is credited once, capped, by moving expires_at on.
     section_briefings_json = Column(Text, nullable=True)
+    # 2026-12-09 (Shailesh): an attempt sat on paper in class. Its marks are
+    # entered by section (paper_marks_json: [{sectionNumber, key, title,
+    # questionCount, marksEach, maxMarks, marks, correct}]) by the teacher or
+    # an admin (recorded_by_user_id); admin corrections, with their reason,
+    # are kept in paper_history_json.
+    sitting_mode = Column(String(20), default="ONLINE", server_default="ONLINE", nullable=False)
+    paper_marks_json = Column(Text, nullable=True)
+    recorded_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    paper_history_json = Column(Text, nullable=True)
 
     assessment_assignment = relationship("AssessmentAssignment")
     assessment_version = relationship("AssessmentVersion")

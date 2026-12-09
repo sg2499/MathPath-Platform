@@ -11,7 +11,7 @@ import { getStudentAssessmentDetail, startAssessmentAttempt } from "@/lib/api/st
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { InitCaps } from "@/lib/initCaps";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Award, Brain, CalendarClock, ClipboardCheck, ClipboardList, Clock3, Hourglass, Keyboard, Layers3, PlayCircle, RotateCcw, ShieldCheck, Target } from "lucide-react";
+import { Award, Brain, CalendarClock, ClipboardCheck, ClipboardList, Clock3, FileText, Hourglass, Keyboard, Layers3, PlayCircle, RotateCcw, ShieldCheck, Target } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
@@ -73,7 +73,9 @@ export default function StudentAssessmentStartPage() {
   const Data = Query.data;
   const Sections = Data?.sections || [];
   const ShowResult = Data?.action === "View Result";
-  const CanStart = Data ? !ShowResult || Boolean(Data.canRetake) : false;
+  // 2026-12-09: written on paper in class; the teacher enters the marks.
+  const OnPaper = Data?.sittingMode === "PAPER";
+  const CanStart = Data ? !OnPaper && (!ShowResult || Boolean(Data.canRetake)) : false;
   const StartLabel = StartTimeNotReached
     ? "Not Open Yet"
     : Mutation.isPending
@@ -120,7 +122,7 @@ export default function StudentAssessmentStartPage() {
               </h1>
               <p className="math-subtitle !mt-2 w-full">
                 {Data.levelName ? `This assessment covers everything taught in ${Data.levelName}. ` : "This assessment covers everything taught in your level. "}
-                Read the sections and the rules below, then start when you are ready.
+                {OnPaper ? "You write this assessment on paper in class. Your teacher enters your marks afterwards." : "Read the sections and the rules below, then start when you are ready."}
               </p>
             </div>
           </div>
@@ -161,6 +163,7 @@ export default function StudentAssessmentStartPage() {
                 </div>
               ) : null}
 
+              {OnPaper ? null : (
               <div className="se-brief mt-4 rounded-[24px] border border-blue-100 bg-blue-50/70 p-4 dark:border-blue-900/50 dark:bg-blue-950/30">
                 <div className="flex items-center gap-2 text-blue-800 dark:text-blue-200">
                   <ShieldCheck size={17} />
@@ -175,6 +178,7 @@ export default function StudentAssessmentStartPage() {
                   ))}
                 </ul>
               </div>
+              )}
             </div>
 
             <aside className="grid h-fit items-start gap-4">
@@ -187,17 +191,19 @@ export default function StudentAssessmentStartPage() {
                     <DetailRow icon={<Layers3 size={18} className="text-sky-500" />} label="Sections" value={Sections.length} />
                   ) : null}
                   {Data.scheduledStartAt ? (
-                    <DetailRow icon={<CalendarClock size={18} className="text-orange-500" />} label="Assessment Time" value={FormatAssessmentSchedule(Data.scheduledStartAt)} />
+                    <DetailRow icon={<CalendarClock size={18} className="text-orange-500" />} label={OnPaper ? "In Class On" : "Assessment Time"} value={FormatAssessmentSchedule(Data.scheduledStartAt)} />
                   ) : null}
                   <DetailRow icon={<Award size={18} className="text-violet-500" />} label="Total Marks" value={FormatMarks(Data.details.totalMarks || 100)} />
                   <DetailRow icon={<Clock3 size={18} className="text-amber-500" />} label="Total Duration" value={FormatDuration(Data.details.durationSeconds)} />
                   <DetailRow icon={<Target size={18} className="text-emerald-500" />} label="Score To Clear" value={`${FormatMarks(Data.details.benchmarkPercentage)}%`} />
-                  <DetailRow icon={<Keyboard size={18} className="text-rose-500" />} label="Answers" value="Typed" />
+                  <DetailRow icon={<Keyboard size={18} className="text-rose-500" />} label="Answers" value={OnPaper ? "Written on paper" : "Typed"} />
                 </div>
 
                 <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
                   <p className="mb-4 text-xs font-semibold leading-relaxed text-slate-500 dark:text-slate-400">
-                    {Data.action === "Resume Assessment"
+                    {OnPaper && !ShowResult
+                      ? "This assessment is written on paper in class, not on the portal. Your result shows here once your teacher enters your marks."
+                      : Data.action === "Resume Assessment"
                       ? "Your assessment is in progress and the timer is still running. Resume to carry on where you left off."
                       : ShowResult && Data.canRetake
                         ? "Test account: you can take this assessment again. Each try is marked on its own."
@@ -205,6 +211,12 @@ export default function StudentAssessmentStartPage() {
                           ? "You have completed this assessment. Open your result to see how you did."
                           : "The timer starts when you press Start and does not pause. Your answers save automatically."}
                   </p>
+                  {OnPaper && !ShowResult ? (
+                    <div className="mp-paper-result flex items-center gap-3 !rounded-2xl !p-3 text-sm font-black text-slate-800 dark:text-slate-100">
+                      <FileText size={18} className="shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                      Written on paper in class
+                    </div>
+                  ) : null}
                   {CanStart ? (
                     <button
                       className="math-button-primary w-full shadow-lg shadow-orange-500/20 disabled:cursor-not-allowed disabled:opacity-60"

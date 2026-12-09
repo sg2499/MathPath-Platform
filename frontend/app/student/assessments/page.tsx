@@ -14,7 +14,7 @@ import {
 import { CreatePersistedUiStateKey, usePersistentUiState } from "@/lib/persistedUiState";
 import { SortByDropdown } from "@/components/common/SortByDropdown";
 import { NATURAL_SORT_KEY, compareSortValues, type NaturalSortKey, type SortDirection, type SortFieldOption } from "@/lib/sortable";
-import { AlertTriangle, BarChart3, CalendarClock, ChevronDown, Clock3, Hourglass, GraduationCap, PlayCircle, Search, ShieldCheck, Sparkles, Trophy, Radio, Milestone } from "lucide-react";
+import { AlertTriangle, BarChart3, CalendarClock, ChevronDown, Clock3, FileText, Hourglass, GraduationCap, PlayCircle, Search, ShieldCheck, Sparkles, Trophy, Radio, Milestone } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -754,12 +754,14 @@ function StudentAssessmentRecordRow({ row, FocusTarget }: { row: AssessmentRow; 
   RecordAssessmentServerNow(row.serverNow);
   const startAtMs = AssessmentStartAtMs(row);
   const instructionsOpenAtMs = AssessmentInstructionsOpenAtMs(row);
-  const waitingForSchedule = !isFinished && !isInProgress && startAtMs != null;
+  // 2026-12-09: written on paper in class -- nothing to start on the portal.
+  const onPaper = String((row as any).sittingMode || "").toUpperCase() === "PAPER";
+  const waitingForSchedule = !isFinished && !isInProgress && !onPaper && startAtMs != null;
   const nowMs = useAssessmentClock(waitingForSchedule ? startAtMs : null);
   const instructionsLocked = waitingForSchedule && instructionsOpenAtMs != null && nowMs < instructionsOpenAtMs;
   const startLocked = waitingForSchedule && nowMs < (startAtMs as number);
-  const actionLabel = isFinished ? (canRetakeRow(row) ? "Open Assessment" : "View Result") : isInProgress ? "Resume Assessment" : startLocked ? "View Instructions" : "Start Assessment";
-  const isPrimaryAssessmentAction = actionLabel !== "View Result";
+  const actionLabel = isFinished ? (canRetakeRow(row) && !onPaper ? "Open Assessment" : "View Result") : onPaper ? "View Details" : isInProgress ? "Resume Assessment" : startLocked ? "View Instructions" : "Start Assessment";
+  const isPrimaryAssessmentAction = actionLabel !== "View Result" && actionLabel !== "View Details";
   const FocusId = String(value(row, ["attemptId", "assignmentId", "assessmentAssignmentId", "assessmentId", "id"], ""));
   const IsFocused = FocusTarget ? studentAssessmentMatchesTarget(row, FocusTarget) : false;
 
@@ -771,6 +773,14 @@ function StudentAssessmentRecordRow({ row, FocusTarget }: { row: AssessmentRow; 
         {waitingForSchedule ? (
           <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
             <CalendarClock size={12} /> Scheduled: {FormatAssessmentSchedule(row.scheduledStartAt)}
+          </p>
+        ) : null}
+        {onPaper ? (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="mp-paper-tag"><FileText size={11} aria-hidden="true" /> On paper</span>
+            {!isFinished && row.scheduledStartAt ? (
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">In class {FormatAssessmentSchedule(row.scheduledStartAt)}</span>
+            ) : null}
           </p>
         ) : null}
       </div>

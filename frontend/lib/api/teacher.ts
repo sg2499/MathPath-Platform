@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { PaperMarksEntry, PaperMarksState } from "@/lib/paperMarks";
 import type { AnnualLiveSlotOption } from "@/lib/api/admin";
 import type { StudentCompetitionMockResult } from "@/lib/api/student";
 
@@ -331,6 +332,11 @@ export type TeacherAssignmentTrackerRow = {
   moduleId: string | null;
   moduleCode: string | null;
   moduleName: string | null;
+  // 2026-12-09: assessments only -- sat online or written on paper in class.
+  sittingMode?: "ONLINE" | "PAPER" | null;
+  canEnterPaperMarks?: boolean | null;
+  canChangeSittingMode?: boolean | null;
+  scheduledStartAt?: string | null;
 };
 
 export type TeacherAssignmentTrackerResponse = {
@@ -440,6 +446,9 @@ export async function teacherAssignAssessment(payload: {
   // 2026-11-02: the date and time (ISO with offset). Required for every
   // student except the test account.
   scheduledStartAt?: string | null;
+  // 2026-12-09: "ONLINE" (default) or "PAPER" (written in class; the
+  // teacher enters the marks).
+  sittingMode?: "ONLINE" | "PAPER";
 }): Promise<{ created: boolean; message: string; assignmentIds: string[]; rejected: Array<{ studentId: string; reason: string }> }> {
   const { data } = await api.post("/teacher/assessment-assignments", payload);
   return data;
@@ -448,6 +457,22 @@ export async function teacherAssignAssessment(payload: {
 // 2026-11-02: change one student's date and time, until they start.
 export async function teacherRescheduleAssessment(assignmentId: string, scheduledStartAt: string): Promise<{ updated: boolean; message: string }> {
   const { data } = await api.patch(`/teacher/assessment-assignments/${assignmentId}/schedule`, { scheduledStartAt });
+  return data;
+}
+
+// 2026-12-09: a paper written in class -- its sections and the marks.
+export async function getTeacherPaperMarks(assignmentId: string): Promise<PaperMarksState> {
+  const { data } = await api.get<PaperMarksState>(`/teacher/assessment-assignments/${assignmentId}/paper-marks`);
+  return data;
+}
+
+export async function teacherRecordPaperMarks(assignmentId: string, sections: PaperMarksEntry[]): Promise<{ recorded: boolean; message: string }> {
+  const { data } = await api.post(`/teacher/assessment-assignments/${assignmentId}/paper-marks`, { sections });
+  return data;
+}
+
+export async function teacherChangeAssessmentSittingMode(assignmentId: string, sittingMode: "ONLINE" | "PAPER"): Promise<{ updated: boolean; message: string }> {
+  const { data } = await api.patch(`/teacher/assessment-assignments/${assignmentId}/sitting-mode`, { sittingMode });
   return data;
 }
 

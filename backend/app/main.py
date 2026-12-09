@@ -393,6 +393,8 @@ def _EnsureSchema():
     ensure_assessment_reattempt_columns()
     from app.services.schema_migration import ensure_assessment_section_marks_columns
     ensure_assessment_section_marks_columns()
+    from app.services.schema_migration import ensure_assessment_paper_marks_columns
+    ensure_assessment_paper_marks_columns()
     ensure_assessment_questions_lesson_id_nullable()
     ensure_student_level_promotions_table()
     ensure_assignment_attempt_chain_columns()

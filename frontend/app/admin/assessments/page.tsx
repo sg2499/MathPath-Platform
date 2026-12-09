@@ -1,6 +1,7 @@
 "use client";
 
 import { AssessmentScheduleCell } from "@/components/assessments/AssessmentScheduleCell";
+import { PaperMarksButton } from "@/components/assessments/PaperMarksDialog";
 import { AppShell } from "@/components/common/AppShell";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -2507,12 +2508,21 @@ function AssessmentHierarchyRecords({
                                     ])}
                                   </div>
                                   <div className="flex justify-start">
-                                    <StandardViewButton
-                                      label="View"
-                                      tooltip="Open assessment result"
-                                      onClick={() => OnOpenAttempt(Row)}
-                                      compact
-                                    />
+                                    {(Row as any).canEnterPaperMarks ? (
+                                      // 2026-12-09: written on paper in class; an admin can enter the marks too.
+                                      <PaperMarksButton
+                                        AssignmentId={String((Row as any).assignmentId || (Row as any).assessmentAssignmentId || "")}
+                                        Role="admin"
+                                        InvalidateKeys={[["admin-assessments"], ["teacher-assessments"]]}
+                                      />
+                                    ) : (
+                                      <StandardViewButton
+                                        label="View"
+                                        tooltip="Open assessment result"
+                                        onClick={() => OnOpenAttempt(Row)}
+                                        compact
+                                      />
+                                    )}
                                   </div>
                                 </div>
                               );
