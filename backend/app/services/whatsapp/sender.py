@@ -210,6 +210,7 @@ def _ClockStart(Row: WhatsAppMessage, Now: datetime) -> datetime:
     return _Aware(Row.created_at) or Now
 
 
+# Every fee reminder, the retired ones included (a row may still be queued).
 REMINDER_TEMPLATES = ("fee_due_reminder", "fee_overdue_first", "fee_overdue_second", "fee_overdue_final")
 
 
@@ -254,22 +255,42 @@ def StillWanted(Db: Session, Row: WhatsAppMessage) -> bool:
         if StudentRow is not None:
             Row.params_json = json.dumps({**_Params(Row), **ReceiptParams(Db, Payment, StudentRow)}, ensure_ascii=False)
         return True
+    if Row.template == "online_payment_failed" and (Row.event_key or "").split(":")[-2:-1] == ["online_failed"]:
+        # 2026-12-09: paid since (a second try, or at the centre): not sent.
+        from app.models.payments import OnlinePaymentOrder, PaymentInvoice
+        from app.services.payments.receipts_service import InvoiceBalance
+
+        Order = Db.get(OnlinePaymentOrder, Row.event_key.split(":")[-1])
+        if Order is not None:
+            try:
+                Ids = [Item.get("invoiceId") for Item in json.loads(Order.invoices_json or "[]") if Item.get("invoiceId")]
+            except ValueError:
+                Ids = []
+            Invoices = Db.query(PaymentInvoice).filter(PaymentInvoice.id.in_(Ids)).all() if Ids else []
+            if Invoices and all(Invoice.status == "CANCELLED" or InvoiceBalance(Invoice) <= 0 for Invoice in Invoices):
+                return False
     if Row.template in REMINDER_TEMPLATES:
+        # 2026-12-09: a reminder goes only to a family that still owes, and
+        # names only what is still owed.
+        from app.models.models import Student
+        from app.models.payments import PaymentInvoice
+        from app.services.payments.receipts_service import InvoiceBalance
+        from app.services.whatsapp.reminders import OwedParams, Remindable
+
+        if not Remindable(Db.get(Student, Row.student_id) if Row.student_id else None) and not Row.test_mode:
+            return False
         Params = _Params(Row)
         Ids = [Id for Id in str(Params.get("_invoice_ids") or "").split(",") if Id]
         if not Ids:
             return True  # queued before 3 Dec: sent as it is
-        from app.models.payments import PaymentInvoice
-        from app.services.payments.receipts_service import InvoiceBalance
-        from app.services.whatsapp.events import Rupees
-
-        Open = [Invoice for Invoice in Db.query(PaymentInvoice).filter(PaymentInvoice.id.in_(Ids)).order_by(PaymentInvoice.invoice_number).all()
+        Open = [Invoice for Invoice in Db.query(PaymentInvoice).filter(PaymentInvoice.id.in_(Ids)).all()
                 if Invoice.status != "CANCELLED" and InvoiceBalance(Invoice) > 0]
         if not Open:
             return False
-        Numbers = [Invoice.invoice_number for Invoice in Open]
-        Params.update({"amount_due": Rupees(sum(InvoiceBalance(Invoice) for Invoice in Open)),
-                       "invoice_nos": ", ".join(Numbers[:6]) + (f" and {len(Numbers) - 6} more" if len(Numbers) > 6 else "")})
+        Today = datetime.now(INDIA).date()
+        Fresh = OwedParams(Open, Today)
+        Fresh.pop("pay_by_date", None)
+        Params.update(Fresh)
         Row.params_json = json.dumps(Params, ensure_ascii=False)
     return True
 

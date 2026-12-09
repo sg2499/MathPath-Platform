@@ -192,7 +192,7 @@ def test_a_fee_reminder_is_checked_again_as_it_goes(_wa):
     db, admin = _world_on()
     invoices = db.query(PaymentInvoice).filter(PaymentInvoice.student_id == "s1").order_by(PaymentInvoice.invoice_number).all()
     due = invoices[0].due_date
-    assert reminders.QueueReminders(db, Today=due + timedelta(days=2))
+    assert reminders.QueueReminders(db, Today=date(due.year, due.month, 16))
     rows = [row for row in _messages(db) if row.template in sender.REMINDER_TEMPLATES]
     assert rows and json.loads(rows[0].params_json)["_invoice_ids"]
     # One of the two invoices is paid meanwhile: the reminder names only the other.
@@ -210,13 +210,13 @@ def test_a_fee_reminder_is_checked_again_as_it_goes(_wa):
 def test_follow_ups_show_the_last_whatsapp_reminder(_wa):
     db, admin = _world_on()
     invoices = db.query(PaymentInvoice).filter(PaymentInvoice.student_id == "s1").all()
-    reminders.QueueReminders(db, Today=invoices[0].due_date + timedelta(days=2))
+    reminders.QueueReminders(db, Today=date(invoices[0].due_date.year, invoices[0].due_date.month, 16))
     for row in _messages(db):
         if row.template in sender.REMINDER_TEMPLATES:
             row.status, row.sent_at = "READ", datetime.now(timezone.utc)
     db.commit()
     state = followups._States(db, ["s1", "s2"])
-    assert state["s1"]["lastWhatsApp"]["statusLabel"] == "Read" and state["s1"]["lastWhatsApp"]["title"].startswith("Fee overdue")
+    assert state["s1"]["lastWhatsApp"]["statusLabel"] == "Read" and state["s1"]["lastWhatsApp"]["title"] == "Fee reminder (16th)"
     assert state["s2"]["lastWhatsApp"] is None
 
 

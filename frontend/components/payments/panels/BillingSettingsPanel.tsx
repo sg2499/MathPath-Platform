@@ -241,7 +241,7 @@ function AutoCard({ data }: { data: BillingSettings }) {
           </div>
         </dl>
         <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-          Review and release them in <Link href="/admin/payments/invoices?tab=monthly" className="font-black text-cyan-700 hover:underline dark:text-cyan-300">Invoices › Monthly Billing</Link>. Invoice date is the day you release; due 10 days later.
+          Review and release them in <Link href="/admin/payments/invoices?tab=monthly" className="font-black text-cyan-700 hover:underline dark:text-cyan-300">Invoices › Monthly Billing</Link>. Invoice date is the day you release; due on the 15th of the month (10 days after, when released after the 15th).
         </p>
         {toggle.error ? <InlineError error={toggle.error} /> : null}
       </div>

@@ -13,7 +13,7 @@
   * The admin reviews the drafts (Invoices > Monthly Billing), drops any
     that should not go out (with a reason) and presses Release. Release
     raises the invoices through the normal invoice generator: invoice date =
-    the release date, due date = invoice date + 10 days, numbers, advance
+    the release date, due date = the 15th of the month (2026-12-09; 10 days after when released after the 15th), numbers, advance
     applied, and the student's bell notification (while the Fees tab is on).
   * One-time items stay manual (Invoices > Generate).
 
@@ -71,6 +71,12 @@ NEW_RATE_ITEMS = (
 )
 EXEMPT_REASON = "Not released: set to No monthly fee in Payment Settings › Billing"
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def _DueFor(InvoiceDate: date, Period: str) -> date:
+    from app.services.payments.invoices_service import MonthlyDueDate
+
+    return MonthlyDueDate(InvoiceDate, Period)
 
 
 def _Today() -> date:
@@ -714,7 +720,7 @@ def MonthBilling(db: Session, PeriodValue: Any = None) -> dict[str, Any]:
         "previousPeriod": f"{int(Period[:4]) - (Period[5:] == '01'):04d}-{(int(Period[5:]) - 2) % 12 + 1:02d}",
         "nextPeriod": NextPeriod(Period) if Period < NextPeriod(PeriodOf(Today)) else None,
         "invoiceDate": Today.isoformat(),
-        "dueDate": date.fromordinal(Today.toordinal() + 10).isoformat(),
+        "dueDate": _DueFor(Today, Period).isoformat(),
         "settings": {
             "indiaFee": _FeePayload(Fees[("INDIA", "EXISTING")]),
             "internationalFee": _FeePayload(Fees[("INTERNATIONAL", "EXISTING")]),

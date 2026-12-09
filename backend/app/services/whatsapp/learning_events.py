@@ -87,8 +87,10 @@ def _OpenAccess(StudentRow: Student) -> bool:
 
 
 def _Student(Db: Session, StudentId: str | None) -> Student | None:
+    """The student to tell the parent about: never an open-access, inactive
+    (2026-12-09) or demo student (the outbox leaves demo students out)."""
     StudentRow = Db.get(Student, StudentId) if StudentId else None
-    if StudentRow is None or _OpenAccess(StudentRow):
+    if StudentRow is None or not StudentRow.is_active or _OpenAccess(StudentRow):
         return None
     return StudentRow
 

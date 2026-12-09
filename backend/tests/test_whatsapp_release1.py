@@ -202,7 +202,7 @@ def test_invoices_queue_one_message_per_parent_number_with_consent_only():
     first = next(row for row in rows if row.to_e164 == "+919800000000")
     params = json.loads(first.params_json)
     assert params == {"student_name": "Aarav Sen", "student_id": "MP-S1", "invoice_no": params["invoice_no"],
-                      "invoice_items": "Monthly Fee, November 2026", "amount": "1,100.00", "due_date": "11 Nov 2026"}
+                      "invoice_items": "Monthly Fee, November 2026", "amount": "1,100.00", "due_date": "15 Nov 2026"}
     assert first.document_kind == "INVOICE" and first.button_student_id == "s1" and first.status == "QUEUED"
 
 
@@ -228,17 +228,16 @@ def test_test_mode_sends_only_to_the_test_phones_and_the_same_event_is_never_que
     assert [row.to_e164 for row in first] == [TEST_PHONE] and first[0].test_mode is True and again == []
 
 
-def test_empty_fields_are_never_queued_and_demo_students_go_to_the_test_phones_only():
+def test_empty_fields_are_never_queued_and_demo_students_get_nothing():
     db, admin = _world_on(generate=False)
     s1 = db.get(Student, "s1")
     examples = dict(wa_templates.Get("invoice_cancelled").examples)
     examples["invoice_no"] = " "
     assert outbox.Enqueue(db, "invoice_cancelled", s1, examples, "k2") == []
-    # 2026-12-02: a demo student's messages go to the test phones only.
+    # 2026-12-09 (Shailesh): demo students are sent nothing, not even to the test phones.
     s1.is_demo = True
     db.commit()
-    rows = outbox.Enqueue(db, "invoice_cancelled", s1, wa_templates.Get("invoice_cancelled").examples, "k3")
-    assert rows and {row.to_e164 for row in rows} <= set(outbox.TestNumbers(outbox.GetSettings(db))) and all(row.test_mode for row in rows)
+    assert outbox.Enqueue(db, "invoice_cancelled", s1, wa_templates.Get("invoice_cancelled").examples, "k3") == []
 
 
 def test_receipt_edit_and_cancel_messages_carry_the_balance():
@@ -400,32 +399,54 @@ def test_quiet_until():
 
 # --- fee reminders -------------------------------------------------------------
 
+# 2026-12-09: two reminders a month, on the 16th and the 25th, at 5 pm.
 @pytest.mark.parametrize("today,template,late", [
-    (date(2026, 11, 8), "fee_due_reminder", "0"),
-    (date(2026, 11, 12), "fee_overdue_first", "1"),
-    (date(2026, 11, 18), "fee_overdue_second", "7"),
-    (date(2026, 11, 26), "fee_overdue_final", "15"),
+    (date(2026, 11, 16), "fee_overdue_first", "1"),
+    (date(2026, 11, 25), "fee_overdue_final", "10"),
 ])
-def test_reminders_by_stage_once_each(today, template, late):
+def test_reminders_on_the_16th_and_the_25th_once_each(today, template, late):
     db, admin = _world_on()
-    assert reminders.QueueReminders(db, Today=today) == 2  # s1's two invoices share a due date: one message per number
+    assert reminders.QueueReminders(db, Today=today) == 2  # one message per parent number, both invoices in it
     assert reminders.QueueReminders(db, Today=today) == 0
     rows = _messages(db, template)
     params = json.loads(rows[0].params_json)
-    assert params["amount_due"] == "1,450.00" and params["due_date"] == "11 Nov 2026"
-    if "invoice_nos" in wa_templates.Get(template).Fields():
-        assert params["invoice_nos"] == ", ".join(row.invoice_number for row in _invoices(db))
-    if "days_overdue" in wa_templates.Get(template).Fields():
-        assert params["days_overdue"] == late
+    # Everything owed: the ₹1,100 monthly fee and the ₹350 bag, both due on the 15th.
+    assert params["amount_due"] == "1,450.00" and params["due_date"] == "15 Nov 2026" and params["days_overdue"] == late
+    assert params["invoice_nos"] == ", ".join(sorted(row.invoice_number for row in _invoices(db)))
+    if template == "fee_overdue_final":
+        assert params["pay_by_date"] == "25 Nov 2026"
+    assert "late fee" not in wa_templates.Get(template).body.lower()
 
 
-def test_no_reminder_for_paid_invoices_old_debts_or_the_due_date_itself():
+@pytest.mark.parametrize("day", [1, 8, 12, 15, 17, 24, 26, 30])
+def test_no_reminder_on_any_other_day(day):
     db, admin = _world_on()
-    assert reminders.QueueReminders(db, Today=date(2026, 11, 11)) == 0
-    assert reminders.QueueReminders(db, Today=date(2026, 12, 5)) == 0  # 24 days late: never automatic
+    assert reminders.QueueReminders(db, Today=date(2026, 11, day)) == 0
+
+
+def test_reminders_wait_until_5_pm_and_the_old_ones_are_retired():
+    db, admin = _world_on()
+    assert reminders.QueueReminders(db, Today=date(2027, 1, 16)) == 2
+    goes = sender._Aware(_messages(db, "fee_overdue_first")[0].next_attempt_at)
+    assert goes == datetime(2027, 1, 16, 11, 30, tzinfo=timezone.utc)  # 5 pm India time
+    for name in ("fee_due_reminder", "fee_overdue_second"):
+        assert wa_templates.Get(name).retired
+        assert outbox.Enqueue(db, name, db.get(Student, "s1"), dict(wa_templates.Get(name).examples), f"x:{name}") == []
+
+
+def test_no_reminder_for_a_family_that_paid_or_an_inactive_or_demo_student():
+    db, admin = _world_on()
     monthly, bag = _invoices(db)
     _pay(db, admin, allocations=[(monthly.id, 110000, 0), (bag.id, 35000, 0)], methods=[("CASH", 145000, None)])
-    assert reminders.QueueReminders(db, Today=date(2026, 11, 12)) == 0
+    assert reminders.QueueReminders(db, Today=date(2026, 11, 16)) == 0
+    db2, admin2 = _world_on()
+    student = db2.get(Student, "s1")
+    student.is_active = False
+    db2.commit()
+    assert reminders.QueueReminders(db2, Today=date(2026, 11, 16)) == 0
+    student.is_active, student.is_demo = True, True
+    db2.commit()
+    assert reminders.QueueReminders(db2, Today=date(2026, 11, 16)) == 0
 
 
 # --- the webhook ----------------------------------------------------------------
@@ -545,10 +566,10 @@ def test_templates_are_submitted_with_a_sample_pdf_and_synced(_wa):
     admin, monthly, bag = _world(db)
     result = wa_admin.SubmitTemplates(db, Names=None, Actor=admin)
     # 10 payment + 9 learning templates (the 9 pm sheet one since 3 Dec); only the 3 with a PDF need a sample.
-    assert len(_wa.created) == 19 and len(_wa.samples) == 3  # invoice, receipt, corrected receipt
+    assert len(_wa.created) == 17 and len(_wa.samples) == 3  # invoice, receipt, corrected receipt
     assert {row["status"] for row in result["results"]} == {"PENDING"}
     again = wa_admin.SubmitTemplates(db, Names=["invoice_issued"], Actor=admin)
-    assert again["results"][0]["skipped"] is True and len(_wa.created) == 19
+    assert again["results"][0]["skipped"] is True and len(_wa.created) == 17
     outbox.GetSettings(db).template_switches_json = json.dumps({"payment_receipt": True})
     db.commit()
     _wa.remote = [
@@ -626,7 +647,7 @@ def test_the_routes(_wa):
         assert client.post("/api/whatsapp/webhook", content=body, headers={"X-Hub-Signature-256": _signed(body)}).status_code == 200
         assert client.post("/api/whatsapp/webhook", content=body).status_code == 401
         assert client.get("/api/admin/payments/whatsapp/settings").json()["enabled"] is True
-        assert len(client.get("/api/admin/payments/whatsapp/templates").json()["templates"]) == 19
+        assert len(client.get("/api/admin/payments/whatsapp/templates").json()["templates"]) == 17  # the 2 retired fee reminders are not listed
         assert client.get("/api/admin/payments/whatsapp/messages", params={"category": "TESTS", "period": "all"}).json()["counts"]["ALL"] == 0
         assert client.get("/api/admin/payments/whatsapp/numbers").status_code == 200
         assert client.get("/api/admin/payments/whatsapp/students/s1").json()["numbers"][0]["slot"] == "FATHER"

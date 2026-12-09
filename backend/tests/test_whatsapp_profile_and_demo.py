@@ -107,7 +107,7 @@ def test_a_reply_gets_the_do_not_reply_answer_with_the_centre_number():
 # --- Demo students --------------------------------------------------------------------
 
 
-def test_demo_students_get_test_numbers_and_their_messages_go_to_the_test_phones(_wa):
+def test_demo_students_get_test_numbers_and_are_sent_no_messages(_wa):
     db, admin = _world_on(generate=False, test_mode=False)
     s1 = db.get(Student, "s1")
     s1.is_demo = True
@@ -130,11 +130,8 @@ def test_demo_students_get_test_numbers_and_their_messages_go_to_the_test_phones
     assert receipt.receipt_number == "TEST-MRCPT-0001"
     assert numbering.ListNumberSequences(db)[1]["nextFormatted"] == "MP-MRCPT-631"  # the real receipt series is untouched
 
-    # Test mode is off, yet the demo student's messages reach only the test phones, with the real PDF.
-    demo_rows = db.query(WhatsAppMessage).filter(WhatsAppMessage.student_id == "s1").all()
-    assert {row.template for row in demo_rows} >= {"invoice_issued", "payment_receipt"}
-    assert all(row.test_mode and row.to_e164 in outbox.TestNumbers(outbox.GetSettings(db)) for row in demo_rows)
-    assert {row.document_kind for row in demo_rows if row.template == "payment_receipt"} == {"RECEIPT"}
+    # 2026-12-09 (Shailesh): a demo student is sent nothing at all, not even to the test phones.
+    assert db.query(WhatsAppMessage).filter(WhatsAppMessage.student_id == "s1").count() == 0
     real_rows = db.query(WhatsAppMessage).filter(WhatsAppMessage.student_id == "s2").all()
     assert all(not row.test_mode for row in real_rows)
 

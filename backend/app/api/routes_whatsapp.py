@@ -140,6 +140,22 @@ class RetryRequest(BaseModel):
     preview: bool = False
 
 
+@router.get("/replies")
+def admin_whatsapp_replies(period: str = "month", q: str | None = None, studentId: str | None = None, page: int = 1, pageSize: int = 25,
+                           db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.Replies(db, Filters={"period": period, "q": q, "studentId": studentId}, Page=page, PageSize=pageSize)
+
+
+class WithdrawRequest(BaseModel):
+    eventKey: str
+    reason: str | None = None
+
+
+@router.post("/messages/withdraw")
+def admin_whatsapp_withdraw(payload: WithdrawRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return wa_admin.WithdrawWaiting(db, EventKey=payload.eventKey, Reason=payload.reason, Actor=user)
+
+
 @router.post("/messages/retry")
 def admin_whatsapp_retry_many(payload: RetryRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     Filters = None if payload.messageIds else {Key: payload.filters.get(Key) for Key in ("category", "period", "template", "studentId", "q")} if payload.filters is not None else None

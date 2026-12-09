@@ -1024,6 +1024,8 @@ export type PaymentsHome = {
     advance: { students: number; held: MoneyValue; usable: MoneyValue; names: string[]; rows: { studentId: string; studentName: string; studentCode: string | null; held: MoneyValue; canPayDuesPaise: number }[] } | null;
     // 2026-12-03: the payments check, run by itself.
     checks: { key: string; count: number; text: string; examples: string[] }[];
+    // 2026-12-09: today's fee reminders, waiting to go at 5 pm.
+    reminders: { families: number; title: string; goesAt: string; isToday: boolean; sendAt: string; amountDisplay: string } | null;
   };
   online: { live: boolean; enabled: boolean; keyMode: "TEST" | "LIVE" | null; recent: (OnlineOrder & { displayStatus: OnlineOrderStatus })[] };
   recentPayments: Payment[];

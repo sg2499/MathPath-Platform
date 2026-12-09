@@ -45,6 +45,9 @@ class Template:
     # (cancelled, or a receipt edited) never reaches the parent, nor does its
     # cancellation or correction.
     hold_minutes: int = 0
+    # 2026-12-09: no longer used (fee reminders go on the 16th and the 25th
+    # only); kept so old messages still read correctly, never switched on.
+    retired: bool = False
 
     def Fields(self) -> list[str]:
         return list(dict.fromkeys(re.findall(r"\{\{(\w+)\}\}", self.body)))
@@ -89,7 +92,8 @@ PAYMENTS: list[Template] = [
         name="fee_due_reminder",
         title="Fee due soon",
         group="PAYMENTS",
-        when="3 days before the due date, only if the invoice is still unpaid.",
+        retired=True,
+        when="No longer sent (until 9 Dec 2026: 3 days before the due date).",
         button="Pay Online",
         body=(
             "Dear Parent,\nThis is a reminder that ₹{{amount_due}} for {{student_name}} ({{student_id}}) is due on {{due_date}} (invoice {{invoice_nos}}).\n\n"
@@ -99,9 +103,9 @@ PAYMENTS: list[Template] = [
     ),
     Template(
         name="fee_overdue_first",
-        title="Fee overdue: first reminder",
+        title="Fee reminder (16th)",
         group="PAYMENTS",
-        when="1 day after the due date, if unpaid.",
+        when="On the 16th at 5 pm, to families whose fees were due by the 15th and are still unpaid.",
         button="Pay Online",
         body=(
             "Dear Parent,\nThe fee of ₹{{amount_due}} for {{student_name}} ({{student_id}}) was due on {{due_date}} and has not been received yet (invoice {{invoice_nos}}).\n\n"
@@ -113,7 +117,8 @@ PAYMENTS: list[Template] = [
         name="fee_overdue_second",
         title="Fee overdue: second reminder",
         group="PAYMENTS",
-        when="7 days after the due date, if still unpaid.",
+        retired=True,
+        when="No longer sent (until 9 Dec 2026: 7 days after the due date).",
         button="Pay Online",
         body=(
             "Dear Parent,\nThis is a second reminder that ₹{{amount_due}} for {{student_name}} ({{student_id}}) is now {{days_overdue}} days overdue (due on {{due_date}}, invoice {{invoice_nos}}).\n\n"
@@ -123,9 +128,9 @@ PAYMENTS: list[Template] = [
     ),
     Template(
         name="fee_overdue_final",
-        title="Fee overdue: final reminder",
+        title="Final fee reminder (25th)",
         group="PAYMENTS",
-        when="15 days after the due date, if still unpaid.",
+        when="On the 25th at 5 pm, to families whose fees are still unpaid.",
         button="Pay Online",
         body=(
             "Dear Parent,\nThis is a final reminder that ₹{{amount_due}} for {{student_name}} ({{student_id}}) has been overdue since {{due_date}} ({{days_overdue}} days).\n\n"
@@ -138,6 +143,9 @@ PAYMENTS: list[Template] = [
         name="online_payment_failed",
         title="Online payment failed",
         group="PAYMENTS",
+        # 2026-12-09: a parent who tries again and pays within 5 minutes is
+        # not told the first try failed.
+        hold_minutes=5,
         when="Razorpay reports that an online payment did not go through.",
         button="Try Again",
         body=(
@@ -485,6 +493,7 @@ def FromState(State) -> Template | None:
             footer=Base.footer if State.footer is None else State.footer,
             category=Base.category,
             hold_minutes=Base.hold_minutes,
+            retired=Base.retired,
         )
     Examples = {**AUTO_FIELDS, **{str(Key): str(Value) for Key, Value in _Json(State.examples_json).items()}}
     return Template(
