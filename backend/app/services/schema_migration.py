@@ -1990,6 +1990,25 @@ def ensure_whatsapp_template_columns() -> None:
                 connection.execute(text(f"ALTER TABLE whatsapp_settings ADD COLUMN {if_not_exists}marketing_rate_milli_paise INTEGER NOT NULL DEFAULT 78460"))
 
 
+def ensure_reward_tier_column() -> None:
+    """2026-12-09 (coins by progress): reward_items.tier, 1 to 4. When the
+    column is first added, each reward takes the tier its price falls in
+    (coin_rules.TierForPrice): up to 2,800 tier 1, up to 3,900 tier 2, up to
+    5,300 tier 3, above that tier 4. An admin can change any of them later."""
+    inspector = inspect(engine)
+    if "reward_items" not in set(inspector.get_table_names()):
+        return
+    existing = {column["name"] for column in inspector.get_columns("reward_items")}
+    if "tier" in existing:
+        return
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE reward_items ADD COLUMN tier INTEGER NOT NULL DEFAULT 1"))
+        connection.execute(text(
+            "UPDATE reward_items SET tier = CASE WHEN price_coins <= 2800 THEN 1 WHEN price_coins <= 3900 THEN 2 "
+            "WHEN price_coins <= 5300 THEN 3 ELSE 4 END"
+        ))
+
+
 def ensure_pay_details_columns() -> None:
     """2026-12-02: the business's UPI ID and bank account on unpaid invoices,
     confirmed by the office. Adds them to payment_business_profile, and

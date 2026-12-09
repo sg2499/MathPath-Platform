@@ -172,6 +172,12 @@ def NotifyGoalIfReached(Db: Session, UserId: str, Before: int, After: int) -> No
             return
         if not (Before < Item.price_coins <= After):
             return
+        # 2026-12-09: a goal in a tier that isn't open to them yet can't be
+        # unlocked, so no "you can unlock it" (they hear when the tier opens)
+        from app.services.coin_rules import TierFor
+
+        if int(Item.tier or 1) > TierFor(Db, StudentRow):
+            return
         Had = Db.query(RewardOrder.id).filter(RewardOrder.student_id == StudentRow.id, RewardOrder.item_id == Item.id, RewardOrder.status.in_(("UNLOCKED", "READY", "COLLECTED"))).count()
         _Send(
             Db,
@@ -187,6 +193,28 @@ def NotifyGoalIfReached(Db: Session, UserId: str, Before: int, After: int) -> No
         )
 
     _Safely(Db, "goal", Work)
+
+
+def NotifyGoalOpened(Db: Session, StudentRow: Student, Item: RewardItem) -> None:
+    """2026-12-09: a promotion opened the tier of the student's goal and
+    they already have the coins: tell them once (per level they reach)."""
+
+    def Work():
+        Had = Db.query(RewardOrder.id).filter(RewardOrder.student_id == StudentRow.id, RewardOrder.item_id == Item.id, RewardOrder.status.in_(("UNLOCKED", "READY", "COLLECTED"))).count()
+        _Send(
+            Db,
+            Id=f"rw-goal-open-{StudentRow.id}-{Item.id}-{StudentRow.current_level_id}-{Had}",
+            UserId=StudentRow.user_id,
+            Role="STUDENT",
+            Type="REWARD_GOAL_REACHED",
+            Title="Your Goal Is Open Now!",
+            Message=f"Your new level opens {Item.name}, and you have the coins. Open the Reward Store to unlock it.",
+            Route=f"/student/rewards?item={Item.id}",
+            StudentId=StudentRow.id,
+            Meta={"itemId": Item.id},
+        )
+
+    _Safely(Db, "goal opened", Work)
 
 
 def BalanceOf(Db: Session, UserId: str) -> int:

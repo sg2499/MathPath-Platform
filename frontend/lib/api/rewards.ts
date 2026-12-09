@@ -10,10 +10,39 @@ export type StoreItem = {
   imageUrl: string | null;
   price: number;
   inStock: boolean;
+  /** 2026-12-09: 1 to 4. A locked tier opens at a level further along the student's path. */
+  tier: number;
+  locked: boolean;
+  unlocksAt: string | null;
   coinsToGo: number;
   progress: number;
   canUnlock: boolean;
   isGoal: boolean;
+};
+
+/** 2026-12-09 (coins by progress): the ways to earn, with where the student is on each. */
+export type CoinProgress = {
+  tier: number;
+  levelCode: string | null;
+  nextTier: { tier: number; unlocksAt: string | null } | null;
+  steady: { run: number; target: number; coins: number; thisWeek: { scheduled: number; onTime: number; missed: number } };
+  rules: {
+    sheetBase: number;
+    sheetMinPercent: number;
+    sheetTop: number;
+    sheetTopPercent: number;
+    sheetOnTime: number;
+    sheetSpeedCoins: number;
+    sheetSpeedMinPercent: number;
+    lessonCoins: number;
+    lessonMinPercent: number;
+    levelCoins: number;
+    levelHighCoins: number;
+    levelHighPercent: number;
+    mockCoins: number;
+    mockTopCoins: number;
+    mockTopPlaces: number;
+  };
 };
 
 export type RewardOrder = {
@@ -38,6 +67,7 @@ export type RewardStore = {
   spent: number;
   items: StoreItem[];
   goal: StoreItem | null;
+  progress: CoinProgress;
   orders: RewardOrder[];
   counts: { unlocked: number; ready: number; collected: number };
 };
@@ -104,6 +134,7 @@ export type AdminRewardItem = {
   stock: number | null;
   inStock: boolean;
   isActive: boolean;
+  tier: number;
   isStarter: boolean;
   sortOrder: number;
   unlocked: number;
@@ -156,7 +187,7 @@ export async function getAdminRewardItems() {
   return data.items;
 }
 
-export type RewardItemInput = { name?: string; description?: string | null; price?: number; stock?: number | null; isActive?: boolean };
+export type RewardItemInput = { name?: string; description?: string | null; price?: number; stock?: number | null; isActive?: boolean; tier?: number };
 
 export async function createRewardItem(payload: RewardItemInput) {
   const { data } = await api.post<{ item: AdminRewardItem; items: AdminRewardItem[] }>("/admin/rewards/items", payload);
@@ -222,5 +253,77 @@ export async function getCoinStudents(q?: string, levelId?: string) {
 
 export async function getStudentCoinHistory(studentId: string, before?: string | null) {
   const { data } = await api.get<CoinHistoryPage>(`/admin/rewards/coins/${encodeURIComponent(studentId)}/history`, { params: { limit: 60, ...(before ? { before } : {}) } });
+  return data;
+}
+
+// ---------- coin rules and the budget (2026-12-09) --------------------------------------------
+
+export type CoinRules = {
+  sheetBase: number;
+  sheetMinPercent: number;
+  sheetGoodPercent: number;
+  sheetGoodTimes: number;
+  sheetTopPercent: number;
+  sheetTopTimes: number;
+  sheetOnTime: number;
+  sheetSpeedCoins: number;
+  sheetSpeedMinPercent: number;
+  sheetSpeedTimeShare: number;
+  mockCoins: number;
+  mockMinPercent: number;
+  assessmentCoins: number;
+  assessmentMinPercent: number;
+  lessonCoins: number;
+  lessonMinPercent: number;
+  steadyCoins: number;
+  steadyWeeks: number;
+  levelCoins: number;
+  levelHighCoins: number;
+  levelHighPercent: number;
+  mockTopCoins: number;
+  mockTopPlaces: number;
+  mockTopMinStudents: number;
+  mockTopMinPercent: number;
+  tier2From: string[];
+  tier3From: string[];
+  tier4From: string[];
+  rupeesPerCoin: number;
+};
+
+export type CoinRulesPayload = {
+  rules: CoinRules;
+  defaults: CoinRules;
+  milestonesFrom: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  levels: { code: string; name: string }[];
+  /** every learning path, level codes in order (YLM-L1 → PM-L2 → …) */
+  paths: string[][];
+};
+
+export type EarnedSplit = { sheets: number; mocksAndAssessments: number; milestones: number; total: number };
+
+export type RewardBudget = {
+  students: number;
+  held: { coins: number; rupees: number };
+  rupeesPerCoin: number;
+  thisMonth: EarnedSplit;
+  lastMonth: EarnedSplit;
+  tiers: { tier: number; opensAt: string[]; items: number; lowest: number | null; highest: number | null; studentsOpen: number; canUnlockNow: number }[];
+  milestonesFrom: string | null;
+};
+
+export async function getCoinRules() {
+  const { data } = await api.get<CoinRulesPayload>("/admin/rewards/coin-rules");
+  return data;
+}
+
+export async function saveCoinRules(rules: Partial<CoinRules>) {
+  const { data } = await api.put<CoinRulesPayload>("/admin/rewards/coin-rules", { rules });
+  return data;
+}
+
+export async function getRewardBudget() {
+  const { data } = await api.get<RewardBudget>("/admin/rewards/budget");
   return data;
 }

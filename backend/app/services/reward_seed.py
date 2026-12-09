@@ -16,6 +16,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.models import RewardItem
+from app.services.coin_rules import TierForPrice
 from app.services.reward_images import REWARD_UPLOAD_DIR
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "rewards"
@@ -83,7 +84,7 @@ def SeedRewardItems(Db: Session) -> int:
         if Key in Known:
             _SeedImage(Key)  # a fresh server still gets the photo file
             continue
-        Db.add(RewardItem(seed_key=Key, name=Name, description=Description, price_coins=Price, image_url=_SeedImage(Key), sort_order=(Index + 1) * 10, is_active=True))
+        Db.add(RewardItem(seed_key=Key, name=Name, description=Description, price_coins=Price, image_url=_SeedImage(Key), sort_order=(Index + 1) * 10, is_active=True, tier=TierForPrice(Price)))
         Added += 1
     if Added:
         Db.commit()

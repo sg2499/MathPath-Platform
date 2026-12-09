@@ -957,6 +957,10 @@ def _ProcessMockCompletionSideEffects(db: Session, attempt: CompetitionMockAttem
     reward_breakdown = None
     try:
         from app.services.economy_service import EconomyService
+        # 2026-12-09 (coins by progress): a mock pays its coins the first time
+        # it is passed, not again on another attempt at the same mock.
+        from app.services.coin_rules import PassedBefore, Rules as CoinRules
+
         econ_result = EconomyService.evaluate_activity_performance(
             db=db,
             user_id=student.user_id,
@@ -964,7 +968,8 @@ def _ProcessMockCompletionSideEffects(db: Session, attempt: CompetitionMockAttem
             activity_type="MOCK",
             duration_seconds=attempt.duration_seconds,
             time_taken_seconds=attempt.time_taken_seconds,
-            reference_id=attempt.mock_assignment_id or "MOCK"
+            reference_id=attempt.mock_assignment_id or "MOCK",
+            passed_before=PassedBefore(db, "MOCK", attempt, CoinRules(db)),
         )
         final_xp = econ_result.get("awarded_xp", 0)
         final_coins = econ_result.get("awarded_coins", 0)

@@ -186,6 +186,49 @@ class EconomyService:
         return tx
 
     @staticmethod
+    def award_coins_once(db: Session, user_id: str, coin_amount: int, source_action: str, reference_id: str) -> bool:
+        """2026-12-09 (coins by progress): a milestone's coins, paid once.
+        The wallet is locked first and the ledger checked under the lock, so
+        two workers (or a retry) can never pay the same milestone twice.
+        Coins only: XP and rank don't change. Returns whether it paid."""
+        coin_amount = int(coin_amount)
+        if coin_amount <= 0:
+            return False
+        econ = EconomyService.lock_wallet(db, user_id)
+        already = (
+            db.query(EconomyTransaction.id)
+            .filter(
+                EconomyTransaction.user_id == user_id,
+                EconomyTransaction.source_action == source_action,
+                EconomyTransaction.reference_id == reference_id,
+            )
+            .first()
+        )
+        if already is not None:
+            db.rollback()
+            return False
+        balance_before = int(econ.coin_balance or 0)
+        econ.coin_balance += coin_amount
+        econ.lifetime_coins_earned += coin_amount
+        db.add(EconomyTransaction(
+            user_id=user_id,
+            transaction_type="EARN",
+            amount_xp=0,
+            amount_coins=coin_amount,
+            source_action=source_action,
+            reference_id=reference_id,
+        ))
+        db.commit()
+        try:
+            from app.services.reward_notifications import NotifyGoalIfReached
+
+            NotifyGoalIfReached(db, user_id, balance_before, balance_before + coin_amount)
+        except Exception as e:
+            import logging
+            logging.error(f"Failed to check the reward goal for user {user_id}: {e}")
+        return True
+
+    @staticmethod
     def award_xp_and_coins(
         db: Session, 
         user_id: str, 
@@ -383,7 +426,9 @@ class EconomyService:
     # formula doesn't special-case this, it just falls out of every DPS
     # attempt sharing the same duration_seconds.)
     GAMIFICATION_XP_RATE_PER_MINUTE = 5.0    # weight-1.0 (DPS) baseline: a flat 20-min DPS sheet = 100 base XP
-    GAMIFICATION_COIN_RATE_PER_MINUTE = 2.0  # weight-1.0 (DPS) baseline: a flat 20-min DPS sheet = 40 base coins
+    # 2026-12-09: coins no longer come from minutes; see coin_rules.py. Kept
+    # for anything that still reads it (the July-October rate).
+    GAMIFICATION_COIN_RATE_PER_MINUTE = 2.0
     ACTIVITY_WEIGHTS = {
         "DPS": 1.0,          # routine, frequent, lowest stakes
         "ASSESSMENT": 1.3,   # gates level progression
@@ -448,9 +493,20 @@ class EconomyService:
         duration_seconds: int | float | None,
         time_taken_seconds: int | float | None = None,
         punctuality_status: str = "NOT_SCHEDULED",
+        coin_rules: Dict[str, Any] | None = None,
+        earlier_coins: int = 0,
+        passed_before: bool = False,
     ) -> Dict[str, Any]:
         """Pure computation half of the XP/coin formula -- no DB access, no
         writes, safe to call as many times as needed for the same inputs.
+
+        2026-12-09 (coins by progress): coins no longer follow XP. XP is
+        worked out exactly as before (ranks and leaderboards don't move);
+        coins come from coin_rules (app/services/coin_rules.py; the defaults
+        when coin_rules is None): a practice sheet pays 10 with accuracy,
+        on-time and (only at 95%+) speed bonuses, less `earlier_coins` (what
+        the student's best earlier attempt at the same sheet is worth), and a
+        mock or an assessment pays a flat amount unless `passed_before`.
 
         Extracted out of evaluate_activity_performance() on 2026-09-04 so
         this exact math has exactly one implementation, callable from
@@ -490,19 +546,29 @@ class EconomyService:
         total_bonus_fraction = speed_bonus_fraction + punctuality_bonus_fraction
 
         base_xp = EconomyService.GAMIFICATION_XP_RATE_PER_MINUTE * duration_minutes * weight
-        base_coins = EconomyService.GAMIFICATION_COIN_RATE_PER_MINUTE * duration_minutes * weight
 
         xp_after_accuracy = base_xp * accuracy_multiplier
         xp_after_speed = xp_after_accuracy * (1.0 + speed_bonus_fraction)
         final_xp = max(0, round(xp_after_accuracy * (1.0 + total_bonus_fraction)))
 
-        coins_after_accuracy = base_coins * accuracy_multiplier
-        coins_after_speed = coins_after_accuracy * (1.0 + speed_bonus_fraction)
-        final_coins = (
-            max(0, round(coins_after_accuracy * (1.0 + total_bonus_fraction)))
-            if accuracy_percent >= 50.0
-            else 0
-        )
+        # Coins (2026-12-09): their own rules, see the docstring above.
+        from app.services import coin_rules as _coin_rules
+
+        rules = coin_rules or _coin_rules.DEFAULTS
+        if activity_type == "DPS":
+            coin_parts = _coin_rules.SheetCoins(
+                accuracy_percent,
+                OnTime=punctuality_status == EconomyService.PUNCTUALITY_STATUS_ON_TIME,
+                TimeTakenSeconds=time_taken_seconds,
+                DurationSeconds=duration_seconds,
+                R=rules,
+            )
+            earlier = max(0, min(int(earlier_coins or 0), coin_parts["total"]))
+        else:
+            flat = _coin_rules.FlatCoins(activity_type, accuracy_percent, rules)
+            coin_parts = {"base": flat, "accuracyBonus": 0, "speedBonus": 0, "punctualityBonus": 0, "total": flat}
+            earlier = flat if passed_before else 0
+        final_coins = coin_parts["total"] - earlier
 
         # Addition-only breakdown for the reward modal. speedBonus and
         # punctualityBonus are each REMAINDERS (cumulative-total-so-far minus
@@ -515,15 +581,6 @@ class EconomyService:
         xp_speed_bonus_display = round(xp_after_speed) - xp_base_display - xp_accuracy_bonus_display
         xp_punctuality_bonus_display = final_xp - xp_base_display - xp_accuracy_bonus_display - xp_speed_bonus_display
 
-        if final_coins > 0:
-            coins_base_display = round(base_coins)
-            coins_accuracy_bonus_display = round(coins_after_accuracy) - coins_base_display
-            coins_speed_bonus_display = round(coins_after_speed) - coins_base_display - coins_accuracy_bonus_display
-            coins_punctuality_bonus_display = (
-                final_coins - coins_base_display - coins_accuracy_bonus_display - coins_speed_bonus_display
-            )
-        else:
-            coins_base_display = coins_accuracy_bonus_display = coins_speed_bonus_display = coins_punctuality_bonus_display = 0
 
         # Loot-pack drops stay mock-exclusive for now -- Collector's Vault,
         # where a dropped pack would actually be seen and opened, isn't built
@@ -547,11 +604,16 @@ class EconomyService:
                     "punctualityBonus": xp_punctuality_bonus_display,
                     "total": final_xp,
                 },
+                # base + accuracyBonus + speedBonus + punctualityBonus -
+                # earlierCoins == total (earlierCoins: already earned on this
+                # sheet by an earlier attempt, or this mock/assessment's coins
+                # already paid when it was passed before)
                 "coins": {
-                    "base": coins_base_display,
-                    "accuracyBonus": coins_accuracy_bonus_display,
-                    "speedBonus": coins_speed_bonus_display,
-                    "punctualityBonus": coins_punctuality_bonus_display,
+                    "base": coin_parts["base"],
+                    "accuracyBonus": coin_parts["accuracyBonus"],
+                    "speedBonus": coin_parts["speedBonus"],
+                    "punctualityBonus": coin_parts["punctualityBonus"],
+                    "earlierCoins": earlier,
                     "total": final_coins,
                 },
                 "accuracyTier": accuracy_tier,
@@ -577,6 +639,8 @@ class EconomyService:
         time_taken_seconds: int | float | None = None,
         reference_id: str = "N/A",
         punctuality_status: str = "NOT_SCHEDULED",
+        earlier_coins: int = 0,
+        passed_before: bool = False,
     ) -> Dict[str, Any]:
         """
         The single XP/coin formula for DPS sheets, assessments, and mock
@@ -590,12 +654,17 @@ class EconomyService:
         it's the one that actually awards the computed amount via
         award_xp_and_coins(), same as always.
         """
+        from app.services.coin_rules import Rules as _CoinRules
+
         reward = EconomyService.compute_activity_reward(
             accuracy_percent=accuracy_percent,
             activity_type=activity_type,
             duration_seconds=duration_seconds,
             time_taken_seconds=time_taken_seconds,
             punctuality_status=punctuality_status,
+            coin_rules=_CoinRules(db),
+            earlier_coins=earlier_coins,
+            passed_before=passed_before,
         )
         econ, ranked_up = EconomyService.award_xp_and_coins(
             db, user_id, reward["awarded_xp"], reward["awarded_coins"],

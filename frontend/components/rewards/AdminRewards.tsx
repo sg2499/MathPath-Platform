@@ -7,6 +7,10 @@
    History (with an Excel export), the Catalogue (add rewards, photos, price,
    stock, order, on and off) and every student's coins. Admin lists follow the
    Show Demo switch; the shopping list and the tiles count real students only.
+   2026-12-09 (coins by progress): Coin Rules, every number students earn by,
+   the level each reward tier opens at, and the budget the coins add up to;
+   each reward has a tier. Scan and plan:
+   `claude/mathpath-coins-rewards-scan-dec9.md`.
    Styles: the "rewards" block in app/admin/admin-elevate.css. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,8 +30,10 @@ import {
   Pencil,
   Plus,
   Power,
+  RotateCcw,
   Search,
   ShoppingBag,
+  SlidersHorizontal,
   Ticket,
   X,
 } from "lucide-react";
@@ -46,6 +52,9 @@ import {
   downloadRewardOrders,
   findRewardCode,
   getAdminRewardItems,
+  getCoinRules,
+  getRewardBudget,
+  saveCoinRules,
   getAdminRewardOrders,
   getCoinStudents,
   getRewardSummary,
@@ -60,6 +69,8 @@ import {
   type AdminRewardItem,
   type AdminRewardOrder,
   type CoinEntry,
+  type CoinRules,
+  type CoinRulesPayload,
   type CoinStudent,
   type OrderFilters,
   type RewardOrder,
@@ -69,10 +80,23 @@ import {
 } from "@/lib/api/rewards";
 import { Plural } from "@/lib/plural";
 
-type Tab = "prepare" | "handover" | "history" | "catalogue" | "coins";
-const TABS: Tab[] = ["prepare", "handover", "history", "catalogue", "coins"];
+type Tab = "prepare" | "handover" | "history" | "catalogue" | "coins" | "rules";
+const TABS: Tab[] = ["prepare", "handover", "history", "catalogue", "coins", "rules"];
 const KEY = ["admin", "rewards"] as const;
 const Coins_ = (Value: number) => Math.round(Value).toLocaleString("en-IN");
+const Rupees = (Value: number) => `₹${Math.round(Value).toLocaleString("en-IN")}`;
+
+/** The tier a reward starts in from its price (coin_rules.TierForPrice on the server). */
+function TierForPrice(Price: number) {
+  return Price <= 2800 ? 1 : Price <= 3900 ? 2 : Price <= 5300 ? 3 : 4;
+}
+
+/** "From the start", "From PM-L3 or IM-L1". */
+function TierOpens(Tier: number, Rules?: CoinRules | null) {
+  if (Tier <= 1) return "Open from the start";
+  const Gates = Rules ? (Rules[`tier${Tier}From` as keyof CoinRules] as string[]) : [];
+  return Gates?.length ? `Opens at ${Gates.join(" or ")}` : "Opens at a higher level";
+}
 
 function IndiaTime(Iso: string | null, WithTime = true) {
   if (!Iso) return "";
@@ -585,9 +609,9 @@ function HistoryTab() {
 
 // ---------- Catalogue -----------------------------------------------------------------------
 
-type Draft = { name: string; description: string; price: string; unlimited: boolean; stock: string; isActive: boolean };
+type Draft = { name: string; description: string; price: string; unlimited: boolean; stock: string; isActive: boolean; tier: number | null };
 
-function PreviewCard({ draft, photo }: { draft: Draft; photo: string | null }) {
+function PreviewCard({ draft, photo, opens }: { draft: Draft; photo: string | null; opens: string }) {
   const Price = Number(draft.price) || 0;
   const Out = !draft.unlimited && draft.stock !== "" && Number(draft.stock) <= 0;
   return (
@@ -604,6 +628,7 @@ function PreviewCard({ draft, photo }: { draft: Draft; photo: string | null }) {
         </span>
       </div>
       <p className="ad-rw-hint">A student with enough coins sees Unlock. Everyone else sees how many more coins they need.</p>
+      <p className="ad-rw-hint"><strong>{opens}.</strong>{opens.startsWith("Opens at") ? " Students who haven't reached it yet see it locked, with where it opens." : ""}</p>
     </div>
   );
 }
@@ -611,7 +636,8 @@ function PreviewCard({ draft, photo }: { draft: Draft; photo: string | null }) {
 function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; onClose: () => void }) {
   const Invalidate = useInvalidate();
   const Existing = item && item !== "new" ? item : null;
-  const [Draft_, SetDraft] = useState<Draft>({ name: "", description: "", price: "", unlimited: true, stock: "", isActive: true });
+  const [Draft_, SetDraft] = useState<Draft>({ name: "", description: "", price: "", unlimited: true, stock: "", isActive: true, tier: null });
+  const Rules = useQuery({ queryKey: [...KEY, "coin-rules"], queryFn: getCoinRules, staleTime: 60_000 });
   const [File_, SetFile] = useState<File | null>(null);
   const [Local, SetLocal] = useState<string | null>(null);
   const [Error, SetError] = useState<string | null>(null);
@@ -623,8 +649,8 @@ function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; o
     SetFile(null);
     SetLocal(null);
     SetDraft(Existing
-      ? { name: Existing.name, description: Existing.description ?? "", price: String(Existing.price), unlimited: Existing.stock === null, stock: Existing.stock === null ? "" : String(Existing.stock), isActive: Existing.isActive }
-      : { name: "", description: "", price: "", unlimited: true, stock: "", isActive: true });
+      ? { name: Existing.name, description: Existing.description ?? "", price: String(Existing.price), unlimited: Existing.stock === null, stock: Existing.stock === null ? "" : String(Existing.stock), isActive: Existing.isActive, tier: Existing.tier }
+      : { name: "", description: "", price: "", unlimited: true, stock: "", isActive: true, tier: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
   useEffect(() => () => { if (Local) URL.revokeObjectURL(Local); }, [Local]);
@@ -632,6 +658,8 @@ function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; o
   if (!item) return null;
   const Photo = Local || (Existing?.imageUrl ? rewardPhotoSrc(Existing.imageUrl) : null);
   const Field = (Key: keyof Draft) => (Value: string | boolean) => SetDraft((Current) => ({ ...Current, [Key]: Value }));
+  // a new reward follows its price until a tier is picked
+  const Tier = Draft_.tier ?? TierForPrice(Number(Draft_.price) || 0);
   const PickFile = (Picked: File | null) => {
     SetError(null);
     if (!Picked) return;
@@ -646,7 +674,7 @@ function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; o
     if (!Draft_.name.trim()) return SetError("Give the reward a name.");
     if (!Number.isInteger(Price) || Price < 1) return SetError("The price must be a whole number of coins, 1 or more.");
     if (!Draft_.unlimited && (Draft_.stock === "" || !Number.isInteger(Number(Draft_.stock)) || Number(Draft_.stock) < 0)) return SetError("Stock must be a whole number, 0 or more, or choose Unlimited.");
-    const Payload = { name: Draft_.name, description: Draft_.description.trim() || null, price: Price, stock: Draft_.unlimited ? null : Number(Draft_.stock), isActive: Draft_.isActive };
+    const Payload = { name: Draft_.name, description: Draft_.description.trim() || null, price: Price, stock: Draft_.unlimited ? null : Number(Draft_.stock), isActive: Draft_.isActive, tier: Tier };
     SetSaving(true);
     try {
       const Saved = Existing ? await updateRewardItem(Existing.id, Payload) : await createRewardItem(Payload);
@@ -716,6 +744,20 @@ function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; o
               </div>
             </div>
           </div>
+          <div className="grid gap-2">
+            <span className="ad-rw-label">Tier</span>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Tier">
+              {[1, 2, 3, 4].map((Each) => (
+                <button key={Each} type="button" className={`ad-rw-quick ${Tier === Each ? "is-on" : ""}`} aria-pressed={Tier === Each} onClick={() => SetDraft((Current) => ({ ...Current, tier: Each }))}>
+                  Tier {Each}
+                </button>
+              ))}
+            </div>
+            <span className="ad-rw-hint">
+              {TierOpens(Tier, Rules.data?.rules)}.
+              {Draft_.tier === null ? " Set from the price; pick another tier to change it." : ""} The level each tier opens at is in Coin Rules.
+            </span>
+          </div>
           <label className="ad-rw-toggle">
             <input type="checkbox" checked={Draft_.isActive} onChange={(Event) => Field("isActive")(Event.target.checked)} />
             <span>
@@ -726,7 +768,7 @@ function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; o
           {Existing ? <p className="ad-rw-hint">Changing the price or name never changes a reward a student has already unlocked.</p> : null}
           {Error ? <ErrorState message={Error} /> : null}
         </div>
-        <PreviewCard draft={Draft_} photo={Photo} />
+        <PreviewCard draft={Draft_} photo={Photo} opens={TierOpens(Tier, Rules.data?.rules)} />
       </div>
     </PaymentsDialog>
   );
@@ -735,6 +777,7 @@ function ItemEditor({ item, onClose }: { item: AdminRewardItem | "new" | null; o
 function CatalogueTab() {
   const Invalidate = useInvalidate();
   const Items = useQuery({ queryKey: [...KEY, "items"], queryFn: getAdminRewardItems });
+  const Rules = useQuery({ queryKey: [...KEY, "coin-rules"], queryFn: getCoinRules, staleTime: 60_000 });
   const [Editing, SetEditing] = useState<AdminRewardItem | "new" | null>(null);
   const [Error, SetError] = useState<string | null>(null);
   const Toggle = useMutation({
@@ -762,7 +805,7 @@ function CatalogueTab() {
     <div className="ad-rw-panel">
       <SectionHead
         title="The Catalogue"
-        description={`${Plural(List.length, "reward")}${Off ? `, ${Off} switched off` : ""}${Empty_ ? `, ${Empty_} out of stock` : ""}. Students see them in this order. Out of stock rewards stay on the shelf, greyed out, so students can still aim for them.`}
+        description={`${Plural(List.length, "reward")}${Off ? `, ${Off} switched off` : ""}${Empty_ ? `, ${Empty_} out of stock` : ""}. Students see them in this order. Out of stock rewards stay on the shelf, greyed out, so students can still aim for them. Each reward's tier decides the level it opens at (Coin Rules).`}
         action={
           <button type="button" className="math-button-primary inline-flex items-center gap-2" onClick={() => SetEditing("new")}>
             <Plus size={16} /> Add A Reward
@@ -786,6 +829,7 @@ function CatalogueTab() {
                 <span className="ad-rw-name block">{Item.name}</span>
                 <span className="ad-rw-item-price"><Coin size={18} /> {Coins_(Item.price)}</span>
                 <span className="ad-rw-item-tags">
+                  <span className={`ad-cr-tier-tag is-t${Item.tier}`} title={TierOpens(Item.tier, Rules.data?.rules)}>Tier {Item.tier}</span>
                   <span className={`ad-rw-chip ${Item.isActive ? "is-ready" : "is-cancelled"}`}>{Item.isActive ? "In The Store" : "Switched Off"}</span>
                   <span className={`ad-rw-chip ${Item.stock === null ? "is-plain" : Item.inStock ? "is-plain" : "is-rejected"}`}>{Item.stock === null ? "Unlimited" : Item.inStock ? `${Item.stock} left` : "Out Of Stock"}</span>
                 </span>
@@ -834,7 +878,7 @@ function CoinHistoryDialog({ student, onClose }: { student: CoinStudent | null; 
               </li>
             ))}
           </ul>
-        ) : <Empty icon={<Coins size={20} />} title="No Coins Yet" text="Coins appear here as the student finishes DPS sheets, mocks and assessments." />}
+        ) : <Empty icon={<Coins size={20} />} title="No Coins Yet" text="Coins appear here as the student finishes DPS sheets, mocks and assessments, and reaches milestones." />}
         {Next ? (
           <button type="button" className="math-button-secondary justify-self-center" disabled={More.isPending} onClick={() => More.mutate(Next, { onSuccess: (Data) => { SetExtra((Current) => [...Current, ...Data.entries]); SetNext(Data.next); } })}>
             {More.isPending ? "Loading…" : "Show Earlier"}
@@ -912,6 +956,425 @@ function CoinsTab() {
   );
 }
 
+// ---------- Coin Rules (2026-12-09) -----------------------------------------------------------
+/* Five sub-tabs, each one simple screen: Overview (the budget), Practice
+   Sheets, Mocks & Assessments, Milestones and Reward Tiers. Every rule is one
+   row: its name and what it does on the left, a short sentence with the
+   number(s) on the right. All sub-tabs edit one draft; a save bar appears only
+   when something has changed. */
+
+type NumberKey = Exclude<keyof CoinRules, "tier2From" | "tier3From" | "tier4From">;
+type RulesDraft = Record<NumberKey, string> & { tier2From: string[]; tier3From: string[]; tier4From: string[] };
+type RulesView = "overview" | "sheets" | "mocks" | "milestones" | "tiers";
+const RULES_VIEWS: [RulesView, string][] = [
+  ["overview", "Overview"],
+  ["sheets", "Practice Sheets"],
+  ["mocks", "Mocks & Assessments"],
+  ["milestones", "Milestones"],
+  ["tiers", "Reward Tiers"],
+];
+const TIER_KEYS = { 2: "tier2From", 3: "tier3From", 4: "tier4From" } as const;
+
+function ToDraft(Rules: CoinRules): RulesDraft {
+  const Out = {} as RulesDraft;
+  for (const [Key, Value] of Object.entries(Rules)) {
+    (Out as Record<string, string | string[]>)[Key] = Array.isArray(Value) ? [...Value] : String(Value);
+  }
+  return Out;
+}
+
+function FromDraft(Draft: RulesDraft): Partial<CoinRules> {
+  const Out: Record<string, number | string[]> = {};
+  for (const [Key, Value] of Object.entries(Draft)) Out[Key] = Array.isArray(Value) ? Value : Number(Value);
+  return Out as Partial<CoinRules>;
+}
+
+/** What one sheet pays under the rules being edited (coin_rules.SheetCoins). */
+function SheetPays(D: RulesDraft, Accuracy: number, OnTime: boolean, Fast: boolean) {
+  const N = (Key: NumberKey) => Number(D[Key]) || 0;
+  if (Accuracy < N("sheetMinPercent")) return 0;
+  const Times = Accuracy >= N("sheetTopPercent") ? N("sheetTopTimes") : Accuracy >= N("sheetGoodPercent") ? N("sheetGoodTimes") : 1;
+  const Speed = Fast && Accuracy >= N("sheetSpeedMinPercent") ? N("sheetSpeedCoins") : 0;
+  return Math.round(N("sheetBase") * Times) + (OnTime ? N("sheetOnTime") : 0) + Speed;
+}
+
+/** The tier open at each level of a path (coin_rules.TierFor, along one path). */
+function PathTiers(Path: string[], D: RulesDraft) {
+  return Path.map((_, Index) => {
+    let Tier = 1;
+    for (const Each of [2, 3, 4] as const) {
+      if (D[TIER_KEYS[Each]].some((Gate) => { const At = Path.indexOf(Gate); return At !== -1 && At <= Index; })) Tier = Each;
+    }
+    return Tier;
+  });
+}
+
+/** A number inside a rule's sentence. */
+function Num({ value, onChange, label, decimals = false, wide = false }: { value: string; onChange: (Value: string) => void; label: string; decimals?: boolean; wide?: boolean }) {
+  return (
+    <input
+      className={`math-input ad-cr-num${wide ? " is-wide" : ""}`}
+      inputMode={decimals ? "decimal" : "numeric"}
+      value={value}
+      aria-label={label}
+      onChange={(Event) => onChange(Event.target.value.replace(decimals ? /[^\d.]/g : /[^\d]/g, ""))}
+    />
+  );
+}
+
+/** One rule: what it is on the left, its sentence with the numbers on the right. */
+function Rule({ name, help, children }: { name: string; help: ReactNode; children: ReactNode }) {
+  return (
+    <li className="ad-cr-rule">
+      <div className="ad-cr-rule-text">
+        <p className="ad-cr-rule-name">{name}</p>
+        <p className="ad-cr-rule-help">{help}</p>
+      </div>
+      <div className="ad-cr-rule-value">{children}</div>
+    </li>
+  );
+}
+
+function Intro({ children }: { children: ReactNode }) {
+  return <p className="ad-cr-intro">{children}</p>;
+}
+
+function OverviewView({ draft, setField }: { draft: RulesDraft; setField: (Key: NumberKey) => (Value: string) => void }) {
+  const Budget = useQuery({ queryKey: [...KEY, "budget"], queryFn: getRewardBudget, staleTime: 30_000 });
+  if (Budget.isLoading) return <LoadingState label="Loading the budget" />;
+  if (Budget.error || !Budget.data) return <ErrorState message={apiErrorMessage(Budget.error)} />;
+  const B = Budget.data;
+  const Sources = (Value: typeof B.thisMonth) => [
+    ["Practice sheets", Value.sheets],
+    ["Mocks & assessments", Value.mocksAndAssessments],
+    ["Milestones", Value.milestones],
+  ] as const;
+  return (
+    <div className="grid gap-5">
+      <Intro>Where the coins stand today, for real, active students. Rupee figures are estimates, using the coin value at the bottom of this page.</Intro>
+      <div className="ad-cr-figures">
+        <div className="ad-cr-figure">
+          <span className="ad-cr-figure-label">Coins Students Hold</span>
+          <strong><Coin size={20} /> {Coins_(B.held.coins)}</strong>
+          <span className="ad-cr-figure-note">About {Rupees(B.held.rupees)} of rewards · {Plural(B.students, "student")}</span>
+        </div>
+        {([["Earned This Month", B.thisMonth], ["Earned Last Month", B.lastMonth]] as const).map(([Label, Value]) => (
+          <div key={Label} className="ad-cr-figure">
+            <span className="ad-cr-figure-label">{Label}</span>
+            <strong>{Coins_(Value.total)}</strong>
+            <dl className="ad-cr-split">
+              {Sources(Value).map(([Name, Amount]) => (
+                <div key={Name}><dt>{Name}</dt><dd>{Coins_(Amount)}</dd></div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-3">
+        <h3 className="ad-cr-h3">Rewards By Tier</h3>
+        <div className="overflow-x-auto">
+          <table className="ad-cards w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className="px-3 py-2">Tier</th>
+                <th className="px-3 py-2">Opens At</th>
+                <th className="px-3 py-2 text-right">Rewards</th>
+                <th className="px-3 py-2 text-right">Students There</th>
+                <th className="px-3 py-2 text-right">Could Unlock One Now</th>
+              </tr>
+            </thead>
+            <tbody>
+              {B.tiers.map((Row) => (
+                <tr key={Row.tier} className="border-t border-slate-100 align-middle dark:border-slate-800">
+                  <td className="ad-card-title px-3 py-3"><span className={`ad-cr-tier-tag is-t${Row.tier}`}>Tier {Row.tier}</span></td>
+                  <td data-label="Opens At" className="px-3 py-3 font-bold">{Row.tier === 1 ? "The start" : Row.opensAt.join(" or ")}</td>
+                  <td data-label="Rewards" className="px-3 py-3 text-right tabular-nums"><strong>{Row.items}</strong>{Row.lowest !== null ? <span className="ad-rw-sub"> · {Row.lowest === Row.highest ? Coins_(Row.lowest) : `${Coins_(Row.lowest)}–${Coins_(Row.highest ?? 0)}`}</span> : null}</td>
+                  <td data-label="Students There" className="px-3 py-3 text-right font-bold tabular-nums">{Row.studentsOpen}</td>
+                  <td data-label="Could Unlock One Now" className="px-3 py-3 text-right font-bold tabular-nums">{Row.canUnlockNow}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <ul className="ad-cr-rules">
+        <Rule name="Value Of A Coin" help="Roughly what one coin costs you in rewards. Used only for the rupee figures above.">
+          <span>₹</span><Num value={draft.rupeesPerCoin} onChange={setField("rupeesPerCoin")} label="Rupees per coin" decimals /><span>a coin</span>
+        </Rule>
+      </ul>
+    </div>
+  );
+}
+
+function SheetsView({ draft, setField }: { draft: RulesDraft; setField: (Key: NumberKey) => (Value: string) => void }) {
+  const Examples: [string, number][] = [
+    ["100%, on the day, fast", SheetPays(draft, 100, true, true)],
+    [`${draft.sheetTopPercent || "—"}%`, SheetPays(draft, Number(draft.sheetTopPercent) || 0, false, false)],
+    [`${draft.sheetGoodPercent || "—"}%`, SheetPays(draft, Number(draft.sheetGoodPercent) || 0, false, false)],
+    [`${draft.sheetMinPercent || "—"}%`, SheetPays(draft, Number(draft.sheetMinPercent) || 0, false, false)],
+    [`Below ${draft.sheetMinPercent || "—"}%`, 0],
+  ];
+  return (
+    <div className="grid gap-5">
+      <Intro>What a student earns for each practice sheet. Accuracy matters most; speed only counts with a top score.</Intro>
+      <div className="ad-cr-split-layout">
+        <ul className="ad-cr-rules">
+          <Rule name="Coins For A Sheet" help="What every sheet pays once it reaches the minimum score.">
+            <Num value={draft.sheetBase} onChange={setField("sheetBase")} label="Coins for a sheet" /><span>coins</span>
+          </Rule>
+          <Rule name="Minimum Score" help="Below this, a sheet pays nothing.">
+            <Num value={draft.sheetMinPercent} onChange={setField("sheetMinPercent")} label="Minimum score" /><span>%</span>
+          </Rule>
+          <Rule name="Good Score" help="A good score multiplies the coins for the sheet.">
+            <span>From</span><Num value={draft.sheetGoodPercent} onChange={setField("sheetGoodPercent")} label="Good score from" /><span>%, pays</span><Num value={draft.sheetGoodTimes} onChange={setField("sheetGoodTimes")} label="Good score pays times" decimals /><span>×</span>
+          </Rule>
+          <Rule name="Top Score" help="A top score multiplies them more.">
+            <span>From</span><Num value={draft.sheetTopPercent} onChange={setField("sheetTopPercent")} label="Top score from" /><span>%, pays</span><Num value={draft.sheetTopTimes} onChange={setField("sheetTopTimes")} label="Top score pays times" decimals /><span>×</span>
+          </Rule>
+          <Rule name="On The Day It Opens" help="Extra for finishing a scheduled sheet on the day it opens.">
+            <span>+</span><Num value={draft.sheetOnTime} onChange={setField("sheetOnTime")} label="On the day bonus" /><span>coins</span>
+          </Rule>
+          <Rule name="Speed" help={<>Extra for finishing quickly, only with a top score, so nobody is paid to rush.</>}>
+            <span>+</span><Num value={draft.sheetSpeedCoins} onChange={setField("sheetSpeedCoins")} label="Speed bonus" /><span>coins within</span><Num value={draft.sheetSpeedTimeShare} onChange={setField("sheetSpeedTimeShare")} label="Within this share of the time" /><span>% of the time, with</span><Num value={draft.sheetSpeedMinPercent} onChange={setField("sheetSpeedMinPercent")} label="Speed needs this score" /><span>%+</span>
+          </Rule>
+        </ul>
+        <aside className="ad-cr-preview" aria-label="What a sheet pays">
+          <p className="ad-cr-preview-title">What A Sheet Pays</p>
+          <ul>
+            {Examples.map(([Label, Value]) => (
+              <li key={Label}><span>{Label}</span><strong><Coin size={15} /> {Value}</strong></li>
+            ))}
+          </ul>
+          <p className="ad-cr-preview-note">Doing a sheet again pays only what it adds over the best earlier try.</p>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function MocksView({ draft, setField }: { draft: RulesDraft; setField: (Key: NumberKey) => (Value: string) => void }) {
+  return (
+    <div className="grid gap-5">
+      <Intro>A flat amount for passing a mock or an assessment, paid once. Taking it again doesn&apos;t pay again.</Intro>
+      <ul className="ad-cr-rules">
+        <Rule name="A Mock Passed" help="Once per mock.">
+          <Num value={draft.mockCoins} onChange={setField("mockCoins")} label="Coins for a mock passed" /><span>coins with</span><Num value={draft.mockMinPercent} onChange={setField("mockMinPercent")} label="Mock pass mark" /><span>% or more</span>
+        </Rule>
+        <Rule name="An Assessment Passed" help="Once per assessment.">
+          <Num value={draft.assessmentCoins} onChange={setField("assessmentCoins")} label="Coins for an assessment passed" /><span>coins with</span><Num value={draft.assessmentMinPercent} onChange={setField("assessmentMinPercent")} label="Assessment pass mark" /><span>% or more</span>
+        </Rule>
+      </ul>
+      <p className="ad-cr-aside-note">The bigger rewards for mocks and levels are in Milestones: top places in a mock, and a level passed.</p>
+    </div>
+  );
+}
+
+function MilestonesView({ draft, setField }: { draft: RulesDraft; setField: (Key: NumberKey) => (Value: string) => void }) {
+  return (
+    <div className="grid gap-5">
+      <Intro>The big coins, for real progress. Each one is paid once, the moment it is reached.</Intro>
+      <ul className="ad-cr-rules">
+        <Rule name="Lesson Mastered" help="When every sheet of a lesson reaches the mark.">
+          <Num value={draft.lessonCoins} onChange={setField("lessonCoins")} label="Coins for a lesson mastered" /><span>coins, every sheet at</span><Num value={draft.lessonMinPercent} onChange={setField("lessonMinPercent")} label="Lesson mastered mark" /><span>%+</span>
+        </Rule>
+        <Rule name="Steady Weeks" help="Every sheet scheduled that week, done on the day it opens. A week with nothing scheduled doesn't break the run.">
+          <Num value={draft.steadyCoins} onChange={setField("steadyCoins")} label="Coins for steady weeks" /><span>coins for</span><Num value={draft.steadyWeeks} onChange={setField("steadyWeeks")} label="Steady weeks in a row" /><span>weeks in a row</span>
+        </Rule>
+        <Rule name="Level Passed" help="When a student is promoted after their level assessment.">
+          <Num value={draft.levelCoins} onChange={setField("levelCoins")} label="Coins for a level passed" wide /><span>coins, or</span><Num value={draft.levelHighCoins} onChange={setField("levelHighCoins")} label="Coins for a high score" wide /><span>with</span><Num value={draft.levelHighPercent} onChange={setField("levelHighPercent")} label="High score mark" /><span>%+</span>
+        </Rule>
+        <Rule name="Top Places In A Mock" help="Paid to each of the top places when the mock closes.">
+          <Num value={draft.mockTopCoins} onChange={setField("mockTopCoins")} label="Coins for a top place" /><span>coins to the top</span><Num value={draft.mockTopPlaces} onChange={setField("mockTopPlaces")} label="How many top places" />
+        </Rule>
+        <Rule name="When Top Places Count" help="So a mock only a few students took doesn't pay everyone.">
+          <span>At least</span><Num value={draft.mockTopMinStudents} onChange={setField("mockTopMinStudents")} label="Fewest students" /><span>students, and</span><Num value={draft.mockTopMinPercent} onChange={setField("mockTopMinPercent")} label="Lowest score for a top place" /><span>%+</span>
+        </Rule>
+      </ul>
+    </div>
+  );
+}
+
+function TiersView({ draft, data, toggle }: { draft: RulesDraft; data: CoinRulesPayload; toggle: (Tier: 2 | 3 | 4, Code: string) => void }) {
+  const Budget = useQuery({ queryKey: [...KEY, "budget"], queryFn: getRewardBudget, staleTime: 30_000 });
+  const [Editing, SetEditing] = useState<2 | 3 | 4 | null>(null);
+  const ByTier = new Map((Budget.data?.tiers ?? []).map((Row) => [Row.tier, Row]));
+  const Summary = (Tier: number) => {
+    const Row = ByTier.get(Tier);
+    if (!Row) return null;
+    if (!Row.items) return "No rewards yet";
+    const Prices = Row.lowest === Row.highest ? Coins_(Row.lowest ?? 0) : `${Coins_(Row.lowest ?? 0)}–${Coins_(Row.highest ?? 0)}`;
+    return `${Plural(Row.items, "reward")} · ${Prices} coins`;
+  };
+  return (
+    <div className="grid gap-5">
+      <Intro>Rewards come in four tiers, so the best ones wait for the senior levels. Tier 1 is open to everyone; each other tier opens when a student reaches one of its levels. Pick a reward&apos;s tier in the Catalogue.</Intro>
+      <ul className="ad-cr-tiers">
+        <li className="ad-cr-tier-card">
+          <div className="ad-cr-tier-head">
+            <span className="ad-cr-tier-tag is-t1">Tier 1</span>
+            <span className="ad-rw-sub">{Summary(1)}</span>
+          </div>
+          <p className="ad-cr-tier-opens">Open from the start</p>
+        </li>
+        {([2, 3, 4] as const).map((Tier) => {
+          const Gates = draft[TIER_KEYS[Tier]];
+          return (
+            <li key={Tier} className="ad-cr-tier-card">
+              <div className="ad-cr-tier-head">
+                <span className={`ad-cr-tier-tag is-t${Tier}`}>Tier {Tier}</span>
+                <span className="ad-rw-sub">{Summary(Tier)}</span>
+                <button type="button" className="math-role-action-button ad-cr-change h-8 px-3" onClick={() => SetEditing(Editing === Tier ? null : Tier)} aria-expanded={Editing === Tier}>
+                  {Editing === Tier ? <><Check size={14} /> Done</> : <><Pencil size={14} /> Change</>}
+                </button>
+              </div>
+              <p className="ad-cr-tier-opens">Opens at {Gates.length ? Gates.map((Code, Index) => <span key={Code}>{Index ? " or " : ""}<strong>{Code}</strong></span>) : <strong>no level yet</strong>}</p>
+              {Editing === Tier ? (
+                <div className="ad-cr-pick" role="group" aria-label={`Levels tier ${Tier} opens at`}>
+                  {data.levels.map((Level) => {
+                    const On = Gates.includes(Level.code);
+                    return (
+                      <button key={Level.code} type="button" className={`ad-rw-quick ${On ? "is-on" : ""}`} aria-pressed={On} onClick={() => toggle(Tier, Level.code)} title={Level.name}>
+                        {Level.code}
+                      </button>
+                    );
+                  })}
+                  <span className="ad-rw-hint">Pick one level on each path where this tier should open. Levels after it open too.</span>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="grid gap-3">
+        <h3 className="ad-cr-h3">On Each Path</h3>
+        <p className="ad-rw-hint">How the tiers you&apos;ve picked open along each path, from a student&apos;s first level to the last.</p>
+        <div className="ad-cr-paths">
+          {data.paths.map((Path) => {
+            const Tiers = PathTiers(Path, draft);
+            return (
+              <ol key={Path.join(">")} className="ad-cr-path" aria-label={`Path from ${Path[0]}`}>
+                {Path.map((Code, Index) => (
+                  <li key={Code} className={`ad-cr-step is-t${Tiers[Index]}`}>
+                    <span className="ad-cr-step-code">{Code}</span>
+                    {Index === 0 || Tiers[Index] !== Tiers[Index - 1] ? <span className="ad-cr-step-tier">Tier {Tiers[Index]}</span> : <span className="ad-cr-step-tier is-quiet">&nbsp;</span>}
+                  </li>
+                ))}
+              </ol>
+            );
+          })}
+        </div>
+        <div className="ad-cr-legend" aria-hidden="true">
+          {[1, 2, 3, 4].map((Tier) => <span key={Tier}><i className={`is-t${Tier}`} /> Tier {Tier}</span>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CoinRulesTab() {
+  const Client = useQueryClient();
+  const Query_ = useQuery({ queryKey: [...KEY, "coin-rules"], queryFn: getCoinRules });
+  const Params = useSearchParams();
+  const [View, SetViewState] = useState<RulesView>(() => {
+    const Wanted = Params.get("rules");
+    return RULES_VIEWS.some(([Key]) => Key === Wanted) ? (Wanted as RulesView) : "overview";
+  });
+  const [Draft, SetDraft] = useState<RulesDraft | null>(null);
+  const [Error, SetError] = useState<string | null>(null);
+  const [Saved, SetSaved] = useState(false);
+  const TabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (Query_.data && !Draft) SetDraft(ToDraft(Query_.data.rules)); }, [Query_.data, Draft]);
+  // on a narrow screen the sub-tabs scroll sideways: keep the chosen one in
+  // sight (only the strip scrolls, never the page)
+  const Ready = Boolean(Draft);
+  useEffect(() => {
+    const Strip = TabsRef.current;
+    const On = Strip?.querySelector<HTMLElement>(".ad-cr-subtab.is-on");
+    if (!Strip || !On) return;
+    const Left = On.offsetLeft; // the strip is position: relative, so this is from its left edge
+    if (Left < Strip.scrollLeft || Left + On.offsetWidth > Strip.scrollLeft + Strip.clientWidth) Strip.scrollLeft = Math.max(0, Left - 12);
+  }, [View, Ready]);
+  const Save = useMutation({
+    mutationFn: (D: RulesDraft) => saveCoinRules(FromDraft(D)),
+    onSuccess: (Data: CoinRulesPayload) => {
+      Client.setQueryData([...KEY, "coin-rules"], Data);
+      Client.invalidateQueries({ queryKey: [...KEY, "budget"] });
+      Client.invalidateQueries({ queryKey: [...KEY, "items"] });
+      SetDraft(ToDraft(Data.rules));
+      SetSaved(true);
+    },
+    onError: (Problem) => SetError(apiErrorMessage(Problem)),
+  });
+  if (Query_.isLoading || !Draft) return Query_.error ? <ErrorState message={apiErrorMessage(Query_.error)} /> : <LoadingState label="Loading the coin rules" />;
+  const Data = Query_.data!;
+  const SetView = (Next: RulesView) => {
+    SetViewState(Next);
+    const Url = new URL(window.location.href);
+    Url.searchParams.set("rules", Next);
+    window.history.replaceState(null, "", `${Url.pathname}${Url.search}`);
+  };
+  const SetField = (Key: NumberKey) => (Value: string) => { SetSaved(false); SetError(null); SetDraft((Current) => (Current ? { ...Current, [Key]: Value } : Current)); };
+  const Toggle = (Tier: 2 | 3 | 4, Code: string) => {
+    SetSaved(false);
+    SetError(null);
+    SetDraft((Current) => {
+      if (!Current) return Current;
+      const Key = TIER_KEYS[Tier];
+      const List = Current[Key].includes(Code) ? Current[Key].filter((Each) => Each !== Code) : [...Current[Key], Code];
+      return { ...Current, [Key]: List };
+    });
+  };
+  const Saved_ = JSON.stringify(FromDraft(ToDraft(Data.rules)));
+  const Changed = JSON.stringify(FromDraft(Draft)) !== Saved_;
+  const AtStart = JSON.stringify(FromDraft(Draft)) === JSON.stringify(FromDraft(ToDraft(Data.defaults)));
+  const Since = Data.milestonesFrom ? IndiaTime(Data.milestonesFrom, false) : null;
+  const Props = { draft: Draft, setField: SetField };
+
+  return (
+    <div className="ad-cr">
+      <SectionHead
+        title="Coin Rules"
+        description={<>How students earn MathCoins, and when each tier of rewards opens. A change counts from the moment you save it; coins already earned stay as they are.{Since ? ` Milestones count from ${Since}.` : ""}</>}
+        action={!AtStart ? (
+          <button type="button" className="math-button-secondary inline-flex items-center gap-2" onClick={() => { SetSaved(false); SetError(null); SetDraft(ToDraft(Data.defaults)); }}>
+            <RotateCcw size={16} /> Starting Rules
+          </button>
+        ) : undefined}
+      />
+
+      <div ref={TabsRef} className="ad-cr-subtabs" role="tablist" aria-label="Coin rules">
+        {RULES_VIEWS.map(([Key, Label]) => (
+          <button key={Key} type="button" role="tab" aria-selected={View === Key} className={`ad-cr-subtab${View === Key ? " is-on" : ""}`} onClick={() => SetView(Key)}>
+            {Label}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" className="ad-cr-panel">
+        {View === "overview" ? <OverviewView {...Props} /> : null}
+        {View === "sheets" ? <SheetsView {...Props} /> : null}
+        {View === "mocks" ? <MocksView {...Props} /> : null}
+        {View === "milestones" ? <MilestonesView {...Props} /> : null}
+        {View === "tiers" ? <TiersView draft={Draft} data={Data} toggle={Toggle} /> : null}
+      </div>
+
+      {Changed || Error ? (
+        <div className="ad-cr-savebar" role="region" aria-label="Unsaved changes">
+          <span className="ad-cr-savebar-text">{Error ? <span className="ad-cr-savebar-error">{Error}</span> : "You have unsaved changes."}</span>
+          <span className="flex flex-wrap gap-2">
+            <button type="button" className="math-button-secondary" onClick={() => { SetError(null); SetDraft(ToDraft(Data.rules)); }} disabled={Save.isPending}>Discard</button>
+            <button type="button" className="math-button-primary inline-flex items-center gap-2" onClick={() => { SetError(null); Save.mutate(Draft); }} disabled={Save.isPending || !Changed}>
+              {Save.isPending ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Save Changes
+            </button>
+          </span>
+        </div>
+      ) : Saved ? (
+        <p className="ad-cr-saved" role="status"><Check size={15} /> Saved. Students earn by these rules from now on.{Data.updatedBy ? ` (${Data.updatedBy})` : ""}</p>
+      ) : null}
+    </div>
+  );
+}
+
 // ---------- the page --------------------------------------------------------------------------
 
 export function AdminRewardsPage() {
@@ -931,6 +1394,7 @@ export function AdminRewardsPage() {
     ["history", "History", <History key="i" size={16} />],
     ["catalogue", "Catalogue", <Gift key="i" size={16} />],
     ["coins", "Student Coins", <Coins key="i" size={16} />],
+    ["rules", "Coin Rules", <SlidersHorizontal key="i" size={16} />],
   ];
 
   return (
@@ -941,7 +1405,7 @@ export function AdminRewardsPage() {
             <p className="math-block-header"><Gift size={14} />Student Rewards</p>
             <h1 className="math-title">Rewards</h1>
             <p className="math-subtitle">
-              The rewards students unlock with their MathCoins: what to get ready, what to hand over at the centre, the catalogue they choose from, and every student&apos;s coins.
+              The rewards students unlock with their MathCoins: what to get ready, what to hand over at the centre, the catalogue they choose from, every student&apos;s coins, and the rules they earn by.
             </p>
           </div>
           <div className="ad-hero-tiles">
@@ -974,6 +1438,7 @@ export function AdminRewardsPage() {
           {TabValue === "history" ? <HistoryTab /> : null}
           {TabValue === "catalogue" ? <CatalogueTab /> : null}
           {TabValue === "coins" ? <CoinsTab /> : null}
+          {TabValue === "rules" ? <CoinRulesTab /> : null}
         </div>
       </section>
     </>

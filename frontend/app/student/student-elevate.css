@@ -5038,3 +5038,57 @@ html.dark .se-rw-pill.is-ready { border-color: rgba(74, 222, 128, 0.35); backgro
   html :is(.se-rw-bead.is-on, .se-rw-backdrop, .se-rw-sheet, .se-rw-moment-photo, .se-rw-moment-title, .se-rw-moment-text, .se-rw-moment-body .se-rw-actions, .se-rw-ticket.is-fresh, .se-rw-stamp) { animation: none !important; }
   html :is(.se-rw-card, .se-rw-photo img, .se-rw-ring-fill, .se-rw-btn) { transition: none !important; }
 }
+
+/* ---------- coins by progress (2026-12-09) ----------------------------------
+   Ways To Earn in the shop window (on its night glass, light type), the
+   shelf in tiers, and rewards locked until the level they open at. */
+html .se-rw-earn { position: relative; display: grid; gap: 14px; padding-top: 6px; border-top: 1px solid rgba(255, 237, 213, 0.14); }
+html .se-rw-earn-title { margin: 0; color: #fcd34d; font-family: var(--se-display); font-size: 0.95rem; font-weight: 900; }
+html .se-rw-earn-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+html .se-rw-earn-item {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 14px 15px;
+  border: 1px solid rgba(255, 237, 213, 0.12);
+  border-radius: 1.2rem;
+  background: rgba(255, 255, 255, 0.06);
+}
+html .se-rw-earn-coins { color: #ffffff; font-family: var(--se-display); font-size: 1.55rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+html .se-rw-earn-name { display: inline-flex; align-items: center; gap: 6px; color: #fed7aa; font-family: var(--se-display); font-size: 0.92rem; font-weight: 800; line-height: 1.25; }
+html .se-rw-earn-name > svg { flex-shrink: 0; color: #fcd34d; }
+html .se-rw-earn-rule { color: rgba(255, 237, 225, 0.78); font-size: 0.82rem; line-height: 1.45; }
+html .se-rw-earn-beads { display: flex; align-items: center; gap: 5px; }
+html .se-rw-earn-beads > span:not(.se-rw-earn-count) { width: 15px; height: 13px; border-radius: 50% / 46%; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18); }
+html .se-rw-earn-beads > span.is-on { background: radial-gradient(circle at 35% 30%, var(--rw-gold-hi) 0%, var(--rw-gold) 55%, var(--rw-gold-lo) 100%); box-shadow: inset 0 -2px 0 rgba(120, 53, 15, 0.35); }
+html .se-rw-earn-count { margin-left: 4px; color: #ffffff; font-family: var(--se-display); font-size: 0.82rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+html .se-rw-earn-next { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: fit-content; max-width: 100%; margin: 0; padding: 8px 14px; border-radius: 14px; background: rgba(252, 211, 77, 0.12); color: rgba(255, 237, 225, 0.9); font-size: 0.9rem; font-weight: 600; }
+html .se-rw-earn-next strong { color: #fcd34d; font-family: var(--se-display); font-weight: 900; }
+html .se-rw-pedestal-note > svg { display: inline; margin-right: 4px; vertical-align: -2px; }
+
+/* the shelf in tiers */
+html .se-rw-tiers { display: grid; gap: 30px; }
+html .se-rw-tier { display: grid; gap: 14px; }
+html .se-rw-tier-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--se-ink); font-family: var(--se-display); font-size: 1.15rem; font-weight: 900; }
+html .se-rw-tier-title > svg { color: var(--rw-gold); }
+html .se-rw-tier-title strong { color: var(--se-readable); }
+html .se-rw-tier.is-locked .se-rw-tier-title > svg { color: var(--se-ink-soft); }
+
+/* a locked reward: on the shelf, quieter, with where it opens */
+html .se-rw-card.is-locked { box-shadow: none; }
+html .se-rw-card.is-locked .se-rw-case img { filter: saturate(0.55); opacity: 0.72; }
+html .se-rw-card.is-locked:hover .se-rw-case img { transform: none; }
+html .se-rw-chip-lock { gap: 6px; padding: 5px 11px; background: rgba(100, 116, 139, 0.12); color: var(--se-ink-soft); font-size: 0.8rem; white-space: normal; }
+html .se-rw-inline-icon { display: inline; margin-right: 4px; vertical-align: -2px; }
+
+@media (max-width: 1100px) {
+  html .se-rw-earn-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  html .se-rw-earn-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html .se-rw-earn-coins { font-size: 1.3rem; }
+}
+@media (max-width: 380px) {
+  html .se-rw-earn-list { grid-template-columns: minmax(0, 1fr); }
+}
