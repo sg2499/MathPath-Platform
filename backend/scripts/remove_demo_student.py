@@ -10,6 +10,12 @@ numbers and replies, practice and assessment work, notifications, batches,
 and so on, then the student and the login. Audit logs keep their entry with
 the reference cleared.
 
+Only rows the student owns are deleted. A row that merely records who did
+something (updated_by_user_id, reviewed_by_user_id, created_by_user_id …) on
+anything else - a number sequence, a template, another student's invoice -
+keeps the row with that reference cleared. Before anything is deleted, every
+row with a student_id must belong to this student, or nothing is done.
+
 Read-only unless --apply. Back up first.
 
     PYTHONPATH=. .venv/bin/python scripts/remove_demo_student.py --code MP-ST-001
@@ -31,6 +37,43 @@ def _Keep(Table) -> bool:
     return any(Word in Table.name for Word in KEEP_TABLES_LIKE)
 
 
+OWNER_COLUMNS = {"students": "student_id", "users": "user_id"}
+
+
+def _Owns(Parent: str, Column) -> bool:
+    """A link that makes the row the student's own. From the student or the
+    login only student_id / user_id does; any other link to them (who updated,
+    reviewed, created …) just records who did it. Links between the
+    student's own rows (an attempt's answers, an invoice's allocations) own."""
+    Owner = OWNER_COLUMNS.get(Parent)
+    return Owner is None or Column.name == Owner
+
+
+def Strangers(Db, Meta: MetaData, Doomed: dict[str, set], StudentId: str) -> list[str]:
+    """Rows about to be deleted that belong to someone else (by student_id)."""
+    Found = []
+    for Name, Ids in Doomed.items():
+        Table = Meta.tables[Name]
+        if Name == "students" or "student_id" not in Table.c or "id" not in Table.c:
+            continue
+        for Chunk in [list(Ids)[i:i + 500] for i in range(0, len(Ids), 500)]:
+            Rows = Db.execute(select(Table.c.id, Table.c.student_id).where(Table.c.id.in_(Chunk), Table.c.student_id.is_not(None), Table.c.student_id != StudentId)).all()
+            Found += [f"{Name} {Row.id} (student {Row.student_id})" for Row in Rows]
+    return Found
+
+
+def _Numbers(Db, Meta: MetaData, Doomed: dict[str, set]) -> list[str]:
+    """Invoice and receipt numbers being deleted, so the dry run shows them."""
+    Lines = []
+    for Name, Column in (("payment_invoices", "invoice_number"), ("payment_receipts", "receipt_number")):
+        Ids = list(Doomed.get(Name, ()))
+        if Ids:
+            Table = Meta.tables[Name]
+            Numbers = sorted(Row[0] for Row in Db.execute(select(Table.c[Column]).where(Table.c.id.in_(Ids))))
+            Lines.append(f"    {Name}: {', '.join(Numbers)}")
+    return Lines
+
+
 def Plan(Db, Meta: MetaData, StudentId: str, UserId: str | None) -> tuple[dict[str, set], list[tuple]]:
     """(rows to delete per table, references to clear) for the student."""
     Doomed: dict[str, set] = defaultdict(set)
@@ -47,11 +90,12 @@ def Plan(Db, Meta: MetaData, StudentId: str, UserId: str | None) -> tuple[dict[s
                 if Key.column.table.name != Parent or Key.column.name != "id":
                     continue
                 Column = Key.parent
-                if _Keep(Table) and Column.nullable:
-                    Clear.append((Table, Column, Value))
+                if Column.nullable and (_Keep(Table) or not _Owns(Parent, Column)):
+                    if Db.execute(select(Column).where(Column == Value).limit(1)).first():
+                        Clear.append((Table, Column, Value))
                     continue
                 Ids = [Row[0] for Row in Db.execute(select(Table.c.id).where(Column == Value))] if "id" in Table.c else []
-                if "id" not in Table.c:
+                if "id" not in Table.c and Db.execute(select(Column).where(Column == Value).limit(1)).first():
                     Clear.append((Table, Column, Value, "DELETE"))
                 for Id in Ids:
                     if (Table.name, Id) in Seen:
@@ -78,6 +122,10 @@ def Remove(Db, Code: str, *, Apply: bool) -> list[str]:
     for Item in Clear:
         Cleared[f"{'delete' if len(Item) == 4 else 'clear '} {Item[0].name}.{Item[1].name}"] += 1
     Lines += [f"  {Name.split(' ', 1)[0]} {Count:>5}  {Name.split(' ', 1)[1]}" for Name, Count in sorted(Cleared.items())]
+    Lines += _Numbers(Db, Meta, Doomed)
+    Others = Strangers(Db, Meta, Doomed, Row.id)
+    if Others:
+        return Lines + [f"  belongs to another student: {Item}" for Item in Others[:20]] + [f"Refusing: {len(Others)} row(s) belong to other students. Nothing changed."]
     if not Apply:
         return Lines + ["Dry run: nothing changed. Add --apply to remove."]
     for Item in Clear:

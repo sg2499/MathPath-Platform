@@ -140,9 +140,21 @@ def test_a_demo_student_is_removed_completely_and_no_one_else_is_touched():
     module = _script("remove_demo_student.py")
     assert module.Remove(db, code, Apply=True) == [f"{code} is not a demo student: refusing."]
     student.is_demo = True
+    # The demo login also shows up as "who did it" on things that are not its own:
+    # the invoice numbering, and an invoice of another student. Those stay.
+    from app.models.payments import PaymentNumberSequence
+    sequences = db.query(PaymentNumberSequence).all()
+    assert sequences
+    for row in sequences:
+        row.updated_by_user_id = user_id
+    theirs = db.query(PaymentInvoice).filter(PaymentInvoice.student_id != "s1").first()
+    theirs.created_by_user_id = user_id
     db.commit()
     report = module.Remove(db, code, Apply=False)
     assert report[-1].startswith("Dry run") and any("payment_invoices" in line for line in report)
+    assert any(line.strip().startswith("payment_invoices: ") and monthly.invoice_number in line for line in report)
+    assert any("clear" in line and "payment_number_sequences.updated_by_user_id" in line for line in report)
+    assert not any("delete" in line and "payment_number_sequences" in line for line in report)
     assert db.get(Student, "s1") is not None
     module.Remove(db, code, Apply=True)
     db.expire_all()
@@ -153,6 +165,25 @@ def test_a_demo_student_is_removed_completely_and_no_one_else_is_touched():
     assert db.query(WhatsAppNumber).filter(WhatsAppNumber.student_id == "s1").count() == 0
     assert db.query(Student).count() == others["students"]
     assert db.query(WhatsAppMessage).count() == others["messages"]
+    assert db.query(PaymentNumberSequence).count() == len(sequences)
+    assert all(row.updated_by_user_id is None for row in db.query(PaymentNumberSequence))
+    kept = db.get(PaymentInvoice, theirs.id)
+    assert kept is not None and kept.created_by_user_id is None
+
+
+def test_removing_a_demo_student_refuses_if_another_students_rows_would_go():
+    db, admin = _world_on()
+    monthly, bag = _invoices(db)
+    student = db.get(Student, "s1")
+    student.is_demo = True
+    db.commit()
+    module = _script("remove_demo_student.py")
+    from sqlalchemy import MetaData
+    meta = MetaData()
+    meta.reflect(bind=db.get_bind())
+    theirs = db.query(PaymentInvoice).filter(PaymentInvoice.student_id != "s1").first()
+    assert module.Strangers(db, meta, {"payment_invoices": {monthly.id, theirs.id}}, "s1") != []
+    assert module.Strangers(db, meta, {"payment_invoices": {monthly.id}}, "s1") == []
 
 
 def test_decembers_unpaid_monthly_invoices_move_to_the_15th():
