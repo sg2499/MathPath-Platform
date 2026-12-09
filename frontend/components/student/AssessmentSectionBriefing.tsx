@@ -12,6 +12,7 @@
 // moves on at once. It is shown the first time a section is reached; going
 // back to an earlier section shows no slide.
 
+import { SectionMethodTag, SectionTitleWithoutMethod } from "@/components/common/SectionMethodTag";
 import { useEffect, useRef, useState } from "react";
 import { Award, CheckCircle2, ClipboardCheck, Hash, ListChecks, Play, Timer } from "lucide-react";
 import type { AssessmentSection } from "@/lib/api/student";
@@ -98,7 +99,7 @@ export function AssessmentSectionBriefing({
 
   const SecondsLeft = Math.ceil(MsLeft / 1000);
   const Fraction = Math.max(0, Math.min(1, MsLeft / (Total * 1000)));
-  const UpcomingTitle = Upcoming.title || `Section ${Upcoming.sectionNumber}`;
+  const UpcomingTitle = SectionTitleWithoutMethod(Upcoming.title, Upcoming.methods) || `Section ${Upcoming.sectionNumber}`;
   const Range =
     Upcoming.firstQuestionNumber === Upcoming.lastQuestionNumber
       ? `Question ${Upcoming.firstQuestionNumber}`
@@ -118,7 +119,7 @@ export function AssessmentSectionBriefing({
           <div className="min-w-0">
             <p className="text-sm font-black text-emerald-900 dark:text-emerald-100">
               Section {Previous.sectionNumber}
-              {Previous.title ? `: ${Previous.title}` : ""}
+              {Previous.title ? `: ${SectionTitleWithoutMethod(Previous.title, Previous.methods)}` : ""}
             </p>
             <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
               {PreviousAnswered} of {Previous.questionCount} answered. You can come back to it before you submit.
@@ -137,6 +138,7 @@ export function AssessmentSectionBriefing({
             {UpcomingTitle}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-2">
+            <SectionMethodTag methods={Upcoming.methods} size="md" />
             <p className="se-chip se-chip-accent inline-flex items-center gap-1.5">
               <ListChecks size={15} /> {Upcoming.questionCount} {Upcoming.questionCount === 1 ? "Question" : "Questions"}
             </p>

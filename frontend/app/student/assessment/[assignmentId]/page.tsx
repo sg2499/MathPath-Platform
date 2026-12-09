@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionMethodTag, SectionTitleWithoutMethod } from "@/components/common/SectionMethodTag";
 import { AppShell } from "@/components/common/AppShell";
 import { BackButton } from "@/components/student/BackButton";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -142,10 +143,11 @@ export default function StudentAssessmentStartPage() {
                         <span className="inline-flex min-w-0 items-center gap-2">
                           <Layers3 size={14} className="shrink-0 text-sky-600 dark:text-sky-300" />
                           <span className="min-w-0 break-words">
-                            Section {Section.sectionNumber}{Section.title ? `: ${Section.title}` : ""}
+                            Section {Section.sectionNumber}{Section.title ? `: ${SectionTitleWithoutMethod(Section.title, Section.methods)}` : ""}
                           </span>
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
+                          <SectionMethodTag methods={Section.methods} />
                           <span className="w-fit rounded-lg bg-sky-50 px-2 py-1 text-xs font-bold text-sky-600 dark:bg-sky-950/40 dark:text-sky-400">
                             {Section.questionCount} {Section.questionCount === 1 ? "Question" : "Questions"}
                           </span>

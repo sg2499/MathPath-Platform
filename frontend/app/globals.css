@@ -13358,3 +13358,21 @@ html :is(.math-role-admin, .math-role-teacher, .math-role-student) :is(button, a
   -webkit-text-fill-color: currentColor !important;
   stroke: currentColor !important;
 }
+
+/* Section method tags (2026-12-09): ABACUS in blue and VISUAL in pink, the
+   same as on the printed paper, whatever the role's theme colour. */
+.mp-method-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  border-width: 1px;
+  border-style: solid;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.mp-method-abacus { color: #155f97; background: #e8f4fc; border-color: #9ccdf0; }
+.mp-method-visual { color: #b01d68; background: #fdebf4; border-color: #f0a9cb; }
+html.dark .mp-method-abacus { color: #8fd0ff; background: rgba(31, 143, 208, 0.14); border-color: rgba(31, 143, 208, 0.45); }
+html.dark .mp-method-visual { color: #ff9ccb; background: rgba(214, 36, 127, 0.14); border-color: rgba(214, 36, 127, 0.45); }

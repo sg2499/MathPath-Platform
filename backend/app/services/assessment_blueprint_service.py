@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.services.assessment_section_methods import SectionMethods
 from app.core.errors import api_error
 from app.models import (
     AssessmentBlueprint,
@@ -469,6 +470,8 @@ def blueprint_payload(db: Session, blueprint: AssessmentBlueprint) -> dict[str, 
                     "sectionKey": row.section_key,
                     "sectionNumber": section_def.get("number"),
                     "sectionTitle": section_def.get("title"),
+                    # 2026-12-09: the section's method(s) (assessment_section_methods).
+                    "methods": SectionMethods(level.level_code if level else "", row.section_key, section_def.get("title")),
                     "questionCount": row.question_count,
                     "displayOrder": row.display_order,
                     # 2026-11-02: the admin-set marks per question (or the

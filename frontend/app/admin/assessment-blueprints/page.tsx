@@ -1,6 +1,7 @@
 
 "use client";
 
+import { SectionMethodTag, SectionTitleWithoutMethod } from "@/components/common/SectionMethodTag";
 import { AppShell } from "@/components/common/AppShell";
 import { EmptyState } from "@/components/common/EmptyState";
 import { QuestionNavigator } from "@/components/student/QuestionNavigator";
@@ -14,6 +15,7 @@ import {
   archiveAdminAssessmentBlueprint,
   createAdminAssessmentBlueprint,
   deleteAdminAssessmentBlueprint,
+  downloadAssessmentPaper,
   generateAdminAssessmentPreview,
   getAdminAssessmentBlueprints,
   getAdminGeneratedAssessment,
@@ -29,6 +31,7 @@ import {
   type AssessmentGeneratedVersion,
   type AssessmentSectionItem,
 } from "@/lib/api/admin";
+import { saveBlob } from "@/lib/api/payments";
 import type { LessonItem } from "@/types/curriculum";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -40,6 +43,7 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Clock,
+  Download,
   Eye,
   FilePenLine,
   FileText,
@@ -48,6 +52,7 @@ import {
   Info as InfoIcon,
   Layers3,
   ListChecks,
+  Loader2,
   RefreshCw,
   Minus,
   PauseCircle,
@@ -61,7 +66,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 type BlueprintStatusFilter = "" | "ALL" | "DRAFT" | "PUBLISHED" | "ARCHIVED";
 
@@ -82,6 +87,8 @@ type DistributionRowState = {
   // omission in special scenarios" -- 0 questions when left out).
   marksPerQuestion: number;
   included: boolean;
+  // 2026-12-09: the section's method(s), ABACUS / VISUAL.
+  methods?: string[];
 };
 
 // Each section starts at today's marks: 1, or 5 for Skill Stacker / Concept
@@ -136,6 +143,7 @@ function distributeEvenlyFromSections(sections: AssessmentSectionItem[], totalQu
       isSection: true,
       marksPerQuestion: defaultSectionMarks(section),
       included: true,
+      methods: section.methods,
     };
   });
 }
@@ -273,7 +281,8 @@ function blueprintDistributionEntries(item: AssessmentBlueprint) {
     return (item.sectionDistribution || []).map((section) => ({
       key: section.sectionKey,
       label: section.sectionNumber != null ? `S${section.sectionNumber}` : section.sectionKey,
-      title: section.sectionTitle || section.sectionKey,
+      title: SectionTitleWithoutMethod(section.sectionTitle || section.sectionKey, section.methods),
+      methods: section.methods || [],
       questionCount: section.questionCount,
       marksPerQuestion: section.marksPerQuestion ?? null,
       included: section.included ?? section.questionCount > 0,
@@ -283,6 +292,7 @@ function blueprintDistributionEntries(item: AssessmentBlueprint) {
     key: lesson.lessonId,
     label: `L${lesson.lessonNumber}`,
     title: lesson.lessonTitle,
+    methods: [] as string[],
     questionCount: lesson.questionCount,
     marksPerQuestion: null as number | null,
     included: true,
@@ -526,6 +536,7 @@ export default function AdminAssessmentBlueprintBuilderPage() {
         isSection: true,
         marksPerQuestion: wholeMarks(section.marksPerQuestion ?? 1),
         included: section.included ?? section.questionCount > 0,
+        methods: section.methods,
       }));
       setDistribution(rows);
       // Best-effort: if this level's section metadata is already cached
@@ -677,7 +688,7 @@ export default function AdminAssessmentBlueprintBuilderPage() {
   const subtitle = !item.included ? "Left out of this paper" : omittedSections.length ? `Students see Section ${shownNumber}` : "In this paper";
   return <div key={item.itemId} className={`ad-matrix-row ad-matrix-marks grid grid-cols-[52px_minmax(0,1fr)_60px_84px_84px_52px_84px] gap-3 border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800 ${item.included ? "" : "opacity-70"}`}>
     <div className="flex items-center"><span className="math-admin-studio-chip rounded-2xl px-3 py-2 text-xs font-black">S{item.itemNumber}</span></div>
-    <div className="min-w-0"><p className="truncate font-black text-slate-950 dark:text-white" title={item.itemTitle}>{item.itemTitle.replace(/^Section\s+\d+\s*[-:]\s*/i, "") || item.itemTitle}</p><p className="mt-1 text-xs font-semibold text-slate-500">{subtitle}</p></div>
+    <div className="min-w-0"><p className="flex min-w-0 flex-wrap items-center gap-2 font-black text-slate-950 dark:text-white" title={item.itemTitle}><span className="truncate">{SectionTitleWithoutMethod(item.itemTitle.replace(/^Section\s+\d+\s*[-:]\s*/i, "") || item.itemTitle, item.methods)}</span><SectionMethodTag methods={item.methods} /></p><p className="mt-1 text-xs font-semibold text-slate-500">{subtitle}</p></div>
     <div className="ad-matrix-include flex items-center"><button type="button" role="switch" aria-checked={item.included} aria-label={`Include ${item.itemTitle}`} disabled={lastIncluded} title={lastIncluded ? "At least one section must stay in the paper" : item.included ? "Leave this section out" : "Put this section back in"} onClick={() => toggleSectionIncluded(item.itemId)} className={`relative h-7 w-12 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${item.included ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-700"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${item.included ? "left-6" : "left-1"}`} /></button></div>
     <label className="flex min-w-0 flex-col gap-1"><span className="ad-matrix-cap hidden text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">Questions</span><input className="math-input h-11" type="number" min={1} step={1} aria-label={`Questions in ${item.itemTitle}`} disabled={!item.included} value={item.included ? item.questionCount : 0} onChange={(event) => updateDistribution(item.itemId, Number(event.target.value))} /></label>
     <label className="flex min-w-0 flex-col gap-1"><span className="ad-matrix-cap hidden text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">Marks Each</span><input className="ad-matrix-marks-each math-input h-11" type="number" min={1} max={100} step={1} inputMode="numeric" aria-label={`Marks for each question in ${item.itemTitle}`} disabled={!item.included} value={item.marksPerQuestion} onChange={(event) => updateSectionMarks(item.itemId, event.target.value)} /></label>
@@ -769,6 +780,105 @@ function AssessmentCard({ item, onView, onEdit, onPublish, onToggleLive, onArchi
   );
 }
 
+// The printed paper (2026-12-09): the published paper as a PDF for a class
+// that sits it on paper. Question Paper or Answer Key, in colour (the usual
+// choice) or black and white. Only a published paper can be printed, so the
+// paper in the classroom is exactly the paper online students get.
+function PaperDownloadMenu({ item }: { item: AssessmentBlueprint }) {
+  const [Open, SetOpen] = useState(false);
+  const [Busy, SetBusy] = useState<string | null>(null);
+  const [Problem, SetProblem] = useState<string | null>(null);
+  const MenuRef = useRef<HTMLDivElement | null>(null);
+  const ButtonRef = useRef<HTMLButtonElement | null>(null);
+  // Pinned to the screen under the button, so the header card (which clips
+  // its own glow) can never cut the menu off.
+  const [Spot, SetSpot] = useState<{ Top: number; Right: number } | null>(null);
+
+  function Toggle() {
+    if (Open) {
+      SetOpen(false);
+      return;
+    }
+    const Box = ButtonRef.current?.getBoundingClientRect();
+    if (Box) SetSpot({ Top: Box.bottom + 8, Right: Math.max(16, window.innerWidth - Box.right) });
+    SetOpen(true);
+  }
+
+  useEffect(() => {
+    if (!Open) return;
+    function HandleClick(Event: MouseEvent) {
+      if (MenuRef.current && !MenuRef.current.contains(Event.target as Node)) SetOpen(false);
+    }
+    function HandleKey(Event: KeyboardEvent) {
+      if (Event.key === "Escape") SetOpen(false);
+    }
+    function Close() {
+      SetOpen(false);
+    }
+    document.addEventListener("mousedown", HandleClick);
+    document.addEventListener("keydown", HandleKey);
+    window.addEventListener("resize", Close);
+    window.addEventListener("scroll", Close, true);
+    return () => {
+      document.removeEventListener("mousedown", HandleClick);
+      document.removeEventListener("keydown", HandleKey);
+      window.removeEventListener("resize", Close);
+      window.removeEventListener("scroll", Close, true);
+    };
+  }, [Open]);
+
+  async function DownloadPaper(Copy: "paper" | "answers", Colour: boolean) {
+    const Key = `${Copy}-${Colour ? "colour" : "bw"}`;
+    SetBusy(Key);
+    SetProblem(null);
+    try {
+      const Blob = await downloadAssessmentPaper(item.id, Copy, Colour);
+      const Kind = Copy === "answers" ? "Answer Key" : "Question Paper";
+      saveBlob(Blob, `${item.title} - ${Kind}${Colour ? "" : " (Black and White)"}.pdf`);
+      SetOpen(false);
+    } catch (Error) {
+      SetProblem(apiErrorMessage(Error));
+    } finally {
+      SetBusy(null);
+    }
+  }
+
+  const Rows: Array<{ Copy: "paper" | "answers"; Label: string; Helper: string }> = [
+    { Copy: "paper", Label: "Question Paper", Helper: "For students, with the Marks & Progress Report at the end" },
+    { Copy: "answers", Label: "Answer Key", Helper: "Teacher copy, every answer checked before printing" },
+  ];
+
+  return (
+    <div ref={MenuRef} className="relative">
+      <button ref={ButtonRef} type="button" className="math-role-action-button min-h-9 px-4 py-2 text-[13px]" aria-haspopup="menu" aria-expanded={Open} onClick={Toggle}>
+        <Download size={15} />Download PDF
+      </button>
+      {Open ? (
+        <div role="menu" style={Spot ? { top: Spot.Top, right: Spot.Right } : undefined} className="fixed z-50 w-[min(22rem,calc(100vw-2rem))] rounded-[22px] border border-slate-200 bg-white p-3 shadow-[0_18px_48px_rgba(15,23,42,0.18)] dark:border-slate-700 dark:bg-slate-950">
+          <p className="px-1 pb-2 text-xs font-bold text-slate-600 dark:text-slate-300">The published paper, ready to print.</p>
+          <div className="space-y-2">
+            {Rows.map((Row) => (
+              <div key={Row.Copy} className="rounded-2xl border border-slate-100 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/70">
+                <p className="text-sm font-black text-slate-950 dark:text-white">{Row.Label}</p>
+                <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">{Row.Helper}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" role="menuitem" className="math-button-primary min-h-8 px-3 py-1.5 text-xs font-black" disabled={Busy !== null} onClick={() => DownloadPaper(Row.Copy, true)}>
+                    {Busy === `${Row.Copy}-colour` ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}Colour
+                  </button>
+                  <button type="button" role="menuitem" className="math-role-action-button min-h-8 px-3 py-1.5 text-xs" disabled={Busy !== null} onClick={() => DownloadPaper(Row.Copy, false)}>
+                    {Busy === `${Row.Copy}-bw` ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}Black &amp; White
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          {Problem ? <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{Problem}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function AssessmentDetailsWorkspace({ item, onBack, onRefreshBlueprints }: { item: AssessmentBlueprint; onBack: () => void; onRefreshBlueprints: () => void }) {
   const queryClient = useQueryClient();
   const PreviewStateKey = CreatePersistedUiStateKey("admin", "assessment-studio", "blueprint-preview", item.id || item.title);
@@ -830,6 +940,7 @@ function AssessmentDetailsWorkspace({ item, onBack, onRefreshBlueprints }: { ite
             <button type="button" className="math-role-action-button min-h-9 px-4 py-2 text-[13px]" onClick={() => setShowAnswers((current) => !current)}>
               <Eye size={15} />{showAnswers ? "Hide Answers" : "Show Answers"}
             </button>
+            {generatedAssessment?.status === "PUBLISHED" ? <PaperDownloadMenu item={item} /> : null}
             {item.status !== "ARCHIVED" ? (
               <button type="button" className="math-role-action-button min-h-9 px-4 py-2 text-[13px]" onClick={() => generateMutation.mutate()} disabled={generateMutation.isPending || publishMutation.isPending}>
                 <RefreshCw size={15} />Generate Preview
@@ -918,7 +1029,7 @@ function AssessmentOverviewTab({ item }: { item: AssessmentBlueprint }) {
             {entries.map((entry) => (
               <div key={entry.key} className="grid gap-3 px-5 py-3 sm:grid-cols-[72px_1fr_120px_120px] sm:items-center">
                 <span className="rounded-2xl math-admin-studio-chip px-3 py-2 text-center text-xs font-black">{entry.label}</span>
-                <p className="truncate font-black text-slate-950 dark:text-white">{entry.title}</p>
+                <p className="flex min-w-0 flex-wrap items-center gap-2 font-black text-slate-950 dark:text-white"><span className="truncate">{entry.title}</span><SectionMethodTag methods={entry.methods} /></p>
                 <p className="text-sm font-black text-slate-700 dark:text-slate-200">{entry.included ? `${entry.questionCount} Questions` : "Left Out"}</p>
                 <p className="text-sm font-black text-slate-500">{isSectionWise && entry.marksPerQuestion != null ? (entry.included ? `${entry.marksPerQuestion} ${entry.marksPerQuestion === 1 ? "Mark" : "Marks"} Each` : "-") : `${item.totalQuestions ? ((entry.questionCount / item.totalQuestions) * 100).toFixed(1) : "0"}%`}</p>
               </div>
@@ -1139,7 +1250,10 @@ function AssessmentCoverageCheck({ assessment, showAnswers }: { assessment: Asse
           <div className="flex flex-col gap-2 bg-slate-50 px-5 py-4 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="math-block-header"><Hash size={14} />{Group.groupKind === "SECTION" ? `Section ${Group.sectionNumber}` : `Lesson ${Group.lessonNumber}`}</p>
-              <h3 className="text-lg font-black text-slate-950 dark:text-white">{Group.groupKind === "SECTION" ? Group.sectionTitle : Group.lessonTitle}</h3>
+              <h3 className="flex flex-wrap items-center gap-2 text-lg font-black text-slate-950 dark:text-white">
+                {Group.groupKind === "SECTION" ? SectionTitleWithoutMethod(Group.sectionTitle, Group.sectionMethods) : Group.lessonTitle}
+                {Group.groupKind === "SECTION" ? <SectionMethodTag methods={Group.sectionMethods} /> : null}
+              </h3>
             </div>
             <span className="rounded-full math-admin-studio-chip px-3 py-1 text-xs font-black">{Group.questionCount} Questions</span>
           </div>

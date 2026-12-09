@@ -35,6 +35,8 @@ export type AssessmentSectionItem = {
   // 2026-11-02: the whole-number marks each section starts at in the studio
   // (1, or 5 for Skill Stacker / Concept Drill); the admin may change it.
   defaultMarksPerQuestion?: number;
+  // 2026-12-09: the section's method(s), e.g. ["ABACUS"].
+  methods?: string[];
 };
 
 export type AssessmentSectionsForLevelResponse = {
@@ -1019,6 +1021,8 @@ export type AssessmentBlueprintSectionDistribution = {
   sectionKey: string;
   sectionNumber: number | null;
   sectionTitle: string | null;
+  // 2026-12-09: the section's method(s), e.g. ["VISUAL"].
+  methods?: string[];
   questionCount: number;
   displayOrder?: number;
   // 2026-11-02: admin-set whole marks per question, and whether the section
@@ -1258,6 +1262,8 @@ export type AssessmentGeneratedLessonGroup = {
   sectionKey?: string | null;
   sectionNumber?: number | null;
   sectionTitle?: string | null;
+  // 2026-12-09: the section's method(s), e.g. ["ABACUS"].
+  sectionMethods?: string[];
   questionCount: number;
   questions: AssessmentGeneratedQuestion[];
 };
@@ -2946,4 +2952,15 @@ export async function getAnnualCompetitionPracticeReportOverview(): Promise<Annu
     "/admin/annual-competition/practice-reports/overview"
   );
   return data;
+}
+
+
+// The printed paper of a published assessment (2026-12-09): the question
+// paper or the answer key, in colour (the default) or black and white.
+export async function downloadAssessmentPaper(blueprintId: string, copy: "paper" | "answers", colour: boolean) {
+  const { data } = await api.get(`/admin/assessment-blueprints/${encodeURIComponent(blueprintId)}/paper.pdf`, {
+    params: { copy, colour },
+    responseType: "blob",
+  });
+  return data as Blob;
 }
