@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.services.assessment_section_methods import SectionMethods
 from app.core.rounding import round_half_up
 from app.core.errors import api_error
 from app.core.config import (
@@ -2418,6 +2419,8 @@ def assessment_sections_for_level(level_id: str, db: Session = Depends(get_db), 
             "sectionKey": row["key"],
             "sectionNumber": row["number"],
             "sectionTitle": row["title"],
+            # 2026-12-09: the section's method(s), ABACUS / VISUAL.
+            "methods": SectionMethods(level.level_code, row["key"], row["title"]),
             "conceptCount": len(registry_config.get("sectionConceptPools", {}).get(row["key"], [])),
             # 2026-07-23: lets the Blueprint Studio auto-balance the paper to
             # always total 100 marks -- isWeighted sections are worth
@@ -6592,6 +6595,28 @@ def admin_get_generated_assessment(
         "available": assessment is not None,
         "assessment": assessment,
     }
+
+
+@router.get("/assessment-blueprints/{blueprint_id}/paper.pdf")
+def admin_download_assessment_paper(
+    blueprint_id: str,
+    copy: str = "paper",
+    colour: bool = True,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_dep),
+):
+    """The printed paper of a published assessment (2026-12-09): copy=paper
+    for the question paper, copy=answers for the answer key; colour by
+    default, colour=false for black and white. Admins only; read only."""
+    from app.services.assessment_paper_pdf import PublishedPaperPdf
+    from app.services.payments.invoice_pdf import SafeFileName
+
+    Content, FileName = PublishedPaperPdf(db, blueprint_id, Copy=copy, Colour=colour)
+    return Response(
+        content=Content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{SafeFileName(FileName)}"', "Cache-Control": "no-store"},
+    )
 
 
 @router.post("/assessment-blueprints/{blueprint_id}/versions/{version_id}/make-available")

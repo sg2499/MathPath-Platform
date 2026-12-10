@@ -18,3 +18,8 @@ frontend/app/student/competition/dps-leaderboard/page.tsx whitespace=cr-at-eol
 # byte sequences inside them as text whitespace violations (found via
 # PR #518's repository-safety CI failure, 2026-09-07).
 *.pdf binary
+
+# Third-party font licences (2026-12-09, printed assessment papers): kept
+# byte for byte as published, which includes a trailing space and a blank
+# last line, so CI's `git diff --check` must not flag them.
+backend/app/assets/fonts/*.txt -whitespace

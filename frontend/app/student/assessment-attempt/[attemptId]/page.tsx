@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionMethodTag, SectionTitleWithoutMethod } from "@/components/common/SectionMethodTag";
 import { AppShell } from "@/components/common/AppShell";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -369,7 +370,7 @@ export default function StudentAssessmentAttemptPage() {
   const CurrentSection = SectionForQuestion(Sections, CurrentQuestion.questionNumber);
   const SectionHeading = CurrentSection
     ? CurrentSection.title
-      ? `Section ${CurrentSection.sectionNumber}: ${CurrentSection.title}`
+      ? `Section ${CurrentSection.sectionNumber}: ${SectionTitleWithoutMethod(CurrentSection.title, CurrentSection.methods)}`
       : `Section ${CurrentSection.sectionNumber}`
     : "Assessment Question";
   const IsLastQuestion = CurrentIndex >= Questions.length - 1;
@@ -425,7 +426,7 @@ export default function StudentAssessmentAttemptPage() {
           </div>
 
           <div>
-            <div className="math-block-header !mb-2"><Layers3 size={14} /> {SectionHeading}</div>
+            <div className="math-block-header !mb-2 flex-wrap"><Layers3 size={14} /> {SectionHeading} <SectionMethodTag methods={CurrentSection?.methods} /></div>
             <QuestionCard
               key={CurrentQuestion.questionId}
               question={CurrentQuestion}

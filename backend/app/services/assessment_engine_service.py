@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
 from app.services.answer_matching import answers_match
+from app.services.assessment_section_methods import MethodLabel, SectionMethods
 from app.services.student_question_safety import answer_format, student_safe_metadata
 from app.models import (
     AssessmentAssignment,
@@ -1087,6 +1088,7 @@ def VersionPayload(Db: Session, Version: AssessmentVersion, IncludeQuestions: bo
         # generic "groupKind" field, not two entirely separate response
         # shapes.
         Groups: dict[str, dict[str, Any]] = {}
+        PreviewLevelCode = _VersionLevelCode(Db, Version)
         for Row in QuestionRows:
             Metadata = Row.get("metadata") or {}
             SectionKey = Metadata.get("assessmentSectionKey")
@@ -1098,6 +1100,7 @@ def VersionPayload(Db: Session, Version: AssessmentVersion, IncludeQuestions: bo
                         "sectionKey": SectionKey,
                         "sectionNumber": Metadata.get("assessmentSectionNumber"),
                         "sectionTitle": Metadata.get("assessmentSectionTitle"),
+                        "sectionMethods": [],
                         "lessonId": None,
                         "lessonNumber": Metadata.get("assessmentSectionNumber"),
                         "lessonTitle": Metadata.get("assessmentSectionTitle"),
@@ -1120,9 +1123,24 @@ def VersionPayload(Db: Session, Version: AssessmentVersion, IncludeQuestions: bo
                     }
             Groups[GroupKey]["questionCount"] += 1
             Groups[GroupKey]["questions"].append(Row)
+        # 2026-12-09: every section shows its method (ABACUS / VISUAL), looked
+        # up from assessment_section_methods so older papers show it too.
+        for Group in Groups.values():
+            if Group.get("groupKind") == "SECTION":
+                Group["sectionMethods"] = SectionMethods(PreviewLevelCode, Group.get("sectionKey"), Group.get("sectionTitle"), Group["questions"])
         Payload["questions"] = QuestionRows
         Payload["lessonGroups"] = sorted(Groups.values(), key=lambda Item: (Item.get("lessonNumber") or 9999))
     return Payload
+
+
+def _VersionLevelCode(Db: Session, Version: AssessmentVersion | None) -> str:
+    """The level code (IM-L3 ...) of a version's assessment, for the section
+    methods."""
+    if not Version:
+        return ""
+    Blueprint = Db.get(AssessmentBlueprint, Version.blueprint_id)
+    LevelRow = Db.get(Level, Blueprint.level_id) if Blueprint and Blueprint.level_id else None
+    return LevelRow.level_code if LevelRow else ""
 
 
 def BlueprintEngineState(Db: Session, BlueprintId: str) -> dict[str, Any]:
@@ -3076,16 +3094,20 @@ def AssessmentVersionSections(Db: Session, Version: AssessmentVersion | None) ->
         .all()
     )
     Total = len(Questions)
+    LevelCode = _VersionLevelCode(Db, Version)
     Sections: list[dict[str, Any]] = []
+    SectionQuestions: dict[str, list[dict[str, Any]]] = {}
     for Question in Questions:
         Metadata = SafeJson(Question.metadata_json, {}) or {}
         Key = Metadata.get("assessmentSectionKey") or "ALL"
+        SectionQuestions.setdefault(Key, []).append({"metadata": Metadata})
         if not Sections or Sections[-1]["key"] != Key:
             Number = Metadata.get("assessmentSectionNumber")
             Sections.append({
                 "key": Key,
                 "sectionNumber": int(Number) if Number else len(Sections) + 1,
                 "title": AssessmentSectionName(Metadata.get("assessmentSectionTitle")) or None,
+                "rawTitle": Metadata.get("assessmentSectionTitle"),
                 "questionCount": 0,
                 "firstQuestionNumber": Question.question_number,
                 "lastQuestionNumber": Question.question_number,
@@ -3096,6 +3118,11 @@ def AssessmentVersionSections(Db: Session, Version: AssessmentVersion | None) ->
         Section["lastQuestionNumber"] = Question.question_number
         Section["marks"] += float(ResolvedAssessmentQuestionMark(Db, Version, Question, Total) or 0)
     for Section in Sections:
+        # 2026-12-09: the section's method(s), e.g. ["VISUAL"] (see
+        # assessment_section_methods); "method" is the label to show.
+        Methods = SectionMethods(LevelCode, Section["key"], Section.pop("rawTitle", None), SectionQuestions.get(Section["key"]))
+        Section["methods"] = Methods
+        Section["method"] = MethodLabel(Methods) or None
         Marks = Section["marks"]
         Section["marks"] = int(Marks) if float(Marks).is_integer() else round(Marks, 2)
         Section["marksPerQuestion"] = (

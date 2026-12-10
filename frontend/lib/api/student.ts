@@ -189,6 +189,9 @@ export type AssessmentSection = {
   lastQuestionNumber: number;
   marks: number;
   marksPerQuestion: number;
+  // 2026-12-09: the section's method(s), e.g. ["VISUAL"]; "method" is the label.
+  methods?: string[];
+  method?: string | null;
 };
 
 export type StudentAssessmentDetail = {
