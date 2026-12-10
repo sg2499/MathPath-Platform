@@ -215,6 +215,8 @@ export type StudentAssessmentDetail = {
   action: string;
   // The test account (MP-ST-001) may start the assessment again after a result.
   canRetake?: boolean;
+  // 2026-12-09: "PAPER" when written in class; the teacher enters the marks.
+  sittingMode?: "ONLINE" | "PAPER";
   details: {
     questions: number;
     totalMarks: number;

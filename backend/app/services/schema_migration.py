@@ -483,6 +483,26 @@ def ensure_assessment_section_marks_columns() -> None:
                 connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
 
 
+def ensure_assessment_paper_marks_columns() -> None:
+    """2026-12-09: assessments sat on paper in class. See Alembic
+    e4c7a9b2d6f1."""
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    for table, column, ddl in (
+        ("assessment_assignments", "sitting_mode", "VARCHAR(20) NOT NULL DEFAULT 'ONLINE'"),
+        ("assessment_attempts", "sitting_mode", "VARCHAR(20) NOT NULL DEFAULT 'ONLINE'"),
+        ("assessment_attempts", "paper_marks_json", "TEXT"),
+        ("assessment_attempts", "recorded_by_user_id", "VARCHAR"),
+        ("assessment_attempts", "paper_history_json", "TEXT"),
+    ):
+        if table not in tables:
+            continue
+        existing = {item["name"] for item in inspector.get_columns(table)}
+        if column not in existing:
+            with engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+
+
 def ensure_assessment_questions_lesson_id_nullable() -> None:
     """Relax assessment_questions.lesson_id to nullable.
 

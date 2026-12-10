@@ -19,7 +19,8 @@ import {
 import { CompareStudentCodes } from "@/lib/studentSort";
 import { AssessmentScheduleCell } from "@/components/assessments/AssessmentScheduleCell";
 import { CreatePersistedUiStateKey, usePersistentUiState } from "@/lib/persistedUiState";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { PaperMarksDialog } from "@/components/assessments/PaperMarksDialog";
 import {
   AlertTriangle,
   BookOpenCheck,
@@ -27,6 +28,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  ClipboardPen,
   Clock3,
   Eye,
   Search,
@@ -442,6 +444,8 @@ function StatusLabel(Row: TeacherAssessmentRow) {
       ? "Re-Attempt Cleared"
       : "Cleared";
   if (Status === "NEEDS_REATTEMPT") return "Needs Re-Attempt";
+  // 2026-12-09: written on paper in class, the exam is over, no marks yet.
+  if (Row.canEnterPaperMarks) return "Marks Due";
   return AttemptLabel(Row).startsWith("Re-Attempt")
     ? "Re-Attempt Pending"
     : "Pending";
@@ -619,10 +623,12 @@ function GroupTeacherAssessmentRowsByModuleLevel(
 function TeacherAssessmentHierarchyRecords({
   Rows,
   OnOpenAttempt,
+  OnEnterPaperMarks,
   FocusTarget,
 }: {
   Rows: TeacherAssessmentRow[];
   OnOpenAttempt: (Row: TeacherAssessmentRow) => void;
+  OnEnterPaperMarks?: (Row: TeacherAssessmentRow) => void;
   FocusTarget?: AssessmentDeepLinkTarget;
 }) {
   const Groups = GroupTeacherAssessmentRowsByModuleLevel(Rows);
@@ -835,14 +841,26 @@ function TeacherAssessmentHierarchyRecords({
                                         ])}
                                       </div>
                                       <div className="flex justify-start">
-                                        <button
-                                          className="math-role-action-button px-3 py-2 text-xs"
-                                          onClick={() => OnOpenAttempt(Row)}
-                                          title="Open assessment result"
-                                          aria-label="Open assessment result"
-                                        >
-                                          <Eye size={15} /> View
-                                        </button>
+                                        {Row.canEnterPaperMarks && OnEnterPaperMarks ? (
+                                          // 2026-12-09: written on paper in class -- the marks go in here.
+                                          <button
+                                            className="math-button-primary px-3 py-2 text-xs"
+                                            onClick={() => OnEnterPaperMarks(Row)}
+                                            title="Enter the marks from the paper"
+                                            aria-label="Enter the marks from the paper"
+                                          >
+                                            <ClipboardPen size={15} /> Marks
+                                          </button>
+                                        ) : (
+                                          <button
+                                            className="math-role-action-button px-3 py-2 text-xs"
+                                            onClick={() => OnOpenAttempt(Row)}
+                                            title="Open assessment result"
+                                            aria-label="Open assessment result"
+                                          >
+                                            <Eye size={15} /> View
+                                          </button>
+                                        )}
                                       </div>
                                     </div>
                                   );
@@ -867,10 +885,12 @@ function TeacherAssessmentHierarchyRecords({
 function AssessmentRecordTable({
   Rows,
   OnOpenAttempt,
+  OnEnterPaperMarks,
   FocusTarget,
 }: {
   Rows: TeacherAssessmentRow[];
   OnOpenAttempt: (Row: TeacherAssessmentRow) => void;
+  OnEnterPaperMarks?: (Row: TeacherAssessmentRow) => void;
   FocusTarget?: AssessmentDeepLinkTarget;
 }) {
   const TeacherAssessmentStudentStateKey = CreatePersistedUiStateKey("teacher", "assessment-tracker", "students");
@@ -968,6 +988,7 @@ function AssessmentRecordTable({
                 <TeacherAssessmentHierarchyRecords
                   Rows={Student.Rows}
                   OnOpenAttempt={OnOpenAttempt}
+                  OnEnterPaperMarks={OnEnterPaperMarks}
                   FocusTarget={FocusTarget}
                 />
               </div>
@@ -982,6 +1003,8 @@ function AssessmentRecordTable({
 function TeacherAssessmentAssignmentsContent() {
   const Ready = useProtectedPage(["TEACHER"]);
   const Router = useRouter();
+  const QueryClient = useQueryClient();
+  const [PaperMarksFor, SetPaperMarksFor] = useState("");
   const SearchParams = useSearchParams();
   const DeepLinkTarget = useMemo(() => BuildAssessmentDeepLinkTarget(SearchParams), [SearchParams]);
   const TeacherAssessmentStateKey = CreatePersistedUiStateKey("teacher", "assessment-tracker");
@@ -1265,6 +1288,7 @@ function TeacherAssessmentAssignmentsContent() {
         <AssessmentRecordTable
           Rows={VisibleRows}
           FocusTarget={DeepLinkTarget}
+          OnEnterPaperMarks={(Row) => SetPaperMarksFor(String((Row as any).assignmentId || (Row as any).assessmentAssignmentId || ""))}
           OnOpenAttempt={(Row) => {
             const AttemptId = AssessmentAttemptId(Row);
             if (AttemptId) {
@@ -1277,6 +1301,14 @@ function TeacherAssessmentAssignmentsContent() {
           }}
         />
       </section>
+      {PaperMarksFor ? (
+        <PaperMarksDialog
+          AssignmentId={PaperMarksFor}
+          Role="teacher"
+          OnClose={() => SetPaperMarksFor("")}
+          OnSaved={() => QueryClient.invalidateQueries({ queryKey: ["teacher-assessments"] })}
+        />
+      ) : null}
     </AppShell>
   );
 }

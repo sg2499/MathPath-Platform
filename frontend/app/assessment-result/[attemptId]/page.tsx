@@ -12,6 +12,7 @@ import { getStoredUser, getStoredUserForRole, setActiveRole } from "@/lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Award, CheckCircle2, Clock3, FileCheck2, Rocket, ShieldAlert, Sparkles, Target } from "lucide-react";
 import { PremiumResultFeedbackCard } from "@/components/common/PerformanceFeedback";
+import { IsPaperResult, PaperResultPanel, type PaperResultFields } from "@/components/assessments/PaperResultPanel";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 
@@ -42,7 +43,7 @@ type AssessmentRoleResultPayload = {
   submittedAt?: string | null;
   performanceBand?: string | null;
   questionReview?: AssessmentResultQuestion[];
-};
+} & PaperResultFields;
 
 
 function CleanNumber(Value: unknown) {
@@ -258,10 +259,17 @@ function StudentAssessmentResultPageContent() {
               <Metric icon={<Target size={16} />} label="Accuracy" value={`${CleanNumber(Math.min(Math.max(Number(Query.data.accuracyPercentage || 0), 0), 100))}%`} />
               <Metric icon={<CheckCircle2 size={16} />} label="Correct" value={Query.data.correct} />
               <Metric icon={<ShieldAlert size={16} />} label="Wrong" value={Query.data.wrong} />
-              <Metric icon={<Award size={16} />} label="Unanswered" value={Query.data.unanswered} />
-              <Metric icon={<Clock3 size={16} />} label="Completed" value={formatMathPathDateTime(Query.data.completedDate || Query.data.submittedAt)} />
+              {IsPaperResult(Query.data) ? (
+                // 2026-12-09: on paper nothing is left unanswered on the portal.
+                <Metric icon={<Award size={16} />} label="Written" value="On paper" />
+              ) : (
+                <Metric icon={<Award size={16} />} label="Unanswered" value={Query.data.unanswered} />
+              )}
+              <Metric icon={<Clock3 size={16} />} label={IsPaperResult(Query.data) ? "Exam" : "Completed"} value={formatMathPathDateTime(IsPaperResult(Query.data) ? Query.data.attemptDate : Query.data.completedDate || Query.data.submittedAt)} />
             </div>
           </section>
+
+          <PaperResultPanel Result={Query.data} CanCorrect={ReviewViewer === "ADMIN"} InvalidateKeys={[["assessment-result", Params.attemptId]]} />
 
           <AssessmentFeedbackCard Result={Query.data} ForTeacher={ReviewViewer === "TEACHER"} ForAdmin={ReviewViewer === "ADMIN"} />
 
@@ -284,7 +292,9 @@ function StudentAssessmentResultPageContent() {
             </div>
           </div>
 
-          <ResultReviewTabs Questions={ToAssessmentReviewQuestions(Query.data.questionReview as any)} Viewer={ReviewViewer} />
+          {IsPaperResult(Query.data) ? null : (
+            <ResultReviewTabs Questions={ToAssessmentReviewQuestions(Query.data.questionReview as any)} Viewer={ReviewViewer} />
+          )}
         </div>
       ) : null}
     </AppShell>

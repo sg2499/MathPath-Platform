@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { PaperMarksEntry, PaperMarksState } from "@/lib/paperMarks";
 import type { ModuleItem, LevelItem, LessonItem, DpsItem } from "@/types/curriculum";
 import type { AdminPreviewQuestion } from "@/types/question";
 import type { AdminStudent, BulkUploadResult, StudentProfilePayload } from "@/types/student";
@@ -2963,4 +2964,22 @@ export async function downloadAssessmentPaper(blueprintId: string, copy: "paper"
     responseType: "blob",
   });
   return data as Blob;
+}
+
+// 2026-12-09: assessments written on paper in class. An admin can enter the
+// marks for any student, and is the only one who can correct them (with a
+// reason; every correction is kept).
+export async function getAdminPaperMarks(assignmentId: string): Promise<PaperMarksState> {
+  const { data } = await api.get<PaperMarksState>(`/admin/assessment-assignments/${encodeURIComponent(assignmentId)}/paper-marks`);
+  return data;
+}
+
+export async function adminRecordPaperMarks(assignmentId: string, sections: PaperMarksEntry[]): Promise<{ recorded: boolean; message: string }> {
+  const { data } = await api.post(`/admin/assessment-assignments/${encodeURIComponent(assignmentId)}/paper-marks`, { sections });
+  return data;
+}
+
+export async function adminCorrectPaperMarks(attemptId: string, sections: PaperMarksEntry[], reason: string): Promise<{ corrected: boolean; message: string }> {
+  const { data } = await api.post(`/admin/assessment-attempts/${encodeURIComponent(attemptId)}/paper-marks/correct`, { sections, reason });
+  return data;
 }

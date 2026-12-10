@@ -24,6 +24,7 @@ from app.services.assessment_blueprint_service import blueprint_payload, teacher
 from app.services.assessment_engine_service import AvailablePublishedVersions, AssessmentVersionOptionPayload, ExistingAssessmentAssignmentForLevel, AssessmentAssignmentPayload, AssessmentResultPayload, AssessmentProgressionPayload, StudentLevelPromotionPayload, EnsureAssessmentAttemptActiveOrAutoSubmit, IsAssessmentOpenAccessStudent, ParseAssessmentScheduledStartAt, EnsureAssessmentScheduleInFuture
 from app.services.mock_paper_scope import MockPaperCondition
 from app.services.assessment_notification_service import NotifyAssessmentAssignmentsCreated, NotifyAssessmentRescheduled
+from app.services.assessment_paper_marks import EnsureScheduleFits, NormalSittingMode, PaperMarksState, RecordPaperMarks
 from app.services.practice_notification_service import NotifyPracticeAssignmentsCreated
 from app.services.lesson_progress_service import (
     active_reattempt_permission_for_teacher,
@@ -86,10 +87,27 @@ class TeacherAssignAssessmentRequest(BaseModel):
     # time zone it is India time). Required for every student except the
     # test account, which opens straight away when none is given.
     scheduledStartAt: str | None = None
+    # 2026-12-09: ONLINE (on the portal) or PAPER (the printed paper in class;
+    # the teacher enters the marks afterwards). A paper exam already held may
+    # be given a past date.
+    sittingMode: str | None = None
 
 
 class TeacherRescheduleAssessmentRequest(BaseModel):
     scheduledStartAt: str
+
+
+class TeacherSittingModeRequest(BaseModel):
+    sittingMode: str
+
+
+class PaperMarksEntry(BaseModel):
+    sectionNumber: int
+    marks: float
+
+
+class PaperMarksRequest(BaseModel):
+    sections: list[PaperMarksEntry]
 
 
 class AssessmentRemarkRequest(BaseModel):
@@ -2336,9 +2354,10 @@ def teacher_assign_assessment(
     TeacherUser = teacher_user(db, teacher)
     CreatedAssignments = []
     Rejected = []
+    SittingMode = NormalSittingMode(payload.sittingMode)
     ScheduledStartAt = ParseAssessmentScheduledStartAt(payload.scheduledStartAt)
     if ScheduledStartAt:
-        EnsureAssessmentScheduleInFuture(ScheduledStartAt)
+        EnsureScheduleFits(SittingMode, ScheduledStartAt)
 
     for StudentId in payload.studentIds:
         StudentItem = own_students_query(db, teacher, include_demo=True).filter(Student.id == StudentId, Student.is_active == True).first()
@@ -2376,6 +2395,7 @@ def teacher_assign_assessment(
             TestRow.instructions = payload.instructions
             # The test account: no time unless the teacher gives one.
             TestRow.scheduled_start_at = ScheduledStartAt
+            TestRow.sitting_mode = SittingMode
             TestRow.is_active = True
             db.flush()
             CreatedAssignments.append(TestRow.id)
@@ -2426,6 +2446,7 @@ def teacher_assign_assessment(
             max_attempts=1,
             instructions=payload.instructions,
             scheduled_start_at=ScheduledStartAt,
+            sitting_mode=SittingMode,
             is_active=True,
         )
         db.add(AssignmentRow)
@@ -2477,7 +2498,7 @@ def teacher_reschedule_assessment(
     ScheduledStartAt = ParseAssessmentScheduledStartAt(payload.scheduledStartAt)
     if not ScheduledStartAt:
         api_error(422, "ASSESSMENT_SCHEDULE_REQUIRED", "Choose a date and time.")
-    EnsureAssessmentScheduleInFuture(ScheduledStartAt)
+    EnsureScheduleFits(str(AssignmentRow.sitting_mode or "ONLINE").upper(), ScheduledStartAt)
     AssignmentRow.scheduled_start_at = ScheduledStartAt
     TeacherUser = teacher_user(db, teacher)
     NotifyAssessmentRescheduled(db, assignment_id=AssignmentRow.id, actor_user_id=TeacherUser.id if TeacherUser else None)
@@ -2487,6 +2508,75 @@ def teacher_reschedule_assessment(
         "updated": True,
         "message": "Assessment date and time updated.",
         "assignment": AssessmentAssignmentPayload(db, AssignmentRow),
+    }
+
+
+def _OwnAssessmentAssignment(db: Session, teacher: Teacher, assignment_id: str) -> AssessmentAssignment:
+    AssignmentRow = db.get(AssessmentAssignment, assignment_id)
+    if not AssignmentRow or not AssignmentRow.is_active:
+        api_error(404, "ASSESSMENT_ASSIGNMENT_NOT_FOUND", "Assessment assignment not found.")
+    StudentItem = own_students_query(db, teacher, include_demo=True).filter(Student.id == AssignmentRow.student_id).first()
+    if not StudentItem:
+        api_error(403, "ASSESSMENT_ASSIGNMENT_NOT_YOURS", "This student is not assigned to you.")
+    return AssignmentRow
+
+
+@router.patch("/assessment-assignments/{assignment_id}/sitting-mode")
+def teacher_change_assessment_sitting_mode(
+    assignment_id: str,
+    payload: TeacherSittingModeRequest,
+    db: Session = Depends(get_db),
+    teacher: Teacher = Depends(get_current_teacher),
+):
+    """2026-12-09: switch between Online and On Paper until the assessment is
+    started (online) or its marks are entered (paper)."""
+    AssignmentRow = _OwnAssessmentAssignment(db, teacher, assignment_id)
+    Mode = NormalSittingMode(payload.sittingMode)
+    if db.query(AssessmentAttempt.id).filter(AssessmentAttempt.assessment_assignment_id == AssignmentRow.id).first():
+        api_error(409, "ASSESSMENT_ALREADY_STARTED", "This assessment has already been sat, so how it is sat can no longer change.")
+    if Mode == "ONLINE" and AssignmentRow.scheduled_start_at is not None:
+        # Online needs a time still to come; a paper date in the past does not fit.
+        EnsureScheduleFits(Mode, AssignmentRow.scheduled_start_at if AssignmentRow.scheduled_start_at.tzinfo else AssignmentRow.scheduled_start_at.replace(tzinfo=timezone.utc))
+    Changed = str(AssignmentRow.sitting_mode or "ONLINE").upper() != Mode
+    AssignmentRow.sitting_mode = Mode
+    if Changed:
+        # The student hears how it is now written ("written on paper in class
+        # on ..." or the online time); nothing goes for a paper exam already held.
+        TeacherUser = teacher_user(db, teacher)
+        NotifyAssessmentRescheduled(db, assignment_id=AssignmentRow.id, actor_user_id=TeacherUser.id if TeacherUser else None)
+    db.commit()
+    db.refresh(AssignmentRow)
+    return {
+        "updated": True,
+        "message": "The assessment will be written on paper in class." if Mode == "PAPER" else "The assessment will be sat online.",
+        "assignment": AssessmentAssignmentPayload(db, AssignmentRow),
+    }
+
+
+@router.get("/assessment-assignments/{assignment_id}/paper-marks")
+def teacher_paper_marks_state(
+    assignment_id: str,
+    db: Session = Depends(get_db),
+    teacher: Teacher = Depends(get_current_teacher),
+):
+    return PaperMarksState(db, _OwnAssessmentAssignment(db, teacher, assignment_id))
+
+
+@router.post("/assessment-assignments/{assignment_id}/paper-marks")
+def teacher_record_paper_marks(
+    assignment_id: str,
+    payload: PaperMarksRequest,
+    db: Session = Depends(get_db),
+    teacher: Teacher = Depends(get_current_teacher),
+):
+    """2026-12-09: the marks from a paper sat in class. They count as soon as
+    they are saved, exactly like an online result; an admin corrects them."""
+    _OwnAssessmentAssignment(db, teacher, assignment_id)
+    Attempt = RecordPaperMarks(db, assignment_id, [Row.model_dump() for Row in payload.sections], teacher_user(db, teacher))
+    return {
+        "recorded": True,
+        "message": "Marks saved.",
+        "result": AssessmentResultPayload(db, Attempt),
     }
 
 

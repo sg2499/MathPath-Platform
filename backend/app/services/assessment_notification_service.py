@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -36,7 +36,27 @@ def _assessment_time_sentence(assignment: AssessmentAssignment | None) -> str:
     hour = local.hour % 12 or 12
     meridiem = "AM" if local.hour < 12 else "PM"
     when = f"{local.day} {local.strftime('%b %Y')}, {hour}:{local.minute:02d} {meridiem} IST"
+    if _on_paper(assignment):
+        # 2026-12-09: written on paper in class.
+        return f"It is written on paper in class on {when}."
     return f"Your assessment time: {when}. Instructions open 10 minutes before."
+
+
+def _on_paper(assignment: AssessmentAssignment | None) -> bool:
+    return str(getattr(assignment, "sitting_mode", None) or "ONLINE").upper() == "PAPER"
+
+
+def _paper_exam_already_held(assignment: AssessmentAssignment | None) -> bool:
+    """A paper exam put on the portal after it was held, so its marks can be
+    entered: telling the family it is "assigned" for a past date is wrong."""
+    if not _on_paper(assignment):
+        return False
+    start_at = getattr(assignment, "scheduled_start_at", None)
+    if not start_at:
+        return False
+    if start_at.tzinfo is None:
+        start_at = start_at.replace(tzinfo=timezone.utc)
+    return start_at <= datetime.now(timezone.utc)
 
 
 def _student_user(db: Session, student: Student | None) -> User | None:
@@ -148,11 +168,14 @@ def NotifyAssessmentAssignmentsCreated(
     # 2026-12-02 (WhatsApp Release 2): assessment / re-attempt assigned.
     from app.services.whatsapp.learning_events import AssessmentScheduled as WhatsAppAssessmentScheduled
 
-    WhatsAppAssessmentScheduled(db, list(assignment_ids))
+    WhatsAppAssessmentScheduled(db, [Id for Id in assignment_ids if not _paper_exam_already_held(db.get(AssessmentAssignment, Id))])
     for assignment_id in assignment_ids:
         assignment = db.get(AssessmentAssignment, assignment_id)
         context = _assignment_context(db, assignment)
         if not assignment or not context:
+            continue
+        if _paper_exam_already_held(assignment):
+            # The result message follows once the marks are entered.
             continue
         student = context.get("student")
         student_user = context.get("student_user")
@@ -224,8 +247,10 @@ def NotifyAssessmentRescheduled(
     # 2026-12-02 (WhatsApp Release 2): the new date and time go to the parent.
     from app.services.whatsapp.learning_events import AssessmentScheduled as WhatsAppAssessmentScheduled
 
-    WhatsAppAssessmentScheduled(db, [assignment_id])
     assignment = db.get(AssessmentAssignment, assignment_id)
+    if _paper_exam_already_held(assignment):
+        return
+    WhatsAppAssessmentScheduled(db, [assignment_id])
     context = _assignment_context(db, assignment)
     if not assignment or not context:
         return

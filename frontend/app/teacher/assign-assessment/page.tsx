@@ -15,7 +15,8 @@ import {
 } from "@/lib/api/teacher";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ASSESSMENT_INSTRUCTIONS_OPEN_MINUTES_BEFORE, FormatAssessmentSchedule, FromIndiaDateTimeLocal, IndiaDateTimeLocalMin } from "@/lib/assessmentSchedule";
-import { AlertTriangle, CalendarClock, CheckCircle2, FilePenLine, GraduationCap, ListChecks, RotateCcw, Search, ShieldCheck, UserCheck, UsersRound } from "lucide-react";
+import { PAPER_BACKDATE_DAYS } from "@/lib/paperMarks";
+import { AlertTriangle, CalendarClock, CheckCircle2, FilePenLine, FileText, GraduationCap, ListChecks, Monitor, RotateCcw, Search, ShieldCheck, UserCheck, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 function Metric({ label, value, helper, icon }: { label: string; value: string | number; helper?: string; icon?: ReactNode }) {
@@ -174,6 +175,10 @@ export default function TeacherAssignAssessmentPage() {
   // 2026-11-02 (Shailesh): the date and time, in India time. Not remembered
   // between visits on purpose -- a time from last week must never be reused.
   const [ScheduleLocal, SetScheduleLocal] = useState("");
+  // 2026-12-09 (Shailesh): sat online, or written on the printed paper in
+  // class with the teacher entering the marks afterwards. Online is the
+  // default; not remembered between visits, like the time.
+  const [SittingMode, SetSittingMode] = useState<"ONLINE" | "PAPER">("ONLINE");
 
   const OptionsQuery = useQuery({
     queryKey: ["teacher-assign-assessment-options"],
@@ -188,10 +193,12 @@ export default function TeacherAssignAssessmentPage() {
         studentIds: SelectedStudentIds,
         instructions: Instructions.trim() || undefined,
         scheduledStartAt: FromIndiaDateTimeLocal(ScheduleLocal),
+        sittingMode: SittingMode,
       }),
     onSuccess: () => {
       SetSelectedStudentIds([]);
       SetScheduleLocal("");
+      SetSittingMode("ONLINE");
       QueryClient.invalidateQueries({ queryKey: ["teacher-assign-assessment-options"] });
       QueryClient.invalidateQueries({ queryKey: ["teacher-assessments"] });
     },
@@ -291,9 +298,13 @@ export default function TeacherAssignAssessmentPage() {
   const SelectedStudents = Students.filter((Student) => SelectedStudentIds.includes(Student.studentId));
   const ScheduleRequired = SelectedStudents.some((Student) => !Student.testAccount);
   const ScheduleIso = FromIndiaDateTimeLocal(ScheduleLocal);
-  const ScheduleInPast = Boolean(ScheduleIso && new Date(ScheduleIso).getTime() < Date.now() - 60 * 1000);
+  const OnPaper = SittingMode === "PAPER";
+  // A paper exam may already have been held (up to 60 days back), so its
+  // marks can be entered; an online one needs a time still to come.
+  const ScheduleInPast = !OnPaper && Boolean(ScheduleIso && new Date(ScheduleIso).getTime() < Date.now() - 60 * 1000);
+  const ScheduleTooOld = OnPaper && Boolean(ScheduleIso && new Date(ScheduleIso).getTime() < Date.now() - PAPER_BACKDATE_DAYS * 24 * 60 * 60 * 1000);
   const ScheduleMissing = ScheduleRequired && !ScheduleIso;
-  const ScheduleBlocked = ScheduleMissing || ScheduleInPast;
+  const ScheduleBlocked = ScheduleMissing || ScheduleInPast || ScheduleTooOld;
 
   function ToggleStudent(StudentId: string) {
     SetSelectedStudentIds((Current) =>
@@ -412,7 +423,7 @@ export default function TeacherAssignAssessmentPage() {
                   <button type="button" className="math-role-action-button px-4 py-2" onClick={SelectAllAssignable} disabled={!SelectedAssessment || !AssignableStudents.length}>
                     <UsersRound size={16} /> Select Eligible
                   </button>
-                  <button type="button" className="math-button-primary px-4 py-2" onClick={() => AssignMutation.mutate()} disabled={!SelectedAssessmentVersionId || !SelectedStudentIds.length || ScheduleBlocked || AssignMutation.isPending} title={ScheduleMissing ? "Set the assessment date and time first" : ScheduleInPast ? "Choose a date and time that has not passed yet" : undefined}>
+                  <button type="button" className="math-button-primary px-4 py-2" onClick={() => AssignMutation.mutate()} disabled={!SelectedAssessmentVersionId || !SelectedStudentIds.length || ScheduleBlocked || AssignMutation.isPending} title={ScheduleMissing ? "Set the assessment date and time first" : ScheduleInPast ? "Choose a date and time that has not passed yet" : ScheduleTooOld ? `A paper exam can be put on the portal up to ${PAPER_BACKDATE_DAYS} days after it was held` : undefined}>
                     <UserCheck size={16} /> Assign Assessment
                   </button>
                 </div>
@@ -427,20 +438,48 @@ export default function TeacherAssignAssessmentPage() {
 
               <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
               <div className="rounded-[24px] bg-slate-50 p-4 dark:bg-slate-900/70">
-                <label className="te-mini-label flex items-center gap-2" htmlFor="assessment-schedule">
-                  <CalendarClock size={14} /> Assessment Date &amp; Time
+                <p className="te-mini-label">How It Is Written</p>
+                <div className="mp-sitting-toggle mt-3" role="radiogroup" aria-label="How the assessment is written">
+                  {([
+                    ["ONLINE", "Online", "On the portal", Monitor],
+                    ["PAPER", "On Paper", "In class; you enter the marks", FileText],
+                  ] as const).map(([Value, Label, Helper, Icon]) => (
+                    <button
+                      key={Value}
+                      type="button"
+                      role="radio"
+                      aria-checked={SittingMode === Value}
+                      className={`mp-sitting-option ${SittingMode === Value ? "is-selected" : ""}`}
+                      onClick={() => SetSittingMode(Value)}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-black">{Label}</span>
+                        <span className="block text-[11px] font-bold opacity-75">{Helper}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <label className="te-mini-label mt-4 flex items-center gap-2" htmlFor="assessment-schedule">
+                  <CalendarClock size={14} /> {OnPaper ? "Exam Date & Time" : "Assessment Date & Time"}
                 </label>
                 <input
                   id="assessment-schedule"
                   type="datetime-local"
                   className="math-input mt-3"
                   value={ScheduleLocal}
-                  min={IndiaDateTimeLocalMin()}
+                  min={OnPaper ? undefined : IndiaDateTimeLocalMin()}
                   onChange={(Event) => SetScheduleLocal(Event.target.value)}
                 />
                 <p className={`mt-2 text-xs font-bold ${ScheduleBlocked && SelectedStudentIds.length ? "text-rose-700 dark:text-rose-300" : "text-slate-500 dark:text-slate-400"}`}>
                   {ScheduleInPast
                     ? "This time has passed. Choose a later one."
+                    : ScheduleTooOld
+                    ? `A paper exam can be put on the portal up to ${PAPER_BACKDATE_DAYS} days after it was held.`
+                    : OnPaper
+                    ? ScheduleIso
+                      ? `Written in class on ${FormatAssessmentSchedule(ScheduleIso)}. Enter the marks from Assessments once it is over.`
+                      : "Required. The date and time of the exam in class. It can be one already held."
                     : ScheduleIso
                       ? `Instructions open ${ASSESSMENT_INSTRUCTIONS_OPEN_MINUTES_BEFORE} minutes before; Start opens at ${FormatAssessmentSchedule(ScheduleIso)}.`
                       : ScheduleRequired

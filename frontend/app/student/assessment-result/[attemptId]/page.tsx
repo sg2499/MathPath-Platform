@@ -13,6 +13,7 @@ import { getAssessmentAttemptResult } from "@/lib/api/student";
 import { useQuery } from "@tanstack/react-query";
 import { Award, CheckCircle2, Clock3, Rocket, ShieldAlert, Sparkles, Target, ClipboardCheck } from "lucide-react";
 import { PremiumResultFeedbackCard } from "@/components/common/PerformanceFeedback";
+import { IsPaperResult, PaperResultPanel } from "@/components/assessments/PaperResultPanel";
 import { RewardEarnedModal, type RewardBreakdown } from "@/components/gamification/RewardEarnedModal";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -241,10 +242,16 @@ export default function StudentAssessmentResultPage() {
               <Metric icon={<Target size={16} />} label="Accuracy" value={`${CleanNumber(Math.min(Math.max(Number(Query.data.accuracyPercentage || 0), 0), 100))}%`} />
               <Metric icon={<CheckCircle2 size={16} />} label="Correct" value={Query.data.correct} />
               <Metric icon={<ShieldAlert size={16} />} label="Wrong" value={Query.data.wrong} />
-              <Metric icon={<Award size={16} />} label="Unanswered" value={Query.data.unanswered} />
-              <Metric icon={<Clock3 size={16} />} label="Completion Date" value={formatMathPathDateTime(Query.data.completedDate || Query.data.submittedAt)} />
+              {IsPaperResult(Query.data as any) ? (
+                <Metric icon={<Award size={16} />} label="Written" value="On paper" />
+              ) : (
+                <Metric icon={<Award size={16} />} label="Unanswered" value={Query.data.unanswered} />
+              )}
+              <Metric icon={<Clock3 size={16} />} label={IsPaperResult(Query.data as any) ? "Exam Date" : "Completion Date"} value={formatMathPathDateTime(IsPaperResult(Query.data as any) ? (Query.data as any).attemptDate : Query.data.completedDate || Query.data.submittedAt)} />
             </div>
           </section>
+
+          <PaperResultPanel Result={Query.data as any} />
 
           <AssessmentFeedbackCard Result={Query.data} />
 
@@ -260,7 +267,9 @@ export default function StudentAssessmentResultPage() {
             ) : null}
           </div>
 
-          <ResultReviewTabs Questions={ToAssessmentReviewQuestions(Query.data.questionReview as any)} Viewer="STUDENT" />
+          {IsPaperResult(Query.data as any) ? null : (
+            <ResultReviewTabs Questions={ToAssessmentReviewQuestions(Query.data.questionReview as any)} Viewer="STUDENT" />
+          )}
         </div>
       ) : null}
       </AppShell>
