@@ -6,6 +6,7 @@ import { BackButton } from "@/components/student/BackButton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { ResultSummary } from "@/components/student/ResultSummary";
+import { BrainSmartCard } from "@/components/brainSmart/BrainSmartCard";
 import { RewardEarnedModal, type RewardBreakdown } from "@/components/gamification/RewardEarnedModal";
 import { getBadgeVisualConfig } from "@/lib/gamification/badgeVisuals";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
@@ -212,6 +213,9 @@ export default function ResultPage() {
         <div className="space-y-6">
           <BackButton href="/student/dashboard" label="Back To Dashboard" className="!mb-0" />
           <ResultSummary result={query.data} showStudentActions />
+
+          {/* 2026-12-11: this DPS's Brain Smart round, when it has one. */}
+          <BrainSmartCard AttemptId={String(query.data.attemptId)} />
 
           <div className="flex flex-wrap items-center gap-3 px-2 sm:px-0">
             <div className="math-badge border-emerald-200 bg-emerald-50 text-emerald-700">

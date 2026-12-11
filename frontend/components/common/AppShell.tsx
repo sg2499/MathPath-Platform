@@ -41,6 +41,7 @@ import {
   BarChart3,
   Boxes,
   BookOpen,
+  Brain,
   Cake,
   BookOpenCheck,
   ChevronDown,
@@ -875,6 +876,12 @@ export function AppShell({
           href: "/student/practice",
           icon: BookOpen,
           tooltip: "Open assigned practice sheets",
+        },
+        {
+          label: "Brain Smart",
+          href: "/student/brain-smart",
+          icon: Brain,
+          tooltip: "Short timed challenges after each DPS",
         },
         {
           label: "DPS Leaderboard",

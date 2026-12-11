@@ -1,0 +1,340 @@
+"use client";
+
+// One Brain Smart round, full screen (the client's responses, 26 Nov 2026).
+// Before Start: the instructions, with everything loaded (C5). Start asks the
+// server, which sets the round's start a moment ahead and keeps the deadline;
+// the page runs on the server's clock, so a reload or a wrong device clock
+// never adds time (C8). No pause. Answers open only in the Answer phase and
+// are saved as they are given; when time runs out the last saved answers are
+// marked, Submit or not (C4). Then: the score, the child's answer, the right
+// answer and the explanation (C6). Play Again is practice and never counts.
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Brain, CheckCircle2, Clock3, Loader2, RotateCcw, Sparkles, XCircle } from "lucide-react";
+import { apiErrorMessage } from "@/lib/api";
+import {
+  finishBrainSmart,
+  getBrainSmartActivity,
+  getBrainSmartResult,
+  saveBrainSmartResponses,
+  startBrainSmart,
+  type BrainSmartResult,
+  type BrainSmartRoundStart,
+} from "@/lib/api/brainSmart";
+import { LoadBrainSmartEngine, ServerOffsetMs, type BrainSmartEngine } from "@/lib/brainSmart/engine";
+import { AnswerControls, AnswerText } from "@/components/brainSmart/AnswerControls";
+
+type StageName = "intro" | "playing" | "finishing" | "result";
+
+export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
+  const QueryClient = useQueryClient();
+  const Activity = useQuery({ queryKey: ["brain-smart-activity", AssignmentId], queryFn: () => getBrainSmartActivity(AssignmentId) });
+  const [Engine, SetEngine] = useState<BrainSmartEngine | null>(null);
+  const [EngineError, SetEngineError] = useState<string | null>(null);
+  const [Stage_, SetStage] = useState<StageName>("intro");
+  const [Round, SetRound] = useState<BrainSmartRoundStart | null>(null);
+  const [Result, SetResult] = useState<BrainSmartResult | null>(null);
+  const [Error_, SetError] = useState<string | null>(null);
+  const [Starting, SetStarting] = useState(false);
+  const [Phase, SetPhase] = useState<string>("ready");
+  const [PhaseText, SetPhaseText] = useState<string>("Get ready");
+  const [Values, SetValues] = useState<Record<string, unknown>>({});
+  const [SaveState, SetSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const CanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const OffsetRef = useRef(0);
+  const ValuesRef = useRef<Record<string, unknown>>({});
+  const FinishedRef = useRef(false);
+  const SaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    LoadBrainSmartEngine().then(SetEngine, (Problem) => SetEngineError(String(Problem?.message || Problem)));
+  }, []);
+
+  // A round already marked: show its result.
+  const ScoredAttemptId = Activity.data?.scoredAttemptId;
+  useEffect(() => {
+    if (Stage_ === "intro" && ScoredAttemptId && !Result) {
+      getBrainSmartResult(ScoredAttemptId).then((Data) => {
+        SetResult(Data);
+        SetStage("result");
+      }, () => undefined);
+    }
+  }, [ScoredAttemptId, Stage_, Result]);
+
+  const Challenge = Round?.challenge || Result?.challenge || null;
+  const StartsAt = Round ? Date.parse(Round.startsAt) : 0;
+  const ServerNow = () => Date.now() + OffsetRef.current;
+
+  const Finish = useCallback(async () => {
+    if (!Round || FinishedRef.current) return;
+    FinishedRef.current = true;
+    SetStage("finishing");
+    if (SaveTimer.current) clearTimeout(SaveTimer.current);
+    try {
+      const Data = await finishBrainSmart(Round.attemptId, Clean(ValuesRef.current));
+      SetResult(Data);
+      SetStage("result");
+      QueryClient.invalidateQueries({ queryKey: ["brain-smart-activity", AssignmentId] });
+      QueryClient.invalidateQueries({ queryKey: ["brain-smart-lessons"] });
+    } catch (Problem) {
+      SetError(apiErrorMessage(Problem));
+      SetStage("result");
+    }
+  }, [Round, AssignmentId, QueryClient]);
+
+  // The drawing loop, on the server's clock.
+  useEffect(() => {
+    if (!Round || !Engine || !CanvasRef.current || (Stage_ !== "playing" && Stage_ !== "finishing")) return;
+    const Canvas = CanvasRef.current;
+    const Context = Canvas.getContext("2d");
+    if (!Context) return;
+    let Frame = 0;
+    const Size = () => {
+      const Ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const Rect = Canvas.getBoundingClientRect();
+      const Width = Math.max(1, Math.round(Rect.width * Ratio));
+      const Height = Math.max(1, Math.round(Rect.height * Ratio));
+      if (Canvas.width !== Width || Canvas.height !== Height) {
+        Canvas.width = Width;
+        Canvas.height = Height;
+      }
+    };
+    const Tick = () => {
+      Size();
+      const Ms = Math.min(Round.challenge.duration_ms, Math.max(0, ServerNow() - StartsAt));
+      const Current = Engine.draw.render(Context, Round.challenge, Ms, Engine.logo);
+      SetPhase((Before) => (Before === Current.name ? Before : Current.name));
+      SetPhaseText((Before) => (Before === Current.label ? Before : Current.label));
+      if (Current.name === "done" || Ms >= Round.challenge.response_window.end_ms) {
+        Finish();
+      }
+      if (Ms < Round.challenge.duration_ms) Frame = requestAnimationFrame(Tick);
+    };
+    Frame = requestAnimationFrame(Tick);
+    return () => cancelAnimationFrame(Frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Round, Engine, Stage_, Finish, StartsAt]);
+
+  // The last frame stays on screen with the result.
+  useEffect(() => {
+    if (Stage_ !== "result" || !Engine || !CanvasRef.current || !Challenge) return;
+    const Canvas = CanvasRef.current;
+    const Context = Canvas.getContext("2d");
+    if (!Context) return;
+    const Ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const Rect = Canvas.getBoundingClientRect();
+    Canvas.width = Math.max(1, Math.round(Rect.width * Ratio));
+    Canvas.height = Math.max(1, Math.round(Rect.height * Ratio));
+    Engine.draw.render(Context, Challenge, Challenge.duration_ms, Engine.logo);
+  }, [Stage_, Engine, Challenge]);
+
+  async function Start(Kind: "SCORED" | "PRACTICE") {
+    SetStarting(true);
+    SetError(null);
+    try {
+      const Sent = Date.now();
+      const Data = await startBrainSmart(AssignmentId, Kind);
+      OffsetRef.current = ServerOffsetMs(Data.serverNow, Sent, Date.now());
+      FinishedRef.current = false;
+      ValuesRef.current = {};
+      SetValues({});
+      SetSaveState("idle");
+      SetResult(null);
+      SetRound(Data);
+      SetPhase("ready");
+      SetStage("playing");
+    } catch (Problem) {
+      SetError(apiErrorMessage(Problem));
+      Activity.refetch();
+    } finally {
+      SetStarting(false);
+    }
+  }
+
+  function Change(FieldId: string, Value: unknown) {
+    const Next = { ...ValuesRef.current, [FieldId]: Value };
+    ValuesRef.current = Next;
+    SetValues(Next);
+    if (!Round || FinishedRef.current) return;
+    if (SaveTimer.current) clearTimeout(SaveTimer.current);
+    SaveTimer.current = setTimeout(() => {
+      SetSaveState("saving");
+      saveBrainSmartResponses(Round.attemptId, Clean(ValuesRef.current)).then(
+        (Data) => SetSaveState(Data.saved ? "saved" : "error"),
+        () => SetSaveState("error"),
+      );
+    }, 250);
+  }
+
+  const Answering = Stage_ === "playing" && Phase === "answer";
+  const Complete = useMemo(() => (Challenge ? Challenge.fields.every((Field) => Values[Field.id] !== null && Values[Field.id] !== undefined) : false), [Challenge, Values]);
+  const Data = Activity.data;
+
+  if (Activity.isLoading) {
+    return <Stage><div className="mp-bs-loading"><Loader2 className="animate-spin" size={20} /> Loading Brain Smart…</div></Stage>;
+  }
+  if (Activity.error || !Data) {
+    return (
+      <Stage>
+        <div className="mp-bs-panel">
+          <p className="mp-bs-error">{apiErrorMessage(Activity.error)}</p>
+          <Link href="/student/brain-smart" className="math-button-secondary mt-4 inline-flex"><ArrowLeft size={16} /> Brain Smart</Link>
+        </div>
+      </Stage>
+    );
+  }
+
+  const Interrupted = Data.status === "INTERRUPTED" || Data.status === "IN_PROGRESS";
+
+  return (
+    <Stage>
+      <div className="mp-bs-layout">
+        <div className="mp-bs-screen">
+          {Stage_ === "intro" ? (
+            <div className="mp-bs-cover">
+              <img src="/brain-smart/mathpath-logo.png" alt="MathPath" className="mp-bs-cover-logo" />
+              <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> MathPath Brain Smart</p>
+              <h1 className="mp-bs-cover-title">{Data.title}</h1>
+              {Data.skill ? <p className="mp-bs-skill">{Data.skill}</p> : null}
+            </div>
+          ) : (
+            <canvas ref={CanvasRef} className="mp-bs-canvas" aria-label={`${Challenge?.title || "Brain Smart"} challenge`} />
+          )}
+        </div>
+
+        <aside className="mp-bs-panel" aria-live="polite">
+          {Stage_ === "intro" ? (
+            <>
+              <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Data.levelCode} · Lesson {Data.lessonNumber} · after DPS {Data.dpsNumber}</p>
+              <h2 className="mp-bs-title">{Data.title}</h2>
+              {Data.intro ? <p className="mp-bs-intro">{Data.intro}</p> : null}
+              <ul className="mp-bs-rules">
+                <li><Clock3 size={15} aria-hidden="true" /> About {Data.durationSeconds} seconds, with no pause.</li>
+                <li><Sparkles size={15} aria-hidden="true" /> Watch first. Your answer buttons appear when it says Answer.</li>
+              </ul>
+              {Interrupted && Data.status !== "DONE" ? (
+                <p className="mp-bs-note">Your last try stopped before it finished. You can start again once; this new round is the one that counts.</p>
+              ) : null}
+              {Data.status === "PAUSED" ? <p className="mp-bs-note">Brain Smart is paused for this level.</p> : null}
+              {Error_ ? <p className="mp-bs-error">{Error_}</p> : null}
+              {EngineError ? <p className="mp-bs-error">The challenge could not load. Check your connection and refresh the page.</p> : null}
+              <div className="mp-bs-actions">
+                <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
+                {Data.status !== "PAUSED" && Data.status !== "DONE" ? (
+                  <button type="button" className="math-button-primary" disabled={!Engine || Starting} onClick={() => Start("SCORED")}>
+                    {Starting || !Engine ? <Loader2 size={16} className="animate-spin" /> : <Brain size={16} />}
+                    {Interrupted ? "Start Again" : "Start"}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+
+          {(Stage_ === "playing" || Stage_ === "finishing") && Challenge ? (
+            <>
+              <div className="mp-bs-panel-head">
+                <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Round?.kind === "PRACTICE" ? "Practice round" : "Brain Smart"}</p>
+                <span className={`mp-bs-phase mp-bs-phase-${Phase}`}>{PhaseText}</span>
+              </div>
+              {Answering || Stage_ === "finishing" ? (
+                <form
+                  onSubmit={(Event) => {
+                    Event.preventDefault();
+                    if (Complete) Finish();
+                  }}
+                >
+                  <AnswerControls Challenge={Challenge} Engine={Engine} Active={Answering} Values={Values} OnChange={Change} />
+                  <div className="mp-bs-actions">
+                    <span className="mp-bs-save">{SaveState === "saving" ? "Saving…" : SaveState === "saved" ? "Saved" : SaveState === "error" ? "Not saved yet" : ""}</span>
+                    <button type="submit" className="math-button-primary" disabled={!Answering || !Complete}>
+                      {Stage_ === "finishing" ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                      Submit
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <p className="mp-bs-wait">{Phase === "ready" ? "Get ready…" : Phase === "mask" ? "Keep it in mind…" : Phase === "solve" ? "Work it out…" : "Watch carefully. The answers come next."}</p>
+              )}
+            </>
+          ) : null}
+
+          {Stage_ === "result" ? (
+            <ResultPanel
+              Result={Result}
+              Problem={Error_}
+              CanPractice={Boolean(Data.scoredAttemptId) || Result?.kind === "SCORED"}
+              Starting={Starting}
+              OnPractice={() => Start("PRACTICE")}
+            />
+          ) : null}
+        </aside>
+      </div>
+    </Stage>
+  );
+}
+
+// Full screen, above the portal's header and menus: nothing to tap away to
+// mid-round (no pause, C5).
+function Stage({ children }: { children: ReactNode }) {
+  const [Mounted, SetMounted] = useState(false);
+  useEffect(() => SetMounted(true), []);
+  if (!Mounted) return null;
+  return createPortal(<div className="mp-bs-stage">{children}</div>, document.body);
+}
+
+function Clean(Values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(Values).filter(([, Value]) => Value !== null && Value !== undefined));
+}
+
+function ResultPanel({ Result, Problem, CanPractice, Starting, OnPractice }: { Result: BrainSmartResult | null; Problem: string | null; CanPractice: boolean; Starting: boolean; OnPractice: () => void }) {
+  if (!Result) {
+    return (
+      <>
+        <p className="mp-bs-error">{Problem || "This round has no result."}</p>
+        <div className="mp-bs-actions"><Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Brain Smart</Link></div>
+      </>
+    );
+  }
+  const Full = Result.points >= Result.maxPoints;
+  return (
+    <>
+      <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Result.kind === "PRACTICE" ? "Practice round: not counted" : "Brain Smart result"}</p>
+      <h2 className="mp-bs-title">{Result.title}</h2>
+      <div className={`mp-bs-score ${Full ? "is-full" : ""}`}>
+        <span className="mp-bs-score-value">{Result.points}<small> / {Result.maxPoints}</small></span>
+        <span>{Full ? "All correct" : Result.points > 0 ? "Some correct" : "Not this time"}{Result.finishReason === "TIME_UP" ? " · time ran out" : ""}</span>
+      </div>
+      <ul className="mp-bs-answers">
+        {Result.fields.map(({ field, given, correct, right }) => (
+          <li key={field.id} className={right ? "is-right" : "is-wrong"}>
+            <p className="mp-bs-answer-prompt">{field.prompt}</p>
+            <p className="mp-bs-answer-row">
+              {right ? <CheckCircle2 size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}
+              <span><b>Your answer:</b> {AnswerText(field, given)}</span>
+            </p>
+            {!right ? (
+              <p className="mp-bs-answer-row is-correct">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span><b>Correct answer:</b> {AnswerText(field, field.type === "short_text" && Array.isArray(correct) ? correct[0] : correct)}</span>
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {Result.feedback ? <p className="mp-bs-feedback">{Result.feedback}</p> : null}
+      {Problem ? <p className="mp-bs-error">{Problem}</p> : null}
+      <div className="mp-bs-actions">
+        <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
+        {CanPractice ? (
+          <button type="button" className="math-button-primary" disabled={Starting} onClick={OnPractice}>
+            {Starting ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />} Play Again
+          </button>
+        ) : null}
+      </div>
+      {CanPractice ? <p className="mp-bs-hint mt-3 text-right">Playing again is practice. Your first score stays.</p> : null}
+    </>
+  );
+}

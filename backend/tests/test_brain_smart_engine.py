@@ -321,3 +321,14 @@ def test_first_submission_picks_the_earliest(db):
     assert assignments.FirstSubmissions(db, W["asha"].id)[Dps1.id][0] == Earlier.id
     assert Later.id != Earlier.id
     assert assignments.FirstSubmissions(db, W["asha"].id, []) == {}
+
+
+def test_the_browser_copy_of_the_drawing_code_is_the_pack_unchanged():
+    """frontend/public/brain-smart holds the pack's drawing code for the
+    browser; it must stay byte for byte the pack's own."""
+    Pack = Path(__file__).resolve().parents[1] / "brain_smart" / "lesson_bank"
+    Public = Path(__file__).resolve().parents[2] / "frontend" / "public" / "brain-smart"
+    if not Public.is_dir():
+        pytest.skip("frontend not checked out")
+    for Name in ("challenges.js", "draw.js", "worksheet-draw.js", "mathpath-logo.png"):
+        assert (Public / Name).read_bytes() == (Pack / Name).read_bytes(), Name

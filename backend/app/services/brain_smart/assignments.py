@@ -89,6 +89,9 @@ def _Freeze(Db: Session, StudentItem: Student, LevelItem: Level, LessonItem: Les
         return None
     ExtraWatch, ExtraAnswer = settings.ExtraTime(Db, LevelItem.id)
     Public = ApplyExtraTime(content.PublicData(Item), ExtraWatch, ExtraAnswer)
+    # The challenge's header names the student's own level ("BM-L1 / LESSON 3"),
+    # not the content band it was drawn from (B3, B4). Display only.
+    Public["level"] = LevelItem.level_code
     Window = Public.get("response_window") or {"start_ms": Item.window_start_ms, "end_ms": Item.window_end_ms}
     Row = BrainSmartAssignment(
         student_id=StudentItem.id,
