@@ -26,13 +26,15 @@ NOW = datetime(2026, 12, 11, 6, 0, tzinfo=timezone.utc)
 
 def test_marking_matches_the_pack_on_every_activity():
     """The pack's own score() produced these points for every activity of
-    Lessons 1-40 at all 11 levels: the right answer, wrong ones, partial
-    two-part answers, empty, and answers of the wrong type."""
+    Lessons 1-40 at every level: the right answer, wrong ones, partial
+    two-part answers, empty, answers of the wrong type, and for typed answers
+    every variant, case and punctuation, the letter alone and near misses."""
     Cases = json.loads(FIXTURE.read_text())["cases"]
     assert len(Cases) > 9000
-    Disagree = [Case["id"] for Case in Cases if grading.Score({"fields": Case["key"]}, Case["responses"]) != Case["points"]]
+    Disagree = [Case["id"] for Case in Cases if grading.Score({"fields": Case["key"], "text_fields": Case.get("text_fields") or []}, Case["responses"]) != Case["points"]]
     assert Disagree == []
     assert {Case["points"] for Case in Cases} == {0, 1, 2}
+    assert any(Case.get("text_fields") for Case in Cases)  # typed answers are covered too
 
 
 @pytest.mark.parametrize("Key,Response,Points", [
@@ -119,24 +121,36 @@ def db():
             os.remove(PathName)
 
 
-def test_v1_imports_once_all_pending_and_keys_stay_out_of_public(db):
+def test_v2_imports_once_all_pending_and_keys_stay_out_of_public(db):
     content.ensure_brain_smart_content(db)
     content.ensure_brain_smart_content(db)
     assert db.query(BrainSmartContentVersion).count() == 1
+    Version = db.query(BrainSmartContentVersion).one()
+    assert Version.version == "v2" and Version.schema_version == 4
     Items = db.query(BrainSmartItem).all()
-    assert len(Items) == 11 * 40 * 5
+    assert len(Items) == 12 * 40 * 5  # 11 levels and Bloomers, Lessons 1-40
     assert {Item.review_status for Item in Items} == {"PENDING"}
-    assert {Item.band for Item in Items} == set(levels.BANDS) - {"BLM"}  # the v1 pack has no Bloomers profile
-    assert levels.BandsWithContent(db) == [Band for Band in levels.BANDS if Band != "BLM"]
+    assert {Item.band for Item in Items} == set(levels.BANDS)
+    assert levels.BandsWithContent(db) == list(levels.BANDS)
+    Typed = 0
     for Item in Items:
         Public = json.loads(Item.public_json)
-        assert "key" not in Public
+        assert "key" not in Public and "text_fields" not in Public and "accepted_answers" not in Public
         Key = json.loads(Item.key_json)
         assert Key["fields"] and Key["max_points"] == Item.max_points
         assert Item.window_start_ms < Item.window_end_ms <= Item.duration_ms
-    # Lessons 1-4 are exactly the pack's 220 shipped activities.
-    Shipped = db.query(BrainSmartItem).filter(BrainSmartItem.lesson_number <= 4).count()
-    assert Shipped == 220
+        if Key.get("text_fields"):
+            Typed += 1
+            assert all(isinstance(Answer, str) for Answer in Key["fields"]["answer"])
+    assert Typed > 100
+    # Lessons 1-4: the 240 activities of the pack's ready-made set.
+    assert db.query(BrainSmartItem).filter(BrainSmartItem.lesson_number <= 4).count() == 240
+    # The A-Z quiz is in each lesson's knowledge slot, and MM-2 starts again
+    # at A in Master lesson 16.
+    Mm2 = db.query(BrainSmartItem).filter_by(band="MM-2", lesson_number=16).all()
+    assert any(Row.challenge_id.endswith(":az1-A") for Row in Mm2)
+    Pl2 = db.query(BrainSmartItem).filter_by(band="PL-2", lesson_number=2).all()
+    assert any(Row.challenge_id.endswith(":az1-B") for Row in Pl2)
 
 
 def test_newest_approved_version_wins_and_pending_never_shows(db, tmp_path, monkeypatch):
@@ -147,7 +161,7 @@ def test_newest_approved_version_wins_and_pending_never_shows(db, tmp_path, monk
     db.commit()
     assert content.ApprovedItem(db, "PL-2", 7, 3).id == V1.id
     # A second version of the same slot, approved, wins for new assignments.
-    V2 = BrainSmartItem(version="v2", band="PL-2", lesson_number=7, sheet=3, challenge_id="bs4:PL-2:7:sheet3:x", title="New",
+    V2 = BrainSmartItem(version="v3", band="PL-2", lesson_number=7, sheet=3, challenge_id="bs4:PL-2:7:sheet3:x", title="New",
                         duration_ms=20000, window_start_ms=9000, window_end_ms=19000, max_points=1,
                         public_json="{}", key_json='{"fields":{"answer":"A"}}', review_status="APPROVED")
     db.add(V2)
@@ -248,7 +262,7 @@ def test_unlocks_on_first_submission_only_frozen_and_nothing_scored(db):
     assert Row.band == "PL-2" and Row.unlocked_by_attempt_id == First.id
     assert assignments._Aware(Row.unlocked_at) == NOW
     Item = db.query(BrainSmartItem).filter_by(band="PL-2", lesson_number=7, sheet=3).one()
-    assert Row.challenge_id == Item.challenge_id and Row.key_json == Item.key_json and Row.version == "v1"
+    assert Row.challenge_id == Item.challenge_id and Row.key_json == Item.key_json and Row.version == "v2"
     assert db.query(BrainSmartAttempt).count() == 0  # availability only
     # Asking again makes nothing new.
     assert [R.id for R in assignments.EnsureAssignments(db, W["asha"])] == [Row.id]

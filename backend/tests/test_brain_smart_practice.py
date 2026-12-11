@@ -68,19 +68,19 @@ def _Folder(Root: Path, Version: str, Band: str = "PL-2") -> Path:
 @pytest.fixture()
 def world(db, tmp_path):
     W = _World(db)
-    content.ImportVersion(db, _Folder(tmp_path, "v2"))
+    content.ImportVersion(db, _Folder(tmp_path, "v8"))
     W["admin"] = User(full_name="Admin", email="admin@t.local", password_hash="x", role="ADMIN")
     db.add(W["admin"])
     db.commit()
     return W
 
 
-def _ApproveAll(db, W, Version="v2"):
+def _ApproveAll(db, W, Version="v8"):
     return practice.Review(db, W["admin"], "APPROVED", Version=Version, Band="PL-2")
 
 
 def test_import_is_pending_and_keys_stay_out_of_what_students_see(db, world):
-    Rows = db.query(BrainSmartPracticeItem).all()
+    Rows = db.query(BrainSmartPracticeItem).filter_by(version="v8").all()
     assert len(Rows) == 3 and {Row.review_status for Row in Rows} == {"PENDING"}
     for Row in Rows:
         Public = json.loads(Row.public_json)
@@ -137,17 +137,17 @@ def test_void_needs_a_reason_and_approve_all_skips_void(db, world, tmp_path):
     assert practice.Review(db, W["admin"], "VOID", Note="Wrong picture", ItemIds=[Item.id]) == {"changed": 1}
     assert _ApproveAll(db, W) == {"changed": 2}
     assert [Set["code"] for Set in practice.Library(db, W["asha"])["sets"]] == ["AZ"]
-    Listing = practice.ReviewList(db, None, "PL-2")
-    assert Listing["version"] == "v2" and len(Listing["items"]) == 3
+    Listing = practice.ReviewList(db, "v8", "PL-2")
+    assert Listing["version"] == "v8" and len(Listing["items"]) == 3
     assert {Row["code"]: Row["reviewStatus"] for Row in Listing["items"]}["sci:1"] == "VOID"
     assert Listing["items"][0]["answers"] and Listing["items"][0]["hint"]
     # A newer version: the student keeps seeing v2 until v3 is approved.
-    content.ImportVersion(db, _Folder(tmp_path / "next", "v3"))
-    assert practice.ReviewList(db, None, "PL-2")["version"] == "v3"
+    content.ImportVersion(db, _Folder(tmp_path / "next", "v9"))
+    assert practice.ReviewList(db, None, "PL-2")["version"] == "v9"
     assert len(practice.Library(db, W["asha"])["sets"][0]["items"]) == 2
-    _ApproveAll(db, W, "v3")
+    _ApproveAll(db, W, "v9")
     Row = practice._Item(db, W["asha"], "sci:1")
-    assert Row.version == "v3"
+    assert Row.version == "v9"
 
 
 def test_deleting_a_student_or_user_clears_practice(db, world):
@@ -157,7 +157,7 @@ def test_deleting_a_student_or_user_clears_practice(db, world):
     cleanup.ForgetUser(db, world["admin"].id)
     db.commit()
     assert db.query(BrainSmartPracticeAnswer).count() == 0
-    assert {Row.reviewed_by_user_id for Row in db.query(BrainSmartPracticeItem).all()} == {None}
+    assert {Row.reviewed_by_user_id for Row in db.query(BrainSmartPracticeItem).filter_by(version="v8").all()} == {None}
 
 
 def test_routes(db, world):
@@ -172,8 +172,8 @@ def test_routes(db, world):
         assert Student_.get("/api/admin/brain-smart/practice", params={"band": "PL-2"}).status_code == 403
         app.dependency_overrides[get_current_user] = lambda: world["admin"]
         Admin = TestClient(app)
-        assert len(Admin.get("/api/admin/brain-smart/practice", params={"band": "PL-2"}).json()["items"]) == 3
-        assert Admin.post("/api/admin/brain-smart/practice/review", json={"status": "PENDING", "version": "v2", "band": "PL-2"}).json() == {"changed": 3}
+        assert len(Admin.get("/api/admin/brain-smart/practice", params={"band": "PL-2", "version": "v8"}).json()["items"]) == 3
+        assert Admin.post("/api/admin/brain-smart/practice/review", json={"status": "PENDING", "version": "v8", "band": "PL-2"}).json() == {"changed": 3}
         assert Admin.get("/api/student/brain-smart/practice").status_code == 403
     finally:
         app.dependency_overrides.clear()
@@ -198,30 +198,27 @@ def test_bloomers_is_its_own_band(db):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
-def test_the_export_writes_a_practice_library_from_a_pack(db, tmp_path):
-    Pack = tmp_path / "pack"
-    shutil.copytree(BACKEND / "brain_smart" / "lesson_bank", Pack)
-    (Pack / "az-pl2.json").write_text(json.dumps({"questions": [
-        {"id": "az:PL-2:A", "level": "PL-2", "letter": "A", "prompt": "A is for?", "answer_type": "single_choice",
-         "options": [{"id": "a", "label": "Apple"}, {"id": "b", "label": "Ball"}], "accepted_answers": "a",
-         "hint": "A fruit.", "explanation": "Apple starts with A.", "topic": "Food", "skill": "recall"},
-        {"id": "sci:PL-2:1", "level": "PL-2", "prompt": "Ice is water that is?", "answer_type": "short_text",
-         "accepted_answers": ["frozen", "solid"], "hint": "Very cold.", "explanation": "Ice is frozen water.", "topic": "Science"},
-    ]}))
+def test_the_export_writes_the_packs_practice_library(db, tmp_path):
+    """The pack's own practiceLibrary(): all 26 A-Z questions of every level
+    and the science sets, with nothing but the questions in what students
+    get, and the answers, hints and explanations in the key files."""
     Out = tmp_path / "out"
-    subprocess.run(["node", str(BACKEND / "brain_smart" / "export_content.cjs"), "--pack", str(Pack), "--out", str(Out),
-                    "--version", "v7", "--lessons", "1:1"], check=True, capture_output=True, cwd=BACKEND)
+    subprocess.run(["node", str(BACKEND / "brain_smart" / "export_content.cjs"), "--out", str(Out), "--version", "v7", "--lessons", "1:1"],
+                   check=True, capture_output=True, cwd=BACKEND)
     Meta = json.loads((Out / "v7" / "version.json").read_text())
-    assert Meta["practice_bands"] == ["PL-2"]
-    Public = (Out / "v7" / "practice" / "PL-2.json").read_text()
-    for Word in ("accepted_answers", "frozen", "A fruit.", "explanation"):
-        assert Word not in Public
+    assert set(Meta["practice_bands"]) == set(levels.BANDS) and Meta["pack_version"] == "bs4-2026-12-11"
+    for Band in Meta["practice_bands"]:
+        Public = (Out / "v7" / "practice" / f"{Band}.json").read_text()
+        for Word in ('"accepted_answers"', '"hint"', '"explanation"', '"text_fields"'):
+            assert Word not in Public, (Band, Word)
+        Sets = {Set["code"]: len(Set["items"]) for Set in json.loads(Public)["sets"]}
+        assert Sets["AZ"] == 26 and Sets.get("SCIENCE", 20) == 20
     content.ImportVersion(db, Out / "v7")
-    Rows = {Row.item_code: Row for Row in db.query(BrainSmartPracticeItem).all()}
-    assert {Rows[Code].set_code for Code in Rows} == {"AZ", "SCIENCE"}
-    Key = json.loads(Rows["sci:PL-2:1"].key_json)
-    assert Key["fields"] == {"answer": ["frozen", "solid"]} and Key["hint"] == "Very cold."
-
+    Rows = {Row.item_code: Row for Row in db.query(BrainSmartPracticeItem).filter_by(version="v7").all()}
+    assert len(Rows) == 12 * 26 + 7 * 20
+    Key = json.loads(Rows["az1:PL-2:B"].key_json)
+    assert Key["fields"] == {"answer": ["banana", "bananas"]} and Key["text_fields"] == ["answer"] and Key["hint"]
+    assert json.loads(Rows["az1:PL-2:B"].public_json)["fields"][0]["starts_with"] == "B"
 
 def _Vectors():
     """The pack's short-answer test vectors, once we have them: either the
@@ -235,12 +232,35 @@ def _Vectors():
     return Data.get("vectors", []) if isinstance(Data, dict) else Data
 
 
-@pytest.mark.skipif(not _Vectors(), reason="The pack's short-answer vectors are not here yet")
+@pytest.mark.skipif(not _Vectors(), reason="The pack's short-answer vectors are not here")
 def test_short_answers_match_the_packs_vectors():
+    """The pack's reference/short-text-vectors.json (kept in tests/fixtures):
+    our marking gives exactly the pack's expected points on every vector."""
     Wrong = []
     for Vector in _Vectors():
         Accepted = Vector["accepted"] if isinstance(Vector["accepted"], list) else [Vector["accepted"]]
-        Got = bool(grading.Score({"fields": {"answer": Accepted}}, {"answer": Vector["given"]}, {"answer": "short_text"}))
-        if Got != bool(Vector["right"]):
-            Wrong.append((Accepted, Vector["given"], Vector["right"]))
-    assert not Wrong, Wrong
+        Given = Vector.get("response", Vector.get("given"))
+        Expected = Vector["expected_points"] if "expected_points" in Vector else int(bool(Vector["right"]))
+        Got = grading.Score({"fields": {"answer": Accepted}, "text_fields": ["answer"]}, {"answer": Given})
+        if Got != Expected:
+            Wrong.append((Accepted, Given, Expected))
+    assert len(_Vectors()) > 2000 and not Wrong, Wrong[:10]
+
+
+def test_review_register_lists_every_item_with_its_review(db, world):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.models.brain_smart import BrainSmartItem
+    from app.services.brain_smart import admin, reports
+    Item = db.query(BrainSmartItem).filter_by(version="v2", band="PL-2", lesson_number=2).filter(BrainSmartItem.challenge_id.like("%az1-B")).one()
+    admin.Review(db, world["admin"], "APPROVED", None, [Item.id])
+    _ApproveAll(db, world)
+    Book = load_workbook(BytesIO(reports.BuildRegister(db, "v2")), read_only=True)
+    Activities = list(Book["Activities"].iter_rows(values_only=True))
+    assert len(Activities) == 1 + 12 * 40 * 5
+    Row = next(Row for Row in Activities if Row[4] == Item.challenge_id)
+    assert Row[8] == "banana / bananas" and Row[9] == "Approved" and Row[10] == "Admin" and Row[11] is not None
+    Practice = list(Book["Practice"].iter_rows(values_only=True))
+    assert len(Practice) == 1 + 12 * 26 + 7 * 20 and all(Row[9] == "Waiting" for Row in Practice[1:])
+    Synthetic = list(load_workbook(BytesIO(reports.BuildRegister(db, "v8")), read_only=True)["Practice"].iter_rows(values_only=True))
+    assert len(Synthetic) == 4 and {Row[9] for Row in Synthetic[1:]} == {"Approved"} and {Row[10] for Row in Synthetic[1:]} == {"Admin"}

@@ -237,6 +237,38 @@
       text(ctx,k,x,y,20,k==="S"||k==="F"?white:deep,{weight:850});
     }
   }
+  // The A-Z and science quiz (schema 4): the starting letter as a big tile
+  // (only when the question shows it), the question's picture, the topic.
+  function letterTile(ctx,c,value,x,y,size){
+    const [bg,accent,deep]=palette(c);
+    rr(ctx,x-size/2+6,y-size/2+8,size,size,size*.2,accent);
+    rr(ctx,x-size/2,y-size/2,size,size,size*.2,deep,deep,3);
+    rr(ctx,x-size/2+10,y-size/2+10,size-20,size-20,size*.16,null,white,2);
+    text(ctx,value,x,y+size*.03,size*.62,white,{weight:850});
+  }
+  function quizCard(ctx,c,s,b){
+    const [bg,accent,deep]=palette(c);
+    const cap=s.caption?32:0;
+    if(s.caption)caption(ctx,c,s.caption,b.x+b.w/2,b.y+15,b.w);
+    const top=b.y+cap,h=b.h-cap,cy=top+h/2;
+    const size=Math.min(h-22,b.w*.4,250);
+    const parts=[s.letter?"letter":null,s.picture?"picture":null].filter(Boolean);
+    if(!parts.length){
+      rr(ctx,b.x+b.w/2-size/2,cy-size/2,size,size,size*.2,bg,accent,3);
+      emoji(ctx,c.quiz&&c.quiz.kind==="science"?"🔬":"💡",b.x+b.w/2,cy,size*.48);
+      return;
+    }
+    const gap=Math.min(46,b.w*.08);
+    const total=parts.length*size+(parts.length-1)*gap;
+    parts.forEach((part,i)=>{
+      const x=b.x+b.w/2-total/2+size/2+i*(size+gap);
+      if(part==="letter")letterTile(ctx,c,s.letter,x,cy,size);
+      else{
+        rr(ctx,x-size/2,cy-size/2,size,size,size*.2,white,accent,3);
+        emoji(ctx,s.picture.emoji,x,cy,size*.56);
+      }
+    });
+  }
   function paintScene(ctx,c,s,b,t,watch){
     if(!s)return;
     switch(s.type){
@@ -256,6 +288,7 @@
       case "balance":scale(ctx,c,s,b);break;
       case "table":table(ctx,c,s,b);break;
       case "network":network(ctx,c,s,b);break;
+      case "letter":quizCard(ctx,c,s,b);break;
     }
   }
   function optionArt(ctx,c,o,x,y){
@@ -292,6 +325,12 @@
     if(field.type==="integer"){
       rr(ctx,247,y-66,226,132,25,bg,accent,3);
       text(ctx,"?",360,y,71,deep,{weight:850});
+    }else if(field.type==="short_text"){
+      // A typing box with one plain writing line: no dashes, so nothing hints
+      // at the length, and no letter in front, so the whole word is typed
+      // (the letter tile above already shows the starting letter).
+      rr(ctx,100,y-58,520,116,24,white,accent,3);
+      line(ctx,148,y+26,572,y+26,accent,5);
     }else{
       const size=Math.min(62,520/field.length-8);
       for(let i=0;i<field.length;i++){

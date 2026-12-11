@@ -140,19 +140,33 @@ function TokenField({ Field, Value, Active, Challenge, Engine, OnChange }: { Fie
   );
 }
 
+// A typed answer (the pack's short_text): letters, digits, spaces, hyphens and
+// apostrophes, at most max_length. The child types the whole answer; when the
+// question shows its starting letter, the placeholder says so.
+const TEXT_NOT_ALLOWED = /[^\p{L}\p{N} '’-]/gu;
 function TextField({ Field, Value, Active, OnChange }: { Field: BrainSmartField; Value: string | null; Active: boolean; OnChange: (Value: string | null) => void }) {
+  const Start = Field.starts_with;
   return (
-    <input
-      className="mp-bs-text"
-      value={Value || ""}
-      disabled={!Active}
-      maxLength={Field.max_length || 40}
-      autoComplete="off"
-      autoCapitalize="none"
-      spellCheck={false}
-      aria-label={Field.prompt}
-      onChange={(Event) => OnChange(Event.target.value.trim() ? Event.target.value : null)}
-    />
+    <div className="mp-bs-text-row">
+      <input
+        className="mp-bs-text"
+        value={Value || ""}
+        disabled={!Active}
+        maxLength={Field.max_length || 30}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        placeholder={Start ? `Type the whole word (starts with ${Start})` : "Type your answer"}
+        aria-label={Start ? `${Field.prompt} (starts with ${Start})` : Field.prompt}
+        onKeyDown={(Event) => { if (Event.key === "Enter") Event.preventDefault(); }}
+        onChange={(Event) => {
+          const Text = Event.target.value.replace(TEXT_NOT_ALLOWED, "");
+          OnChange(Text.trim() ? Text : null);
+        }}
+      />
+    </div>
   );
 }
 

@@ -79,7 +79,7 @@ def test_detail_shows_every_dps_and_the_round_answers(db, world):
     assert Round["counted"]["points"] == 0 and Round["counted"]["feedback"]
     assert all(not Field["right"] and Field["correct"] is not None for Field in Round["counted"]["fields"])
     assert "challenge" not in Round["counted"]
-    assert (Round["version"], Round["band"], Round["dpsNumber"]) == ("v1", "PL-2", 2)
+    assert (Round["version"], Round["band"], Round["dpsNumber"]) == ("v2", "PL-2", 2)
     assert [A["kind"] for A in Round["attempts"]] == ["SCORED"]
 
 

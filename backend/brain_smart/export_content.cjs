@@ -160,7 +160,20 @@ function setOf(item) {
 }
 
 function practiceItem(item) {
-  if (item.fields && item.key) return item; // already in the activity shape
+  // A schema 4 pack builds the question exactly as it builds an A-Z activity
+  // (picture options, starting letter, typed-answer key fields).
+  if (typeof bank.quizChallenge === "function") {
+    const kind = String(item.id).startsWith("sci") ? "science" : "az";
+    const ch = bank.quizChallenge(item, kind);
+    const data = {
+      id: item.id, level: item.level, letter: item.letter || null, display_letter: Boolean(item.display_letter),
+      prompt: item.prompt, topic: item.topic || null, skill: item.skill || null, region: item.region || null,
+      image: item.image || null, ...(ch.options ? { options: ch.options } : {}), fields: ch.fields,
+    };
+    const key = { fields: ch.correct, hint: item.hint || null, explanation: item.explanation || null, max_points: ch.fields.length };
+    if (ch.textFields) key.text_fields = ch.textFields;
+    return { data, key };
+  }
   const type = item.answer_type || (item.options ? "single_choice" : "short_text");
   const field = { id: "answer", type, prompt: item.prompt };
   if (type === "single_choice") field.options = (item.options || []).map((o) => ({ id: String(o.id), label: String(o.label) }));
@@ -197,6 +210,7 @@ function exportPractice(root, files) {
     for (const word of KEY_ONLY) {
       if (built.data[word] !== undefined) throw new Error("practice answer leaked into public data: " + raw.id);
     }
+    if (JSON.stringify(built.data).includes('"text_fields"')) throw new Error("practice key leaked into public data: " + raw.id);
     const target = (byBand[band] ||= { sets: {}, keys: {} });
     const bucket = (target.sets[set.code] ||= { code: set.code, title: set.title, items: [] });
     bucket.items.push({ id: raw.id, position: bucket.items.length, label: raw.letter || null, topic: raw.topic || null, skill: raw.skill || null, data: built.data });
@@ -236,11 +250,24 @@ function parityCases(from, to) {
       for (const c of manifest.challenges) {
         const k = key.challenges[c.id];
         const fieldDefs = Object.fromEntries(c.fields.map((f) => [f.id, f]));
-        const right = { ...k.fields };
+        const text = new Set(k.text_fields || []);
+        const right = Object.fromEntries(Object.entries(k.fields).map(([n, e]) => [n, text.has(n) ? e[0] : e]));
         const tries = [right, {}];
         const wrong = {};
         for (const [name, expected] of Object.entries(k.fields)) {
           const def = fieldDefs[name] || {};
+          if (text.has(name)) {
+            // Typed answers: variants, case, spaces, punctuation, a leading
+            // article, the letter alone, empty, and a near miss.
+            wrong[name] = "zzzz";
+            for (const v of expected) tries.push({ ...right, [name]: v });
+            tries.push({ ...right, [name]: "  THE " + expected[0].toUpperCase() + "!  " });
+            tries.push({ ...right, [name]: def.starts_with || expected[0][0] });
+            tries.push({ ...right, [name]: "" });
+            tries.push({ ...right, [name]: expected[0].slice(0, -1) });
+            tries.push({ ...right, [name]: expected });
+            continue;
+          }
           if (Array.isArray(expected)) {
             wrong[name] = expected.slice().reverse();
             tries.push({ ...right, [name]: expected.slice(0, -1) });
@@ -259,7 +286,7 @@ function parityCases(from, to) {
         const names = Object.keys(k.fields);
         if (names.length > 1) tries.push({ [names[0]]: right[names[0]] });
         for (const responses of tries) {
-          cases.push({ id: c.id, key: k.fields, responses, points: classic.score(k, responses) });
+          cases.push({ id: c.id, key: k.fields, ...(k.text_fields ? { text_fields: k.text_fields } : {}), responses, points: classic.score(k, responses) });
         }
       }
     }

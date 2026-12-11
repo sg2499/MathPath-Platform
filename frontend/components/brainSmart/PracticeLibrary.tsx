@@ -138,7 +138,10 @@ function QuestionPanel({ Id, OnNext }: { Id: string; OnNext: () => void }) {
   const Q = Query.data;
   const Fields = Q.question.fields || [];
   const Answered = Fields.every((Field) => Values[Field.id] !== null && Values[Field.id] !== undefined && Values[Field.id] !== "");
-  const Challenge = { ...Q.question, title: Q.label || Q.setTitle, duration_ms: 0, phases: [], response_window: { start_ms: 0, end_ms: 0 } } as unknown as BrainSmartChallenge;
+  // The question is the heading above, so a field that repeats it is labelled
+  // "Your answer" instead.
+  const Shown = Fields.map((Field) => (Field.prompt === Q.question.prompt ? { ...Field, prompt: "Your answer" } : Field));
+  const Challenge = { ...Q.question, fields: Shown, title: Q.label || Q.setTitle, duration_ms: 0, phases: [], response_window: { start_ms: 0, end_ms: 0 } } as unknown as BrainSmartChallenge;
 
   return (
     <article className="mp-bs-pl-question">

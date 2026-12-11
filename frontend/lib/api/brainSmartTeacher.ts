@@ -69,6 +69,7 @@ export type TeacherBrainSmartRoundDetail = {
   intro: string | null;
   version: string;
   challengeId: string;
+  format?: string | null;
   band: string;
   maxPoints: number;
   durationSeconds: number;

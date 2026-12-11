@@ -310,6 +310,17 @@ def admin_brain_smart_report_export(
     )
 
 
+@admin_router.get("/register/export")
+def admin_brain_smart_register_export(version: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    """The review register: every activity and practice question of a content
+    version with its answer and its review (who, when, note)."""
+    return Response(
+        content=reports.BuildRegister(db, version),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="MathPath Brain Smart Review Register.xlsx"', "Cache-Control": "no-store"},
+    )
+
+
 # ---------- teacher -----------------------------------------------------------------
 
 def _OwnStudent(db: Session, teacher: Teacher, student_id: str) -> Student:

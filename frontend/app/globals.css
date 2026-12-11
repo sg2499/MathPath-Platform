@@ -13747,6 +13747,8 @@ html .mp-bs-undo:disabled { opacity: 0.4; }
   background: var(--bs-panel); font-size: 1.2rem; font-weight: 800; color: var(--bs-ink);
 }
 .mp-bs-text:focus { outline: none; border-color: var(--bs-pink); }
+.mp-bs-text-row { display: flex; align-items: stretch; gap: 8px; }
+.mp-bs-text-row .mp-bs-text { flex: 1; min-width: 0; }
 
 /* Result */
 .mp-bs-score {

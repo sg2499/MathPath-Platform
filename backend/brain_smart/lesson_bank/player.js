@@ -59,6 +59,16 @@ function buildEditor(field) {
     group.append(choices);
     return {group,read:()=>inputs.find(input=>input.checked)?.value??null};
   }
+  if (field.type==="short_text") {
+    // Typed answer (schema 4): letters, digits, spaces, hyphen, apostrophe.
+    const input=el("input");
+    Object.assign(input,{type:"text",name:field.id,maxLength:field.max_length||30,autocomplete:"off",autocapitalize:"none",spellcheck:false});
+    input.setAttribute("aria-label",field.prompt);
+    input.placeholder=field.starts_with?"Type the whole word (starts with "+field.starts_with+")":"Type your answer";
+    input.addEventListener("input",()=>{input.value=input.value.replace(/[^\p{L}\p{N} '’-]/gu,"");});
+    group.append(input);
+    return {group,read:()=>input.value.trim()?input.value:null};
+  }
   const chosen=[];
   const slots=el("div","","slots");
   slots.setAttribute("aria-label","Selected order");

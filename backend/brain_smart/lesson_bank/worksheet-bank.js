@@ -1,12 +1,32 @@
 (function(root,factory){
   const node=typeof module==="object"&&module.exports;
-  const api=factory(node?require("./challenges.js"):root.BrainSmart,node?require("./knowledge.js"):root.BrainSmartKnowledge);
+  const api=factory(
+    node?require("./challenges.js"):root.BrainSmart,
+    node?require("./knowledge.js"):root.BrainSmartKnowledge,
+    node?require("./quiz-bank.js"):root.BrainSmartQuiz,
+  );
   if(node)module.exports=api;
   else root.WorksheetBank=api;
-})(globalThis,function(classic,knowledge){
+})(globalThis,function(classic,knowledge,quiz){
   "use strict";
-  const VERSION=3;
-  const {levels,SHAPES,COLOURS,DIRECTIONS,LETTERS}=classic;
+  // Schema 4 (pack bs4-2026-12-11): A-Z quiz in the knowledge slot, science
+  // sets and the practice library, short-text answers, the Bloomers profile
+  // and read-aloud text. Activities that existed in schema 3 keep their IDs
+  // (prefix "bs3"), scenes, options, keys and timings exactly.
+  const VERSION=4;
+  const PACK_VERSION="bs4-2026-12-11";
+  const ID_PREFIX="bs3";
+  const {SHAPES,COLOURS,DIRECTIONS,LETTERS}=classic;
+  // Bloomers (YLM-L0, under 8): YLP's difficulty (index 0) with smaller
+  // counts, picture formats only and longer watch and answer windows. Kept
+  // apart from the shared level list so no other level's index moves.
+  const bloomers={code:"BLM",name:"Bloomers",index:0,cues:2,cueMs:2000,trackSide:2,pieces:3,swaps:1,swapMs:1600,
+    pictures:2,grid:2,spatialSide:2,spatialTiles:3,racers:3,mazeSide:3,mathCards:2,memoryLength:2,colourCount:3,young:true};
+  const YOUNG_STRETCH=1.35;
+  const levels=[...classic.levels,bloomers];
+  const ALPHABET="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const READ_ALOUD=new Set(["BLM","YLP","PL-1"]);
+  const bank=quiz||{az:[],science:[]};
   const range=n=>Array.from({length:n},(_,i)=>i);
   const title=s=>String(s).charAt(0).toUpperCase()+String(s).slice(1);
   const quantise=ms=>Math.round(ms/50)*50;
@@ -732,6 +752,14 @@
       ["signal-flip","label-logic","logic-gate","evidence-lab","which-source"],
       ["double-challenge","paper-fold","route-cost","assumption","earth-clock"],
     ],
+    // Bloomers: picture formats only (counting, picture memory, pattern,
+    // matching, placing); the knowledge slot uses the picture GK banks.
+    BLM:[
+      ["firefly","toy-shelf","colour-train","bridge-builder","animal-homes"],
+      ["animal-tally","picture-partners","shape-fit","fruit-sort","everyday-world"],
+      ["crossing","backpack","colour-train","bridge-builder","sky-explorer"],
+      ["blink-code","spot-swap","shape-fit","fruit-sort","animal-homes"],
+    ],
   };
   const sheetOrder=[[0,1,2,3,4],[2,0,4,1,3],[1,3,0,2,4],[4,0,3,2,1]];
   function schedule(level,ordinal){
@@ -743,15 +771,90 @@
   }
   function addPhases(raw,d){
     const ready=quantise(Math.max(3200,Math.min(5200,raw.intro.length*48)));
-    const phases=[["ready","Get ready",ready],["watch",raw.keep?"Read the clues":"Watch",raw.watchMs||5900]];
+    // Bloomers: longer watch and answer windows (not for the A-Z quiz, which
+    // carries its own timings for each level).
+    const stretch=d.young&&!raw.ownTiming?YOUNG_STRETCH:1;
+    const phases=[["ready","Get ready",ready],["watch",raw.keep?(raw.readLabel||"Read the clues"):"Watch",(raw.watchMs||5900)*stretch]];
     if(raw.conceal)phases.push(["mask","Keep it in mind",1100]);
-    phases.push(["answer","Answer",raw.answerMs||(d.index<3?11300:12800)],["done","Time’s up",1350]);
+    phases.push(["answer","Answer",(raw.answerMs||(d.index<3?11300:12800))*stretch],["done","Time’s up",1350]);
     let duration_ms=0;
     return {phases:phases.map(([name,label,len])=>{
       const start_ms=duration_ms;
       duration_ms+=quantise(len);
       return {name,label,start_ms,end_ms:duration_ms};
     }),get duration_ms(){return duration_ms;}};
+  }
+  // ---------------------------------------------------------------- A-Z quiz
+  // Lesson n of a level takes letter n (A = lesson 1 ... Z = lesson 26) in its
+  // one knowledge slot. bandStart moves letter A to a later lesson: MM-2 inside
+  // MM-L1 is built with {lessonNumber:16, bandStart:16}, so lesson 16 is A.
+  // After Z (and before bandStart) the slot keeps its reviewed GK topic, as in
+  // schema 3, so those activities are unchanged.
+  function letterFor(ordinal,options){
+    const start=options.bandStart===undefined?1:Number(options.bandStart);
+    if(!Number.isSafeInteger(start)||start<1)throw new RangeError("bandStart must be a lesson number from 1.");
+    const n=ordinal-start;
+    return n>=0&&n<26?ALPHABET[n]:null;
+  }
+  const azItems=new Map((bank.az||[]).map(item=>[item.level+":"+item.letter,item]));
+  const azThemes=["sky","mint","sun","rose","plum","aqua","orchid"];
+  function quizAnswer(item){
+    const prompt=item.prompt;
+    if(item.answer_type==="single_choice"){
+      const options=item.options.map(o=>({name:o.label,...(o.emoji?{emoji:o.emoji}:{})}));
+      return {
+        options,
+        fields:[{id:"answer",type:"single_choice",prompt,options:item.options.map(o=>({id:o.id,label:o.label}))}],
+        correct:{answer:item.accepted_answers},
+      };
+    }
+    if(item.answer_type==="integer"){
+      return {fields:[{id:"answer",type:"integer",prompt,min:item.min??0,max:item.max??9999}],correct:{answer:item.accepted_answers}};
+    }
+    const field={id:"answer",type:"short_text",prompt,max_length:30,allowed:"letters, digits, spaces, hyphen, apostrophe"};
+    if(item.display_letter)field.starts_with=item.letter;
+    return {fields:[field],correct:{answer:item.accepted_answers},textFields:["answer"]};
+  }
+  function quizChallenge(item,kind){
+    const letterShown=Boolean(item.display_letter&&item.letter);
+    const typed=item.answer_type==="short_text";
+    const intro=kind==="az"
+      ?(letterShown
+        ?(typed?"Read the question. Type an answer that starts with the letter shown.":"Read the question. The answer starts with the letter shown.")
+        :(typed?"Read the question, then type your answer.":"Read the question, then choose your answer."))
+      :(typed?"Read the science question, then type your answer.":"Read the science question, then choose your answer.");
+    const scene={
+      type:"letter",
+      letter:letterShown?item.letter:null,
+      picture:item.image&&item.image.emoji?{emoji:item.image.emoji}:null,
+      caption:item.topic,
+      hint:"The question stays on screen while you answer.",
+      answerHint:typed?"Type the whole answer in MathPath.":item.answer_type==="integer"?"Enter the number in MathPath.":"Choose A, B, C or D in MathPath.",
+    };
+    const response=quizAnswer(item);
+    return {
+      title:kind==="az"?"A to Z: "+item.letter:"Science Quiz",
+      skill:item.skill,
+      theme:kind==="az"?azThemes[ALPHABET.indexOf(item.letter)%azThemes.length]:"aqua",
+      intro,watchHint:scene.hint,question:item.prompt,scene,...response,feedback:item.explanation,
+      keep:true,ownTiming:true,readLabel:"Read the question",
+      watchMs:item.timing_ms.read_ms,answerMs:item.timing_ms.answer_ms,
+      quiz:{id:item.id,kind,letter:item.letter||null,topic:item.topic,region:item.region},
+    };
+  }
+  // The practice library (optional, never scored): every A-Z question of a
+  // level plus its science set, with hints and explanations (keys stay with
+  // the key data; see export).
+  function practiceLibrary(levelCode){
+    const az=(bank.az||[]).filter(item=>item.level===levelCode).sort((a,b)=>a.letter.localeCompare(b.letter));
+    const science=(bank.science||[]).filter(item=>item.level===levelCode).sort((a,b)=>a.id.localeCompare(b.id));
+    const sets=[];
+    if(az.length)sets.push({code:"AZ",title:"A to Z",items:az});
+    if(science.length)sets.push({code:"SCIENCE",title:"Science: "+science[0].strand,items:science});
+    return {level:levelCode,pack_version:PACK_VERSION,sets};
+  }
+  function quizItem(id){
+    return [...(bank.az||[]),...(bank.science||[])].find(item=>item.id===id)||null;
   }
   function buildLesson(levelCode,lessonId,options={}){
     const level=levels.find(l=>l.code===levelCode);
@@ -763,9 +866,29 @@
     if(!Number.isSafeInteger(ordinal)||ordinal<1||ordinal>100000)throw new RangeError("Enter a lesson number from 1 to 100,000.");
     let classicSet;
     const ids=schedule(levelCode,ordinal);
-    const challenges=ids.map((format,i)=>{
+    // The knowledge slot (exactly one per lesson) takes the lesson's A-Z letter.
+    const slot=ids.findIndex(format=>Boolean(knowledge[format]));
+    const letter=letterFor(ordinal,options);
+    const azItem=letter&&slot>=0?azItems.get(levelCode+":"+letter):null;
+    // A lesson with fewer than five sheets keeps its knowledge slot: if the
+    // slot falls past the last sheet, it moves to the last sheet and that
+    // sheet's activity takes the slot's old place (and is then dropped).
+    const sheets=options.sheets===undefined?ids.length:Number(options.sheets);
+    if(!Number.isSafeInteger(sheets)||sheets<1||sheets>ids.length)throw new RangeError("sheets must be from 1 to "+ids.length+".");
+    const order=ids.map((format,i)=>({format,slot:i===slot}));
+    if(slot>=sheets)[order[slot],order[sheets-1]]=[order[sheets-1],order[slot]];
+    const challenges=order.slice(0,sheets).map(({format,slot:isSlot},i)=>{
       const worksheet=i+1;
-      const id="bs"+VERSION+":"+levelCode+":"+encodeURIComponent(lesson)+":sheet"+worksheet+":"+format;
+      if(isSlot&&azItem){
+        const id="bs"+VERSION+":"+levelCode+":"+encodeURIComponent(lesson)+":sheet"+worksheet+":"+azItem.id.split(":")[0]+"-"+azItem.letter;
+        const raw=quizChallenge(azItem,"az");
+        const {correct,feedback,watchMs,answerMs,conceal,textFields,ownTiming,readLabel,...challenge}=raw;
+        const common={id,format:"az-quiz",worksheet_number:worksheet,index:worksheet,level:levelCode,lesson,lesson_number:ordinal};
+        const key={fields:correct,feedback,max_points:challenge.fields.length};
+        if(textFields)key.text_fields=textFields;
+        return withVoice({...challenge,...addPhases(raw,level),...common,kind:"worksheet-scene",key},levelCode);
+      }
+      const id=ID_PREFIX+":"+levelCode+":"+encodeURIComponent(lesson)+":sheet"+worksheet+":"+format;
       const common={id,format,worksheet_number:worksheet,index:worksheet,level:levelCode,lesson,lesson_number:ordinal};
       const rng=random(id);
       const build=custom[format];
@@ -774,13 +897,25 @@
         classicSet ||= classic.buildLesson(levelCode,lesson);
         const old=classicSet.challenges.find(c=>c.kind===format);
         if(!old)throw new Error("Missing challenge format "+format);
-        return {...old,...common};
+        return withVoice({...old,...common},levelCode);
       }
       const {correct,feedback,watchMs,answerMs,conceal,...challenge}=raw;
-      return {...challenge,...addPhases(raw,level),...common,kind:"worksheet-scene",
-        key:{fields:correct,feedback,max_points:challenge.fields.length}};
+      return withVoice({...challenge,...addPhases(raw,level),...common,kind:"worksheet-scene",
+        key:{fields:correct,feedback,max_points:challenge.fields.length}},levelCode);
     });
-    return {schema_version:VERSION,level:levelCode,lesson,lesson_number:ordinal,worksheets:challenges.length,challenges};
+    return {schema_version:VERSION,pack_version:PACK_VERSION,level:levelCode,lesson,lesson_number:ordinal,
+      ...(options.bandStart!==undefined?{band_start:Number(options.bandStart)}:{}),worksheets:challenges.length,challenges};
+  }
+  // Read-aloud text (F5) for Bloomers, YLP and PL-1: the activity's own
+  // instructions, nothing else, so it never gives an answer, a memory cue or
+  // a colour word to look out for. An A-Z question is itself the instruction
+  // (it stays on screen and holds no answer), so it is read out too; other
+  // formats' questions come after the watch phase and are never read early.
+  // Added last, so the rest of each activity is unchanged.
+  function withVoice(challenge,levelCode){
+    if(!READ_ALOUD.has(levelCode))return challenge;
+    const words=challenge.quiz?challenge.intro+" "+challenge.question:challenge.intro;
+    return {...challenge,spoken_intro:words};
   }
   function forPortal(set){
     return {
@@ -788,10 +923,11 @@
         const {start_ms,end_ms}=data.phases.find(p=>p.name==="answer");
         return {...data,placement:"after_worksheet",response_window:{start_ms,end_ms}};
       })},
-      answer_key:{schema_version:VERSION,level:set.level,lesson:set.lesson,lesson_number:set.lesson_number,
+      answer_key:{schema_version:VERSION,pack_version:PACK_VERSION,level:set.level,lesson:set.lesson,lesson_number:set.lesson_number,
         challenges:Object.fromEntries(set.challenges.map(c=>[c.id,c.key]))},
     };
   }
   const formatCount=new Set(Object.values(rotation).flat(2)).size;
-  return {VERSION,levels,rotation,formatCount,buildLesson,forPortal,score:classic.score,schedule,SHAPES,COLOURS,LETTERS};
+  return {VERSION,PACK_VERSION,levels,rotation,formatCount,buildLesson,forPortal,score:classic.score,normaliseText:classic.normaliseText,
+    schedule,letterFor,practiceLibrary,quizItem,quizChallenge,SHAPES,COLOURS,LETTERS,ALPHABET};
 });

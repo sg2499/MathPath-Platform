@@ -558,14 +558,45 @@
       answer_key:{schema_version:VERSION,level:set.level,lesson:set.lesson,challenges:Object.fromEntries(set.challenges.map(c=>[c.id,c.key]))},
     };
   }
+  // Short-text answers (schema 4). The rule, in order:
+  //  1. accents removed (NFKD, then every combining mark dropped);
+  //  2. lower case;
+  //  3. every character that is not a letter, digit or underscore becomes a
+  //     space (so punctuation, hyphens and apostrophes count as spaces:
+  //     "o'clock" = "o clock", "X-ray" = "x ray");
+  //  4. runs of spaces become one space, and spaces at either end go;
+  //  5. one leading "the ", "a " or "an " is dropped, if anything follows it.
+  // A response matches if it equals any accepted answer after the same rule.
+  // Singular and plural forms match only when both are listed. A response
+  // that is a single character never scores, unless an accepted answer is
+  // itself a single character (so the starting letter alone never scores).
+  function normaliseText(value) {
+    if (typeof value !== "string") return "";
+    let text = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+    text = text.replace(/[^\p{L}\p{N}_\s]/gu, " ").replace(/\s+/g, " ").trim();
+    for (const article of ["the ", "a ", "an "]) {
+      if (text.startsWith(article) && text.length > article.length) { text = text.slice(article.length); break; }
+    }
+    return text;
+  }
+  function textMatches(accepted, actual) {
+    const given = normaliseText(actual);
+    if (!given) return false;
+    const answers = (Array.isArray(accepted) ? accepted : [accepted]).filter(v => typeof v === "string").map(normaliseText);
+    if (given.length === 1 && answers.every(answer => answer.length > 1)) return false;
+    return answers.includes(given);
+  }
   function score(key,responses) {
+    const textFields=new Set(key.text_fields||[]);
     return Object.entries(key.fields).reduce((points,[field,expected])=>{
       const actual=responses[field];
-      const match=Array.isArray(expected)
+      const match=textFields.has(field)
+        ?textMatches(expected,actual)
+        :Array.isArray(expected)
         ?Array.isArray(actual)&&expected.length===actual.length&&expected.every((token,i)=>token===actual[i])
         :expected===actual;
       return points+Number(match);
     },0);
   }
-  return {VERSION,levels,SHAPES,COLOURS,INKS,DIRECTIONS,LETTERS,buildLesson,forPortal,score,transform,SEGMENTS,moveOneStick,equationIsTrue};
+  return {VERSION,levels,SHAPES,COLOURS,INKS,DIRECTIONS,LETTERS,buildLesson,forPortal,score,normaliseText,textMatches,transform,SEGMENTS,moveOneStick,equationIsTrue};
 });

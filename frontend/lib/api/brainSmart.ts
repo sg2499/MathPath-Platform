@@ -49,6 +49,8 @@ export type BrainSmartField = {
   max?: number;
   length?: number;
   max_length?: number;
+  starts_with?: string;
+  allowed?: string;
   options?: { id: string; label: string }[];
   tokens?: { id: string; label: string; art?: string; emoji?: string; shape?: string; colour?: string }[];
 };

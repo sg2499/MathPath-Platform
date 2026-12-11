@@ -34,7 +34,7 @@ def test_overview_lists_mapped_levels_all_off(db, world):
     assert all(not Row["enabled"] for Row in Data["levels"])
     assert [Band["band"] for Band in Codes["MM-L1"]["bands"]] == ["MM-1", "MM-2"]
     assert Codes["PM-L2"]["bands"][0]["approvedSlots"] == 0
-    assert Data["versions"][0]["version"] == "v1" and Data["versions"][0]["pending"] == 2200
+    assert Data["versions"][0]["version"] == "v2" and Data["versions"][0]["pending"] == 2400
     assert {Row["code"] for Row in Data["centres"]} == {"RAJ", "LAK"}
 
 
@@ -62,7 +62,7 @@ def test_extra_time_is_per_level_and_bounded(db, world):
 def test_review_by_lesson_and_level_with_audit(db, world):
     W = world
     Grid = admin.ReviewGrid(db, None, "PL-2")
-    assert Grid["version"] == "v1" and len(Grid["lessons"]) == 40 and Grid["lessons"][0]["pending"] == 5
+    assert Grid["version"] == "v2" and len(Grid["lessons"]) == 40 and Grid["lessons"][0]["pending"] == 5
     Lesson = admin.ReviewLesson(db, None, "PL-2", 7)
     assert [Item["sheet"] for Item in Lesson["items"]] == [1, 2, 3, 4, 5]
     Item = Lesson["items"][0]
@@ -70,19 +70,19 @@ def test_review_by_lesson_and_level_with_audit(db, world):
     # Void one, approve the lesson: the void one stays void.
     assert _Code(lambda: admin.Review(db, W["admin"], "VOID", "", [Item["itemId"]])) == "BRAIN_SMART_VOID_REASON"
     admin.Review(db, W["admin"], "VOID", "Wrong picture on Sheet 1", [Item["itemId"]])
-    Done = admin.Review(db, W["admin"], "APPROVED", None, None, "v1", "PL-2", [7])
+    Done = admin.Review(db, W["admin"], "APPROVED", None, None, "v2", "PL-2", [7])
     assert Done == {"changed": 4, "matched": 4}
     Statuses = {Row["sheet"]: Row["reviewStatus"] for Row in admin.ReviewLesson(db, None, "PL-2", 7)["items"]}
     assert Statuses == {1: "VOID", 2: "APPROVED", 3: "APPROVED", 4: "APPROVED", 5: "APPROVED"}
     Approved = admin.ReviewLesson(db, None, "PL-2", 7)["items"][1]
     assert Approved["reviewedBy"] == "Office Admin" and Approved["reviewedAt"]
     # The whole level.
-    admin.Review(db, W["admin"], "APPROVED", None, None, "v1", "PL-2")
+    admin.Review(db, W["admin"], "APPROVED", None, None, "v2", "PL-2")
     assert db.query(BrainSmartItem).filter_by(band="PL-2", review_status="APPROVED").count() == 199
     assert db.query(BrainSmartAudit).filter_by(action="ITEM_VOIDED").count() == 1
     assert db.query(BrainSmartAudit).filter_by(action="ITEM_APPROVED").count() == 199
     # Approving again changes nothing.
-    assert admin.Review(db, W["admin"], "APPROVED", None, None, "v1", "PL-2")["changed"] == 0
+    assert admin.Review(db, W["admin"], "APPROVED", None, None, "v2", "PL-2")["changed"] == 0
     assert _Code(lambda: admin.Review(db, W["admin"], "MAYBE", None, [Item["itemId"]])) == "BRAIN_SMART_REVIEW_STATUS"
     assert _Code(lambda: admin.Review(db, W["admin"], "APPROVED")) == "BRAIN_SMART_REVIEW_WHAT"
 
@@ -90,7 +90,7 @@ def test_review_by_lesson_and_level_with_audit(db, world):
 def test_a_voided_item_reaches_no_new_student(db, world):
     W = world
     admin.SaveSetting(db, W["pm2"].id, None, True, None, None, W["admin"])
-    admin.Review(db, W["admin"], "APPROVED", None, None, "v1", "PL-2")
+    admin.Review(db, W["admin"], "APPROVED", None, None, "v2", "PL-2")
     Sheet1 = db.query(BrainSmartItem).filter_by(band="PL-2", lesson_number=7, sheet=1).one()
     admin.Review(db, W["admin"], "VOID", "Wrong picture", [Sheet1.id])
     _Submit(db, W["asha"], _Dps(db, W, "PM-L2", 7, 1), NOW)

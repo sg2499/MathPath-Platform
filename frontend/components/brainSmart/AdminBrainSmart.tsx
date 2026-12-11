@@ -20,6 +20,7 @@ import {
   Brain,
   CheckCircle2,
   Clock3,
+  Download,
   Eye,
   Film,
   Layers,
@@ -48,6 +49,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { apiErrorMessage } from "@/lib/api";
 import {
+  downloadBrainSmartRegister,
   getBrainSmartOverview,
   getBrainSmartPreview,
   getBrainSmartReviewGrid,
@@ -60,6 +62,7 @@ import {
   type BrainSmartReviewItem,
   type BrainSmartReviewStatus,
 } from "@/lib/api/brainSmartAdmin";
+import { saveBlob } from "@/lib/api/payments";
 import { Plural } from "@/lib/plural";
 
 type Tab = "results" | "levels" | "review" | "preview" | "videos" | "versions";
@@ -75,6 +78,7 @@ const ANSWER_TEXT: Record<string, string> = {
 
 /** "recipe-recall" → "Recipe recall". */
 function FormatText(Format: string) {
+  if (Format === "az-quiz") return "A to Z quiz";
   const Text = String(Format || "").replace(/[-_]+/g, " ").trim();
   return Text ? Text[0].toUpperCase() + Text.slice(1) : "Activity";
 }
@@ -566,7 +570,7 @@ function ReviewItem({ Item, Busy, OnApprove, OnPending, OnVoid, OnCorrect, OnPre
         <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnVoid}><Ban size={15} /> {Item.reviewStatus === "VOID" ? "Withdraw" : "Void"}</button>
         {Item.reviewStatus !== "PENDING" ? <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnPending}><RotateCcw size={15} /> Back To Waiting</button> : null}
       </div>
-      {HasVideo(Videos.data, Item.band, Item.lessonNumber, Item.sheet) ? <VideoClip Band={Item.band} Lesson={Item.lessonNumber} Sheet={Item.sheet} Label="Watch the pack's video" /> : null}
+      {HasVideo(Videos.data, Item.band, Item.lessonNumber, Item.sheet, Item.format) ? <VideoClip Band={Item.band} Lesson={Item.lessonNumber} Sheet={Item.sheet} Label="Watch the pack's video" /> : null}
     </article>
   );
 }
@@ -644,15 +648,29 @@ function PreviewTab({ onPlay }: { onPlay: (Data: BrainSmartPreview) => void }) {
 
 function VersionsTab() {
   const Overview = useOverview();
+  const [Saving, SetSaving] = useState<string | null>(null);
+  const [Problem, SetProblem] = useState<string | null>(null);
   if (Overview.isLoading) return <LoadingState label="Loading" />;
   if (Overview.error || !Overview.data) return <ErrorState message={apiErrorMessage(Overview.error)} />;
   const Rows = Overview.data.versions;
+  async function Register(Version: string) {
+    SetSaving(Version);
+    SetProblem(null);
+    try {
+      saveBlob(await downloadBrainSmartRegister(Version), `MathPath Brain Smart Review Register ${Version}.xlsx`);
+    } catch (Error_) {
+      SetProblem(apiErrorMessage(Error_));
+    } finally {
+      SetSaving(null);
+    }
+  }
   return (
     <div className="ad-rw-panel">
       <SectionHead
         title="Content Versions"
-        description="Each content pack is imported as a version with every activity waiting for review. New activities come from the newest approved version; an activity a student already has stays as it was given."
+        description="Each content pack is imported as a version with every activity waiting for review. New activities come from the newest approved version; an activity a student already has stays as it was given. The review register lists every activity and practice question of a version with its answer and who approved it, and when."
       />
+      {Problem ? <ErrorState message={Problem} /> : null}
       <div className="overflow-x-auto">
         <table className="ad-cards w-full table-fixed text-left text-sm">
           <thead>
@@ -663,6 +681,7 @@ function VersionsTab() {
               <th className="px-3 py-2">Approved</th>
               <th className="px-3 py-2">Waiting</th>
               <th className="px-3 py-2">Void</th>
+              <th className="px-3 py-2"><span className="sr-only">Review register</span></th>
             </tr>
           </thead>
           <tbody>
@@ -674,6 +693,11 @@ function VersionsTab() {
                 <td data-label="Approved" className="px-3 py-3 font-bold tabular-nums">{Row.approved.toLocaleString("en-IN")}</td>
                 <td data-label="Waiting" className="px-3 py-3 font-bold tabular-nums">{Row.pending.toLocaleString("en-IN")}</td>
                 <td data-label="Void" className="px-3 py-3 font-bold tabular-nums">{Row.void.toLocaleString("en-IN")}</td>
+                <td className="px-3 py-3">
+                  <button type="button" className="math-role-action-button h-9 px-3" disabled={Saving === Row.version} onClick={() => Register(Row.version)}>
+                    {Saving === Row.version ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Review Register
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

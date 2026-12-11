@@ -1,0 +1,139 @@
+{
+  "version": "v2",
+  "schema_version": 4,
+  "pack_version": "bs4-2026-12-11",
+  "program": "MathPath Brain Smart",
+  "pack": "MathPath_Brain_Smart_WhatsApp_Complete (lesson_bank as supplied)",
+  "pack_checksum": "77f149cf28d78e9402534326e35daf9d31b63ee05ed6be1d03af1c9e2c8ea108",
+  "lessons": {
+    "from": 1,
+    "to": 40
+  },
+  "bands": [
+    "YLP",
+    "PL-1",
+    "PL-2",
+    "PL-3",
+    "PL-4",
+    "IM-1",
+    "IM-2",
+    "IM-3",
+    "IM-4",
+    "MM-1",
+    "MM-2",
+    "BLM"
+  ],
+  "practice_bands": [
+    "YLP",
+    "PL-1",
+    "PL-2",
+    "PL-3",
+    "PL-4",
+    "IM-1",
+    "IM-2",
+    "IM-3",
+    "IM-4",
+    "MM-1",
+    "MM-2",
+    "BLM"
+  ],
+  "items": 2400,
+  "files": {
+    "YLP": {
+      "public": "353d7c14abdfb6bafac95987bdc6a8d3c09bd81b5d332016fcb3677b85b76d24",
+      "keys": "e7a93c71fc08631ea6bd6251b9712b01addc61cbf167dfc24e208a6396965087"
+    },
+    "PL-1": {
+      "public": "d880516feb80e5bdc0460693b981e8499d7c01fd302c250dea8712fd2bb99785",
+      "keys": "d1839fe2f97e2786a2a452a17bd51c293661808b528b29ce54e0b91401fa08a4"
+    },
+    "PL-2": {
+      "public": "097a6848d0921c0a7eee48561ee33f171ec9ac16d65c9b91e64d38eabd1887a4",
+      "keys": "4fdc0bfd7e830ab65e65d5ea9ef59c0e71e070d219519f1a6c2175dfa637dcf6"
+    },
+    "PL-3": {
+      "public": "e548b95264f199863de073c1fff3d614747bada12b49db544f2196310d526dde",
+      "keys": "06a19c599e6bd404a160717e1276cbedbe62a33baad3379fd0628846c5877406"
+    },
+    "PL-4": {
+      "public": "b1c1608ef0932d3e7c9e95c5c1bbe2ad3a5f87722eb4a1608b1430eeeebafa08",
+      "keys": "be4aa663e7529e91cdb47ee9c0c0be487c728b4f1725ce625b57d6dd35f7f834"
+    },
+    "IM-1": {
+      "public": "70ec5e4ae98908aaf9b805b59576a2d0bc46139fd4af43c6ebd1f4602e4d98c3",
+      "keys": "8cff091bc33c39ff77b12ba7157f9af0a87f71e9c7e1faf32f8f0ddd81110d57"
+    },
+    "IM-2": {
+      "public": "206650ed8abc7772ebaf4f724ec40cb5c84b006ab0443944aba52e86bc416e8b",
+      "keys": "69eaa42a884dd0cfee90b8b9088488c490fe584a971a52304c7936da08c7e734"
+    },
+    "IM-3": {
+      "public": "7a105d183a683b08f07ea140802593e6311a09ec4b8080733204e9eac2c89d04",
+      "keys": "10b40ebd560c49d4823f4bac412d7a0b97b4e8fa6c1605b7e7bce901db912dff"
+    },
+    "IM-4": {
+      "public": "1ce129f9e43852fe76832008bad68b01b9a1d98c5872f176b1c4cc8fcf048782",
+      "keys": "74fc8ad6c98c6bab7c9b3fc8ac945eed1754f7e099040f58dd21afe32baf035e"
+    },
+    "MM-1": {
+      "public": "b2c6e703ed1ec8e65000e6007166994dfd0e2a6b29f342bc2c0f050b186e00e0",
+      "keys": "85f819e83af9cd241c93dd7b0724769ea57b9781f7c3368b64b09b16760263a0"
+    },
+    "MM-2": {
+      "public": "55a436df322e1fcf5c5994dbf67b58664fe029d3b8d2c273b8acdfba42c983cf",
+      "keys": "97535628cccd05fd0eb195502f7442cda0637da1ac215a575a320e5747a264da"
+    },
+    "BLM": {
+      "public": "222f8f597026c395397c3ab73ba4410713fd9d4507e25390ca3c56ca24d275f7",
+      "keys": "25ee7fab1223b32faa33ff987c56085fc8710e03a29fdb55a901abd9362b77de"
+    },
+    "practice:YLP": {
+      "public": "d72e89cd9165847d314a7487b94e4fd99a43b0f06eed3d399b5a4f9ca5f50e99",
+      "keys": "1a49748cd3c527af33dd91b3111a535887e36557c6e487a0b5569fe87cb4ddd1"
+    },
+    "practice:PL-1": {
+      "public": "ce22b0d8b1cc28166fb591931ce33075a670511f1702d2e9bd179583c6f834d0",
+      "keys": "41ad704d02a62a0f58d328c33f2bf0af1173aaf8f7075aeeb942e10a85ed5659"
+    },
+    "practice:PL-2": {
+      "public": "e7710bb9455ffdfe3128d2a7736dfc460830874b88570909e7903bb6737b40ca",
+      "keys": "ed3e89b862d479f2ebe9b0c41c7c5583a63b76a2f9cdf8bf121429e3f5f00b4c"
+    },
+    "practice:PL-3": {
+      "public": "6926268ed2405f8f32806abd1134cea65c97e9d5b7fc4a36b01580dbe9180bc6",
+      "keys": "8ee6ef1cd2fb73f98abefb7ece8536b0a5e854d98b1cc07360d150aaaddb4bfd"
+    },
+    "practice:PL-4": {
+      "public": "d6cbb31aa4e1b94b4c9f9b238479da23643a5e55820975d31273304ade100828",
+      "keys": "f52d7d275e9a38d47eb57d692266090d1b09237b36b38115eedfe76f9c82c793"
+    },
+    "practice:IM-1": {
+      "public": "618564817c331de44acd6f9378f6c018d60bad847c22d876efbe225fd0697903",
+      "keys": "64a7ce78e79eb84b707b70ab7990cb0871decd15bb7339cb841fcc60e7311793"
+    },
+    "practice:IM-2": {
+      "public": "71439855abbb04efef6360aa54ff14d71757b575f7874a91f918ce5623d734b0",
+      "keys": "2c9437e74ff6cbcbee4b567d3c715e5d8c84c9071a18e3e6006e8f7d212be328"
+    },
+    "practice:IM-3": {
+      "public": "6097e57342399a54bba0e058be6f12e9bf76a727e22e454cc62992083eb2c8b6",
+      "keys": "dc1cecf418def46dcccbc1e25907026cd17cef5ab546f4c24eeb472cbf54a922"
+    },
+    "practice:IM-4": {
+      "public": "c653cf6efc03d01fabf4eb9c3e159f97f7a1147fc6d6f1bc1b39027912b3e9a1",
+      "keys": "9997cb23f9c9405a514bf20e160ce07cbf35fe5d321e3d5eef06d50022c49e1a"
+    },
+    "practice:MM-1": {
+      "public": "784fc8a43abe89ca5dd9aa8500f154636793c05fe6b592f76135475610d8a175",
+      "keys": "b8ffb48406a097183d3a8c265d0361b69b202e1a6ca2b6c9a419883ac3b70912"
+    },
+    "practice:MM-2": {
+      "public": "e38cff25400d8ad1cdb3f0b0cce5e0a6fd09048f695fb0ed588c6214308c8e05",
+      "keys": "f9e8347b59cd54648739a3fcd69550224c7b3b1bb3dd1a290b52f1ae8b1dc0f2"
+    },
+    "practice:BLM": {
+      "public": "db29f3146d2fc538e8efe927ae02c90aaaa8bf22a6c8a97de3c2b38ebde7ec2f",
+      "keys": "6a4df99610177588344d442e7fdbc8c8b83d14d46204d4f316adee87fd646277"
+    }
+  }
+}

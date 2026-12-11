@@ -70,7 +70,7 @@ def test_report_filters_totals_and_status(db, world):
     Asha = next(Row for Row in Data["students"] if Row["studentCode"] == "MP-ST-0201")
     assert (Asha["rounds"], Asha["done"], Asha["points"], Asha["teacher"], Asha["centre"]) == (3, 2, 1.0, "Meera Sen", "Rajarhat")
     Row = next(Row for Row in Data["rounds"] if Row["assignmentId"] == A1.id)
-    assert (Row["status"], Row["points"], Row["version"], Row["band"]) == ("DONE", 1.0, "v1", "PL-2") and Row["challengeId"]
+    assert (Row["status"], Row["points"], Row["version"], Row["band"]) == ("DONE", 1.0, "v2", "PL-2") and Row["challengeId"]
     assert '"correct"' not in json.dumps(Data)
     assert reports.Report(db, Status="DONE")["totals"]["rounds"] == 2
     assert reports.Report(db, Status="NOT_PLAYED")["totals"]["rounds"] == 2
@@ -108,7 +108,7 @@ def test_excel_has_students_and_rounds_with_activity_id_and_version(db, world):
     Header = Rounds[0]
     assert "Activity ID" in Header and "Version" in Header and len(Rounds) == 5
     Done = next(Row for Row in Rounds[1:] if Row[Header.index("Status")] == "Done")
-    assert Done[Header.index("Version")] == "v1" and Done[Header.index("First Score")] == 1
+    assert Done[Header.index("Version")] == "v2" and Done[Header.index("First Score")] == 1
 
 
 def test_parent_summary_only_when_there_is_something(db, world):

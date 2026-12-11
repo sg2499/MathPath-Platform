@@ -190,6 +190,7 @@ def RoundDetail(Db: Session, StudentItem: Student, AssignmentId: str) -> dict[st
         "intro": Public.get("intro"),
         "version": Assignment.version,
         "challengeId": Assignment.challenge_id,
+        "format": Public.get("format"),
         "band": Assignment.band,
         "maxPoints": Assignment.max_points,
         "durationSeconds": round(Assignment.duration_ms / 1000),

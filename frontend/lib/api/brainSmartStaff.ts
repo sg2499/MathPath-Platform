@@ -26,6 +26,8 @@ export async function getNumberQuestVideo(): Promise<Blob> {
   return data;
 }
 
-export function HasVideo(Library: BrainSmartVideoLibrary | undefined, Band: string, Lesson: number, Sheet: number) {
-  return Boolean(Library?.bands[Band]?.some((Clip) => Clip.lesson === Lesson && Clip.sheet === Sheet));
+// A clip belongs to an activity only if its format matches too: when a pack
+// version changes a slot's activity, the old clip is never shown for it.
+export function HasVideo(Library: BrainSmartVideoLibrary | undefined, Band: string, Lesson: number, Sheet: number, Format?: string | null) {
+  return Boolean(Library?.bands[Band]?.some((Clip) => Clip.lesson === Lesson && Clip.sheet === Sheet && (!Format || Clip.format === Format)));
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -218,3 +219,16 @@ def test_spoken_intro_only_for_the_youngest_and_only_when_given():
     assert play.SpokenIntro("PL-1", {"spoken_intro": "Count."}) == "Count."
     assert play.SpokenIntro("PL-2", {"spoken_intro": "Count."}) is None
     assert play.SpokenIntro("YLP", {"intro": "No spoken intro yet."}) is None
+
+
+def test_number_quest_boards_and_taps_match_the_packs_module():
+    """The pack's reference/number-quest-samples.json (kept in tests/fixtures):
+    the server builds the same board from each seed as number-quest.js and,
+    replaying the tap log, gets the same highest number and time."""
+    Samples = json.loads((Path(__file__).parent / "fixtures" / "brain_smart_number_quest_samples.json").read_text())["samples"]
+    assert len(Samples) == 3
+    for Sample in Samples:
+        Board = number_quest.Board(Sample["seed"])
+        assert Board["cells"] == Sample["board"]["cells"], Sample["seed"]
+        Highest, Done, _Kept = number_quest.CheckTaps(Board, Sample["tap_log"], 60_000)
+        assert (Highest, Done) == (Sample["expected"]["highest"], Sample["expected"]["completion_ms"]), Sample["seed"]

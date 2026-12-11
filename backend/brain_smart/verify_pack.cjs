@@ -5,7 +5,7 @@
  * Nothing is written to the repo; the trial export goes to a temp folder.
  *
  * Usage (from backend/):
- *   node brain_smart/verify_pack.cjs --pack /path/to/new/lesson_bank
+ *   node brain_smart/verify_pack.cjs --pack /path/to/new/lesson_bank --base /path/to/previous/lesson_bank
  *
  * Each line is PASS, WARN (ask the pack's author) or FAIL (do not import).
  * Exits 1 when anything fails.
@@ -18,13 +18,13 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { parseArgs } = require("util");
 
-const { values } = parseArgs({ options: { pack: { type: "string" }, lessons: { type: "string", default: "1:40" } } });
-if (!values.pack) {
-  console.error("Usage: node brain_smart/verify_pack.cjs --pack <lesson_bank folder>");
+const { values } = parseArgs({ options: { pack: { type: "string" }, base: { type: "string" }, lessons: { type: "string", default: "1:40" } } });
+if (!values.pack || !values.base) {
+  console.error("Usage: node brain_smart/verify_pack.cjs --pack <new lesson_bank> --base <previous lesson_bank>");
   process.exit(2);
 }
 const PACK = path.resolve(values.pack);
-const OURS = path.join(__dirname, "lesson_bank");
+const OURS = path.resolve(values.base);
 const [FROM, TO] = values.lessons.split(":").map(Number);
 // Activities show a watch hint on screen, so "hint" is only a leak in practice.
 const KEY_WORDS = { public: ["accepted_answers", "answer_key", "explanation"], practice: ["accepted_answers", "answer_key", "explanation", "hint"] };
@@ -51,7 +51,8 @@ if (missing.length) {
   report("FAIL", "Pack files missing: " + missing.join(", "));
   process.exit(1);
 }
-report(files.some((name) => /^changelog/i.test(name)) ? "PASS" : "WARN", "CHANGELOG in the pack");
+const packRoot = path.dirname(PACK);
+report(files.some((name) => /^changelog/i.test(name)) || fs.existsSync(path.join(packRoot, "CHANGELOG.md")) ? "PASS" : "WARN", "CHANGELOG in the pack");
 
 const ours = load(OURS);
 const theirs = load(PACK);
@@ -67,9 +68,11 @@ const extra = theirBands.filter((band) => !ourBands.includes(band) && band !== "
 if (extra.length) report("WARN", "Levels the portal does not map yet: " + extra.join(", "));
 
 // 3. Existing activities unchanged, except the general-knowledge slot
+// The read-aloud text is an allowed addition (Bloomers, YLP, PL-1).
 function strip(challenge) {
   const copy = JSON.parse(JSON.stringify(challenge));
   delete copy.id;
+  delete copy.spoken_intro;
   return JSON.stringify(copy);
 }
 function formatOf(challenge) {
@@ -138,11 +141,19 @@ try {
 }
 
 // 7. Short-answer rule test vectors and the Number Quest module
-const vectors = files.find((name) => /short.?text.*\.json$/i.test(name));
+const refDir = path.join(packRoot, "reference");
+const vectors = files.find((name) => /short.?text.*\.json$/i.test(name)) ||
+  (fs.existsSync(path.join(refDir, "short-text-vectors.json")) ? "../reference/short-text-vectors.json" : undefined);
 report(vectors ? "PASS" : "WARN", "Short-answer test vectors" + (vectors
   ? ": run BRAIN_SMART_SHORT_TEXT_VECTORS=" + path.join(PACK, vectors) + " python -m pytest tests/test_brain_smart_practice.py -k vectors"
   : " not found"));
 const quest = files.find((name) => /number.?quest.*\.(c?js)$/i.test(name));
+if (quest) {
+  const module_ = require(path.join(PACK, quest));
+  const ok = ["createBoard", "tap", "render", "results"].every((fn) => typeof module_[fn] === "function");
+  const a = JSON.stringify(module_.createBoard("check", "PL-2")), b = JSON.stringify(module_.createBoard("check", "PL-2"));
+  report(ok && a === b ? "PASS" : "FAIL", "Number Quest module has createBoard, tap, render, results and is deterministic");
+}
 report(quest ? "PASS" : "WARN", "Number Quest module" + (quest ? ": " + quest : " not found"));
 
 console.log(failed ? "\n" + failed + " check(s) failed: do not import this pack yet." : "\nNo failures. Read any WARN lines before exporting.");

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MathPath Brain Smart | Worksheet Challenges</title>
+<link rel="stylesheet" href="lesson_bank/player.css">
+<script defer src="lesson_bank/challenges.js"></script>
+<script defer src="lesson_bank/knowledge.js"></script>
+<script defer src="lesson_bank/quiz-bank.js"></script>
+<script defer src="lesson_bank/worksheet-bank.js"></script>
+<script defer src="lesson_bank/draw.js"></script>
+<script defer src="lesson_bank/worksheet-draw.js"></script>
+<script defer src="lesson_bank/player.js"></script>
+</head>
+<body>
+<header class="page-header">
+  <img id="brand" src="lesson_bank/mathpath-logo.png" alt="MathPath">
+  <h1>Brain Smart Worksheet Challenges</h1>
+</header>
+<main>
+  <form id="lesson-form" class="lesson-form">
+    <label for="level">MathPath level <select id="level" required></select></label>
+    <label for="lesson">Lesson number or ID
+      <input id="lesson" type="text" value="1" maxlength="64" required>
+    </label>
+    <button id="load" type="submit">Load lesson</button>
+    <p id="lesson-error" class="error" role="alert" hidden></p>
+  </form>
+  <section class="layout" aria-label="Challenge player">
+    <div class="viewer">
+      <canvas id="screen" width="540" height="960" aria-label="Timed visual challenge"></canvas>
+      <div class="viewer-actions">
+        <button type="button" id="play">Start sheet challenge</button>
+        <a href="Play_Number_Quest.html">Bonus Number Quest</a>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="title">
+      <label for="challenge">Worksheet
+        <select id="challenge"></select>
+      </label>
+      <h2 id="title"></h2>
+      <p id="skill" class="skill"></p>
+      <p id="instruction"></p>
+      <div class="phase">
+        <span id="phase-label" aria-live="polite">Ready</span>
+        <span id="clock"></span>
+      </div>
+      <p id="waiting">The answer area opens after the challenge cues.</p>
+      <form id="response" hidden>
+        <div id="fields"></div>
+        <p id="answer-error" class="error" role="alert" hidden>Complete each response before submitting.</p>
+        <button type="submit">Submit answer</button>
+      </form>
+      <div id="result" class="result" hidden aria-live="polite">
+        <h3 id="score"></h3>
+        <p id="feedback"></p>
+      </div>
+      <div class="advance">
+        <button id="next" type="button" class="secondary" hidden>Next worksheet</button>
+        <span id="progress"></span>
+      </div>
+    </section>
+  </section>
+</main>
+</body>
+</html>

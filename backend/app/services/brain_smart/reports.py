@@ -290,6 +290,67 @@ def BuildWorkbook(Data: dict[str, Any]) -> bytes:
     return Out.getvalue()
 
 
+# ---------------------------------------------------------------- review register
+
+REGISTER_ACTIVITY_COLUMNS = [("Version", 9), ("Content Level", 12), ("Lesson", 8), ("DPS", 6), ("Activity ID", 36), ("Activity", 26),
+                             ("Skill", 24), ("Question", 48), ("Answer", 24), ("Status", 11), ("Reviewed By", 22), ("Reviewed On", 20), ("Note", 30)]
+REGISTER_PRACTICE_COLUMNS = [("Version", 9), ("Content Level", 12), ("Set", 12), ("Item ID", 18), ("Letter", 7), ("Question", 52), ("Answer", 24),
+                             ("Hint", 36), ("Topic", 18), ("Status", 11), ("Reviewed By", 22), ("Reviewed On", 20), ("Note", 30)]
+REVIEW_TEXT = {"APPROVED": "Approved", "PENDING": "Waiting", "VOID": "Void"}
+
+
+def _Answer(Public: dict[str, Any], Key: dict[str, Any]) -> str:
+    """Each field's answer as the student would see it (choice labels, the
+    main typed answer, numbers, orders)."""
+    Parts = []
+    for Field in Public.get("fields") or []:
+        Want = (Key.get("fields") or {}).get(Field.get("id"))
+        if Field.get("type") == "single_choice":
+            Want = next((Option.get("label") for Option in Field.get("options") or [] if Option.get("id") == Want), Want)
+        elif Field.get("type") == "short_text" and isinstance(Want, list):
+            Want = " / ".join(str(Item) for Item in Want)
+        elif isinstance(Want, list):
+            Labels = {Token.get("id"): Token.get("label") for Token in Field.get("tokens") or []}
+            Want = ", ".join(str(Labels.get(Item, Item)) for Item in Want)
+        Parts.append(str(Want))
+    return "; ".join(Parts)
+
+
+def BuildRegister(Db: Session, Version: str | None) -> bytes:
+    """The review register for one content version (the newest if none is
+    named): every activity and practice question with its answer and who
+    approved or voided it, and when. Review evidence by version and item ID."""
+    import json as _json
+    from app.models.brain_smart import BrainSmartContentVersion, BrainSmartItem, BrainSmartPracticeItem
+    from app.services.brain_smart import content
+    Versions = sorted((Row.version for Row in Db.query(BrainSmartContentVersion.version).all()), key=content.VersionOrder)
+    Version = Version or (Versions[-1] if Versions else None)
+    if Version not in Versions:
+        api_error(404, "BRAIN_SMART_VERSION", "That content version was not found.")
+    Items = Db.query(BrainSmartItem).filter(BrainSmartItem.version == Version).order_by(BrainSmartItem.band, BrainSmartItem.lesson_number, BrainSmartItem.sheet).all()
+    Practice = Db.query(BrainSmartPracticeItem).filter(BrainSmartPracticeItem.version == Version).order_by(BrainSmartPracticeItem.band, BrainSmartPracticeItem.set_code, BrainSmartPracticeItem.position).all()
+    People = {Row.id: Row.full_name for Row in Db.query(User).filter(User.id.in_({Row.reviewed_by_user_id for Row in [*Items, *Practice] if Row.reviewed_by_user_id})).all()}
+    Order = {Band: Index for Index, Band in enumerate(levels.BANDS)}
+    Book = Workbook(write_only=True)
+    Sheet = Book.create_sheet("Activities")
+    _Header(Sheet, REGISTER_ACTIVITY_COLUMNS)
+    for Row in sorted(Items, key=lambda Row: (Order.get(Row.band, 99), Row.lesson_number, Row.sheet)):
+        Public, Key = _json.loads(Row.public_json), _json.loads(Row.key_json)
+        _Row(Sheet, [Row.version, Row.band, Row.lesson_number, Row.sheet, Row.challenge_id, Row.title, Row.skill or "", Public.get("question") or "",
+                     _Answer(Public, Key), REVIEW_TEXT.get(Row.review_status, Row.review_status), People.get(Row.reviewed_by_user_id or "", ""),
+                     _Excel(play._Iso(Row.reviewed_at)), Row.review_note or ""], (12,))
+    Sheet = Book.create_sheet("Practice")
+    _Header(Sheet, REGISTER_PRACTICE_COLUMNS)
+    for Row in sorted(Practice, key=lambda Row: (Order.get(Row.band, 99), Row.set_code, Row.position)):
+        Public, Key = _json.loads(Row.public_json), _json.loads(Row.key_json)
+        _Row(Sheet, [Row.version, Row.band, Row.set_title, Row.item_code, Row.label or "", Public.get("prompt") or "", _Answer(Public, Key),
+                     Key.get("hint") or "", Row.topic or "", REVIEW_TEXT.get(Row.review_status, Row.review_status),
+                     People.get(Row.reviewed_by_user_id or "", ""), _Excel(play._Iso(Row.reviewed_at)), Row.review_note or ""], (12,))
+    Out = BytesIO()
+    Book.save(Out)
+    return Out.getvalue()
+
+
 # ---------------------------------------------------------------- parent report
 
 def ParentSummary(Db: Session, StudentId: str | None, LevelCode: str | None) -> dict[str, Any] | None:

@@ -11,6 +11,9 @@ const draw = require("./worksheet-draw.js");
 const FORMAT = {width:540,height:960,fps:20};
 const frameMs = 1000/FORMAT.fps;
 
+// Schema 4 (pack bs4-2026-12-11): --band-start (MM-2 inside MM-L1 starts the
+// A-Z quiz again at lesson 16: --band-start 16), --mp4-missing (render only
+// clips not yet in --out), and the pack version in every manifest and key.
 function canvasTools() {
   try {
     const {createCanvas,loadImage,GlobalFonts}=require("@napi-rs/canvas");
@@ -81,14 +84,22 @@ async function encode(challenge, file, media) {
 function videoPath(c) {
   return ["lesson_videos",c.level,"lesson_"+encodeURIComponent(c.lesson),"Sheet_"+c.worksheet_number+"_"+c.format.replaceAll("-","_")+".mp4"].join("/");
 }
-async function exportSets({level,lessons,out,mp4,jobs,lessonNumber}) {
+async function exportSets({level,lessons,out,mp4,mp4Missing,jobs,lessonNumber,bandStart}) {
   const profiles=level==="all"?brain.levels.map(l=>l.code):[level];
-  const sets=profiles.flatMap(code=>lessons.map(lesson=>brain.buildLesson(code,lesson,{lessonNumber})));
+  const options={};
+  if(lessonNumber!==undefined)options.lessonNumber=Number(lessonNumber);
+  if(bandStart!==undefined)options.bandStart=Number(bandStart);
+  const sets=profiles.flatMap(code=>lessons.map(lesson=>brain.buildLesson(code,lesson,options)));
   const payloads=sets.map(brain.forPortal);
   const root=path.resolve(out);
-  if (mp4) {
+  const exists=file=>fs.access(file).then(()=>true,()=>false);
+  if (mp4||mp4Missing) {
     const media=await mediaTools();
-    const list=sets.flatMap(set=>set.challenges);
+    const all=sets.flatMap(set=>set.challenges);
+    // --mp4-missing renders only the clips that are not there yet, so every
+    // unchanged activity keeps its original video file byte for byte.
+    const list=[];
+    for(const c of all)if(mp4||!(await exists(path.join(root,videoPath(c)))))list.push(c);
     let next=0;
     async function worker() {
       while (next<list.length) {
@@ -98,15 +109,16 @@ async function exportSets({level,lessons,out,mp4,jobs,lessonNumber}) {
       }
     }
     await Promise.all(Array.from({length:Math.min(jobs,list.length)},worker));
-    for (const {manifest} of payloads) {
-      for (const c of manifest.challenges) c.video={path:videoPath(c),...FORMAT,duration_ms:c.duration_ms};
-    }
+  }
+  // Every activity whose clip is present gets its video record.
+  for (const {manifest} of payloads) {
+    for (const c of manifest.challenges) if(await exists(path.join(root,videoPath(c)))) c.video={path:videoPath(c),...FORMAT,duration_ms:c.duration_ms};
   }
   const target=path.join(root,"portal");
   await fs.mkdir(target,{recursive:true});
   const prefix="worksheets-"+level+"-"+(lessons.length===1?encodeURIComponent(lessons[0]):lessons[0]+"-to-"+lessons.at(-1));
-  const manifest={schema_version:brain.VERSION,program:"MathPath Brain Smart",lessons:payloads.map(p=>p.manifest)};
-  const key={schema_version:brain.VERSION,lessons:payloads.map(p=>p.answer_key)};
+  const manifest={schema_version:brain.VERSION,pack_version:brain.PACK_VERSION,program:"MathPath Brain Smart",lessons:payloads.map(p=>p.manifest)};
+  const key={schema_version:brain.VERSION,pack_version:brain.PACK_VERSION,lessons:payloads.map(p=>p.answer_key)};
   await fs.writeFile(path.join(target,prefix+"-manifest.json"),JSON.stringify(manifest,null,2)+"\n");
   await fs.writeFile(path.join(target,prefix+"-answer-key.json"),JSON.stringify(key,null,2)+"\n");
   console.log(sets.reduce((n,set)=>n+set.challenges.length,0)+" challenges exported to "+root);
@@ -114,7 +126,8 @@ async function exportSets({level,lessons,out,mp4,jobs,lessonNumber}) {
 function cli() {
   const {values}=parseArgs({options:{
     level:{type:"string"},lesson:{type:"string"},"lesson-number":{type:"string"},range:{type:"string"},out:{type:"string"},
-    mp4:{type:"boolean",default:false},jobs:{type:"string",default:"4"},
+    mp4:{type:"boolean",default:false},"mp4-missing":{type:"boolean",default:false},jobs:{type:"string",default:"4"},
+    "band-start":{type:"string"},
   }});
   const jobs=Number(values.jobs);
   if (!values.level || (!values.lesson&&!values.range) || (values.lesson&&values.range) ||
@@ -129,7 +142,7 @@ function cli() {
     lessons=Array.from({length:to-from+1},(_,i)=>String(from+i));
   }
   if(values.range&&values["lesson-number"]!==undefined)throw new Error("Use --lesson-number with a single lesson ID.");
-  return exportSets({...values,jobs,lessons,lessonNumber:values["lesson-number"]});
+  return exportSets({...values,jobs,lessons,lessonNumber:values["lesson-number"],bandStart:values["band-start"],mp4Missing:values["mp4-missing"]});
 }
 if (require.main===module) {
   Promise.resolve().then(cli).catch(error=>{console.error(error.message);process.exitCode=1;});

@@ -6,10 +6,14 @@
 JavaScript's === never treats true as 1 or "3" as 3, so neither does this.
 Checked against the pack on every activity (tests/test_brain_smart_grading.py).
 
-Short-text answers (the A-Z quiz in the updated pack) are matched after
-normalising case, spacing, punctuation, accents and a leading article; a
-response that is only the starting letter never scores unless the whole
-answer is that letter. The pack's own rule replaces this when it arrives.
+Short-text answers (the A-Z quiz, schema 4) follow the pack's rule in
+challenges.js normaliseText/textMatches exactly: accents removed (every
+combining mark dropped after NFKD), lower case, anything that is not a
+letter, digit or underscore becomes a space, spaces collapsed and trimmed,
+one leading "the "/"a "/"an " dropped if anything follows. Plurals match only
+when listed. A single-character response never scores unless an accepted
+answer is a single character. A field is short text when the key lists it in
+"text_fields" (the pack's way) or the public field says so.
 """
 from __future__ import annotations
 
@@ -36,7 +40,7 @@ def NormaliseShortText(Value: Any) -> str:
     if not isinstance(Value, str):
         return ""
     Text = unicodedata.normalize("NFKD", Value)
-    Text = "".join(Char for Char in Text if not unicodedata.combining(Char)).lower()
+    Text = "".join(Char for Char in Text if not unicodedata.category(Char).startswith("M")).lower()
     Text = re.sub(r"[^\w\s]", " ", Text)
     Text = re.sub(r"\s+", " ", Text).strip()
     for Article in _ARTICLES:
@@ -62,10 +66,11 @@ def Score(Key: dict[str, Any], Responses: dict[str, Any] | None, FieldTypes: dic
     FieldTypes maps a field to its type where a field is short text."""
     Responses = Responses if isinstance(Responses, dict) else {}
     Types = FieldTypes or {}
+    TextFields = set(Key.get("text_fields") or [])
     Points = 0
     for Field, Expected in (Key.get("fields") or {}).items():
         Actual = Responses.get(Field)
-        if Types.get(Field) == "short_text":
+        if Field in TextFields or Types.get(Field) == "short_text":
             Points += int(_ShortTextRight(Expected, Actual))
         else:
             Points += int(_Same(Expected, Actual))

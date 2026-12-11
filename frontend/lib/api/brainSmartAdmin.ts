@@ -219,6 +219,11 @@ export async function getBrainSmartReport(filters: BrainSmartReportFilters): Pro
   return data;
 }
 
+export async function downloadBrainSmartRegister(version?: string): Promise<Blob> {
+  const { data } = await api.get(`${Base}/register/export`, { params: version ? { version } : undefined, responseType: "blob" });
+  return data as Blob;
+}
+
 export async function downloadBrainSmartReport(filters: BrainSmartReportFilters): Promise<Blob> {
   const { data } = await api.get(`${Base}/report/export`, { params: CleanFilters(filters), responseType: "blob" });
   return data;

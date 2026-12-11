@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import json
 import math
-import random
 import secrets
 from datetime import timedelta
 from functools import lru_cache
@@ -54,14 +53,50 @@ def Spec() -> dict[str, Any]:
     return json.loads(ASSET.read_text(encoding="utf-8"))
 
 
+_MASK = 0xFFFFFFFF
+
+
+def _Imul(A: int, B: int) -> int:
+    return (A * B) & _MASK
+
+
+def _Hash(Value: str) -> int:
+    """FNV-1a over code points, as the pack's hash()."""
+    N = 2166136261
+    for Char in Value:
+        N = _Imul(N ^ ord(Char), 16777619)
+    return N
+
+
+class _PackRandom:
+    """The pack's random() (worksheet-bank.js, number-quest.js), step for step,
+    so the server builds exactly the board createBoard(seed) builds."""
+
+    def __init__(self, Seed: str) -> None:
+        self.State = _Hash(Seed)
+
+    def Next(self) -> float:
+        self.State = (self.State + 0x6D2B79F5) & _MASK
+        S = self.State
+        X = _Imul(S ^ (S >> 15), S | 1)
+        X = (X ^ ((X + _Imul(X ^ (X >> 7), X | 61)) & _MASK)) & _MASK
+        return ((X ^ (X >> 14)) & _MASK) / 4294967296
+
+    def Int(self, Low: int, High: int) -> int:
+        return Low + math.floor(self.Next() * (High - Low + 1))
+
+
 def Board(Seed: str) -> dict[str, Any]:
     """The numbers' places for a run: the pack's 50 places, numbers shuffled
-    and the board's starting turn chosen from the seed."""
+    and the board's starting turn chosen from the seed, exactly as the pack's
+    number-quest.js createBoard(seed) does."""
     Data = Spec()
-    Rng = random.Random(Seed)
+    Rng = _PackRandom("number-quest|" + str(Seed))
     Numbers = list(range(int(Data["first_number"]), int(Data["last_number"]) + 1))
-    Rng.shuffle(Numbers)
-    Turn = Rng.randrange(0, 360)
+    for I in range(len(Numbers) - 1, 0, -1):
+        J = Rng.Int(0, I)
+        Numbers[I], Numbers[J] = Numbers[J], Numbers[I]
+    Turn = Rng.Int(0, 359)
     return {
         "width": Data["width"],
         "height": Data["height"],
@@ -73,7 +108,7 @@ def Board(Seed: str) -> dict[str, Any]:
         "huntMs": Data["hunt_ms"],
         "lastNumber": Data["last_number"],
         "cells": [
-            {"number": Number, "radius": Place["radius_px"], "angle": float(Place["angle_deg"]) + Turn}
+            {"number": Number, "radius": Place["radius_px"], "angle": round(float(Place["angle_deg"]) + Turn, 8)}
             for Number, Place in zip(Numbers, Data["places"])
         ],
     }
