@@ -4480,3 +4480,159 @@ html.mp-admin .ad-cr-saved { display: inline-flex; align-items: center; gap: 8px
   html.mp-admin .ad-cr-figures,
   html.mp-admin .ad-cr-tiers { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- brain smart (2026-12-11, Brain Smart phase 3) -------------------
+   Learning Path › Brain Smart: a card per level with its switch, centres and
+   extra time; the lesson grid and activity cards of Content Review; the
+   preview form. Chips, notices and quick choices reuse the rewards block. */
+html.mp-admin .ad-bs-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+html.mp-admin .ad-bs-level {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ad-line);
+  border-radius: 20px;
+  background: var(--ad-surface);
+  box-shadow: var(--ad-shadow);
+}
+html.mp-admin .ad-bs-level.is-on { border-color: var(--ad-rw-good); box-shadow: inset 4px 0 0 var(--ad-rw-good), var(--ad-shadow); }
+html.mp-admin .ad-bs-level-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+html.mp-admin .ad-bs-level-code { margin: 0; color: var(--ad-ink); font-family: var(--ad-display); font-size: 1.25rem; font-weight: 900; line-height: 1.1; }
+
+/* the on/off switch */
+html.mp-admin .ad-bs-switch {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  border: 1px solid var(--ad-line);
+  border-radius: 9999px;
+  background: var(--ad-rw-mute-bg);
+  color: var(--ad-rw-mute);
+  font-family: var(--ad-display);
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+html.mp-admin .ad-bs-switch-knob { position: relative; width: 38px; height: 22px; border-radius: 9999px; background: #cbd5e1; transition: background 160ms ease; }
+html.mp-admin .ad-bs-switch-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 9999px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3); transition: transform 160ms ease; }
+html.mp-admin .ad-bs-switch.is-on { background: var(--ad-rw-good-bg); color: var(--ad-rw-good); }
+html.mp-admin .ad-bs-switch.is-on .ad-bs-switch-knob { background: #16a34a; }
+html.mp-admin .ad-bs-switch.is-on .ad-bs-switch-knob::after { transform: translateX(16px); }
+html.mp-admin .ad-bs-switch:focus-visible { outline: none; box-shadow: var(--ad-ring); }
+html.mp-admin .ad-bs-switch:disabled { cursor: wait; opacity: 0.7; }
+
+/* content bands of a level */
+html.mp-admin .ad-bs-bands { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+html.mp-admin .ad-bs-band {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--ad-line);
+  border-radius: 14px;
+  background: var(--ad-surface-2);
+  text-align: left;
+  cursor: pointer;
+}
+html.mp-admin .ad-bs-band:hover { border-color: var(--ad-line-strong); }
+html.mp-admin .ad-bs-band:focus-visible { outline: none; box-shadow: var(--ad-ring); }
+html.mp-admin .ad-bs-band-code { color: var(--ad-readable); font-family: var(--ad-display); font-weight: 900; }
+html.mp-admin .ad-bs-band-count { color: var(--ad-rw-good); font-family: var(--ad-display); font-size: 0.8rem; font-weight: 800; white-space: nowrap; }
+html.mp-admin .ad-bs-band-count.is-none { color: var(--ad-rw-warn); }
+html.mp-admin .ad-bs-warn { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--ad-rw-warn-bg); color: var(--ad-rw-warn); font-size: 0.85rem; font-weight: 600; line-height: 1.45; }
+html.mp-admin .ad-bs-warn svg { flex-shrink: 0; margin-top: 2px; }
+
+/* by centre */
+html.mp-admin .ad-bs-centres { border-top: 1px solid var(--ad-line); padding-top: 10px; }
+html.mp-admin .ad-bs-centres > summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; cursor: pointer; list-style: none; }
+html.mp-admin .ad-bs-centres > summary::-webkit-details-marker { display: none; }
+html.mp-admin .ad-bs-centres > summary::before { content: "▸"; color: var(--ad-ink-soft); margin-right: -4px; transition: transform 160ms ease; }
+html.mp-admin .ad-bs-centres[open] > summary::before { transform: rotate(90deg); }
+html.mp-admin .ad-bs-centres > summary .ad-rw-label { flex: 1; }
+html.mp-admin .ad-bs-centre-list { display: grid; gap: 8px; margin-top: 10px; }
+html.mp-admin .ad-bs-centre { display: grid; grid-template-columns: minmax(0, 1fr) 140px; align-items: center; gap: 10px; }
+html.mp-admin .ad-bs-centre-select { height: 38px; min-height: 38px; padding-block: 0; font-size: 0.86rem; }
+
+/* extra time */
+html.mp-admin .ad-bs-extra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; border-top: 1px solid var(--ad-line); padding-top: 10px; }
+html.mp-admin .ad-bs-extra > .ad-rw-label { flex-basis: 100%; }
+html.mp-admin .ad-bs-extra-field { display: grid; gap: 4px; }
+html.mp-admin .ad-bs-seconds { display: inline-flex; align-items: center; gap: 6px; color: var(--ad-ink-soft); font-weight: 700; }
+html.mp-admin .ad-bs-seconds .math-input { width: 72px; height: 40px; min-height: 40px; padding-block: 0; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* content review */
+html.mp-admin .ad-bs-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+html.mp-admin .ad-bs-version { width: auto; min-width: 140px; }
+html.mp-admin .ad-bs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+html.mp-admin .ad-bs-cell {
+  position: relative;
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  gap: 1px;
+  padding: 8px 4px;
+  border: 1px solid var(--ad-line);
+  border-radius: 14px;
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+html.mp-admin .ad-bs-cell:hover { border-color: var(--ad-line-strong); }
+html.mp-admin .ad-bs-cell:focus-visible { outline: none; box-shadow: var(--ad-ring); }
+html.mp-admin .ad-bs-cell.is-part { background: var(--ad-rw-warn-bg); }
+html.mp-admin .ad-bs-cell.is-done { background: var(--ad-rw-good-bg); }
+html.mp-admin .ad-bs-cell.is-open { border-color: transparent; box-shadow: 0 0 0 2px #1d4ed8; }
+html.mp-admin .ad-bs-cell-num { font-family: var(--ad-display); font-size: 1.05rem; font-weight: 900; line-height: 1.1; }
+html.mp-admin .ad-bs-cell-count { color: var(--ad-ink-soft); font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+html.mp-admin .ad-bs-cell.is-done .ad-bs-cell-count { color: var(--ad-rw-good); }
+html.mp-admin .ad-bs-cell-void { position: absolute; top: -6px; right: -6px; display: grid; min-width: 18px; height: 18px; place-items: center; padding: 0 4px; border-radius: 9999px; background: var(--ad-rw-bad); color: #fff; font-size: 0.68rem; font-weight: 900; }
+html.dark.mp-admin .ad-bs-cell-void { color: #1f0a10; }
+html.mp-admin .ad-bs-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; }
+html.mp-admin .ad-bs-legend span { display: inline-flex; align-items: center; gap: 6px; }
+html.mp-admin .ad-bs-legend i { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ad-line-strong); border-radius: 4px; background: var(--ad-surface); }
+html.mp-admin .ad-bs-legend i.is-done { background: var(--ad-rw-good-bg); }
+html.mp-admin .ad-bs-legend i.is-part { background: var(--ad-rw-warn-bg); }
+html.mp-admin .ad-bs-legend i.is-void { border-color: transparent; border-radius: 9999px; background: var(--ad-rw-bad); }
+
+html.mp-admin .ad-bs-lesson { display: grid; gap: 12px; padding-top: 1.1rem; border-top: 1px solid var(--ad-line); }
+html.mp-admin .ad-bs-lesson-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+html.mp-admin .ad-bs-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+html.mp-admin .ad-bs-item {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ad-line);
+  border-radius: 18px;
+  background: var(--ad-surface);
+  box-shadow: var(--ad-shadow);
+}
+html.mp-admin .ad-bs-item.is-approved { box-shadow: inset 4px 0 0 var(--ad-rw-good), var(--ad-shadow); }
+html.mp-admin .ad-bs-item.is-void { box-shadow: inset 4px 0 0 var(--ad-rw-bad), var(--ad-shadow); }
+html.mp-admin .ad-bs-item.is-void .ad-rw-name { text-decoration: line-through; text-decoration-color: var(--ad-rw-bad); }
+html.mp-admin .ad-bs-item-head { display: flex; align-items: flex-start; gap: 10px; }
+html.mp-admin .ad-bs-dps { flex-shrink: 0; padding: 4px 9px; border-radius: 10px; background: var(--ad-tint); color: var(--ad-readable); font-family: var(--ad-display); font-size: 0.8rem; font-weight: 900; white-space: nowrap; }
+html.mp-admin .ad-bs-answers { display: grid; gap: 8px; margin: 0; }
+html.mp-admin .ad-bs-answers > div { padding: 8px 12px; border-radius: 12px; background: var(--ad-surface-2); }
+html.mp-admin .ad-bs-answers dt { color: var(--ad-ink-soft); font-size: 0.84rem; font-weight: 600; line-height: 1.4; }
+html.mp-admin .ad-bs-answers dd { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--ad-rw-good); font-family: var(--ad-display); font-weight: 800; overflow-wrap: anywhere; }
+html.mp-admin .ad-bs-answers dd svg { flex-shrink: 0; }
+html.mp-admin .ad-bs-feedback { margin: 0; color: var(--ad-ink); font-size: 0.88rem; font-weight: 500; line-height: 1.55; }
+
+/* preview */
+html.mp-admin .ad-bs-preview-form { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; align-items: end; gap: 14px; }
+
+@media (max-width: 760px) {
+  html.mp-admin .ad-bs-preview-form { grid-template-columns: minmax(0, 1fr); }
+  html.mp-admin .ad-bs-preview-form .math-button-primary { justify-self: start; }
+  html.mp-admin .ad-bs-centre { grid-template-columns: minmax(0, 1fr) 120px; }
+}

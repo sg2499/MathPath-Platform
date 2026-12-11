@@ -21,17 +21,28 @@ import {
   getBrainSmartResult,
   saveBrainSmartResponses,
   startBrainSmart,
+  type BrainSmartActivity,
   type BrainSmartResult,
   type BrainSmartRoundStart,
 } from "@/lib/api/brainSmart";
 import { LoadBrainSmartEngine, ServerOffsetMs, type BrainSmartEngine } from "@/lib/brainSmart/engine";
+import { checkBrainSmartPreview, type BrainSmartPreview } from "@/lib/api/brainSmartAdmin";
 import { AnswerControls, AnswerText } from "@/components/brainSmart/AnswerControls";
 
 type StageName = "intro" | "playing" | "finishing" | "result";
 
-export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
+// Preview (admin, the client's E5): the same player on an activity of any
+// level, lesson and DPS, with that level's extra time. Nothing is saved:
+// the round runs on this device's clock and is marked without recording.
+type PreviewProps = { Data: BrainSmartPreview; OnClose: () => void };
+
+export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?: string; Preview?: PreviewProps }) {
   const QueryClient = useQueryClient();
-  const Activity = useQuery({ queryKey: ["brain-smart-activity", AssignmentId], queryFn: () => getBrainSmartActivity(AssignmentId) });
+  const Activity = useQuery({
+    queryKey: ["brain-smart-activity", AssignmentId],
+    queryFn: () => getBrainSmartActivity(AssignmentId),
+    enabled: !Preview,
+  });
   const [Engine, SetEngine] = useState<BrainSmartEngine | null>(null);
   const [EngineError, SetEngineError] = useState<string | null>(null);
   const [Stage_, SetStage] = useState<StageName>("intro");
@@ -74,7 +85,10 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
     SetStage("finishing");
     if (SaveTimer.current) clearTimeout(SaveTimer.current);
     try {
-      const Data = await finishBrainSmart(Round.attemptId, Clean(ValuesRef.current));
+      const Late = Date.now() + OffsetRef.current >= Date.parse(Round.deadlineAt);
+      const Data = Preview
+        ? { ...(await checkBrainSmartPreview(Preview.Data.itemId, Clean(ValuesRef.current))), finishReason: Late ? ("TIME_UP" as const) : ("SUBMITTED" as const) }
+        : await finishBrainSmart(Round.attemptId, Clean(ValuesRef.current));
       SetResult(Data);
       SetStage("result");
       QueryClient.invalidateQueries({ queryKey: ["brain-smart-activity", AssignmentId] });
@@ -83,7 +97,7 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
       SetError(apiErrorMessage(Problem));
       SetStage("result");
     }
-  }, [Round, AssignmentId, QueryClient]);
+  }, [Round, AssignmentId, QueryClient, Preview]);
 
   // The drawing loop, on the server's clock.
   useEffect(() => {
@@ -136,8 +150,10 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
     SetError(null);
     try {
       const Sent = Date.now();
-      const Data = await startBrainSmart(AssignmentId, Kind);
-      OffsetRef.current = ServerOffsetMs(Data.serverNow, Sent, Date.now());
+      const Data: BrainSmartRoundStart = Preview
+        ? PreviewRound(Preview.Data)
+        : await startBrainSmart(AssignmentId, Kind);
+      OffsetRef.current = Preview ? 0 : ServerOffsetMs(Data.serverNow, Sent, Date.now());
       FinishedRef.current = false;
       ValuesRef.current = {};
       SetValues({});
@@ -148,7 +164,7 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
       SetStage("playing");
     } catch (Problem) {
       SetError(apiErrorMessage(Problem));
-      Activity.refetch();
+      if (!Preview) Activity.refetch();
     } finally {
       SetStarting(false);
     }
@@ -158,7 +174,7 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
     const Next = { ...ValuesRef.current, [FieldId]: Value };
     ValuesRef.current = Next;
     SetValues(Next);
-    if (!Round || FinishedRef.current) return;
+    if (!Round || FinishedRef.current || Preview) return;
     if (SaveTimer.current) clearTimeout(SaveTimer.current);
     SaveTimer.current = setTimeout(() => {
       SetSaveState("saving");
@@ -171,12 +187,17 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
 
   const Answering = Stage_ === "playing" && Phase === "answer";
   const Complete = useMemo(() => (Challenge ? Challenge.fields.every((Field) => Values[Field.id] !== null && Values[Field.id] !== undefined) : false), [Challenge, Values]);
-  const Data = Activity.data;
+  const Data = Preview ? PreviewActivity(Preview.Data) : Activity.data;
+  const Back = Preview ? (
+    <button type="button" className="math-button-secondary" onClick={Preview.OnClose}><ArrowLeft size={16} /> Close</button>
+  ) : (
+    <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
+  );
 
-  if (Activity.isLoading) {
+  if (!Preview && Activity.isLoading) {
     return <Stage><div className="mp-bs-loading"><Loader2 className="animate-spin" size={20} /> Loading Brain Smart…</div></Stage>;
   }
-  if (Activity.error || !Data) {
+  if (!Data) {
     return (
       <Stage>
         <div className="mp-bs-panel">
@@ -221,8 +242,9 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
               {Data.status === "PAUSED" ? <p className="mp-bs-note">Brain Smart is paused for this level.</p> : null}
               {Error_ ? <p className="mp-bs-error">{Error_}</p> : null}
               {EngineError ? <p className="mp-bs-error">The challenge could not load. Check your connection and refresh the page.</p> : null}
+              {Preview ? <PreviewNote Data={Preview.Data} /> : null}
               <div className="mp-bs-actions">
-                <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
+                {Back}
                 {Data.status !== "PAUSED" && Data.status !== "DONE" ? (
                   <button type="button" className="math-button-primary" disabled={!Engine || Starting} onClick={() => Start("SCORED")}>
                     {Starting || !Engine ? <Loader2 size={16} className="animate-spin" /> : <Brain size={16} />}
@@ -236,7 +258,7 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
           {(Stage_ === "playing" || Stage_ === "finishing") && Challenge ? (
             <>
               <div className="mp-bs-panel-head">
-                <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Round?.kind === "PRACTICE" ? "Practice round" : "Brain Smart"}</p>
+                <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Preview ? "Preview: not saved" : Round?.kind === "PRACTICE" ? "Practice round" : "Brain Smart"}</p>
                 <span className={`mp-bs-phase mp-bs-phase-${Phase}`}>{PhaseText}</span>
               </div>
               {Answering || Stage_ === "finishing" ? (
@@ -265,9 +287,11 @@ export function BrainSmartPlayer({ AssignmentId }: { AssignmentId: string }) {
             <ResultPanel
               Result={Result}
               Problem={Error_}
-              CanPractice={Boolean(Data.scoredAttemptId) || Result?.kind === "SCORED"}
+              CanPractice={Boolean(Preview) || Boolean(Data.scoredAttemptId) || Result?.kind === "SCORED"}
               Starting={Starting}
               OnPractice={() => Start("PRACTICE")}
+              Back={Back}
+              IsPreview={Boolean(Preview)}
             />
           ) : null}
         </aside>
@@ -289,19 +313,19 @@ function Clean(Values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(Values).filter(([, Value]) => Value !== null && Value !== undefined));
 }
 
-function ResultPanel({ Result, Problem, CanPractice, Starting, OnPractice }: { Result: BrainSmartResult | null; Problem: string | null; CanPractice: boolean; Starting: boolean; OnPractice: () => void }) {
+function ResultPanel({ Result, Problem, CanPractice, Starting, OnPractice, Back, IsPreview }: { Result: BrainSmartResult | null; Problem: string | null; CanPractice: boolean; Starting: boolean; OnPractice: () => void; Back: ReactNode; IsPreview: boolean }) {
   if (!Result) {
     return (
       <>
         <p className="mp-bs-error">{Problem || "This round has no result."}</p>
-        <div className="mp-bs-actions"><Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Brain Smart</Link></div>
+        <div className="mp-bs-actions">{Back}</div>
       </>
     );
   }
   const Full = Result.points >= Result.maxPoints;
   return (
     <>
-      <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Result.kind === "PRACTICE" ? "Practice round: not counted" : "Brain Smart result"}</p>
+      <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Result.kind === "PREVIEW" ? "Preview: not saved" : Result.kind === "PRACTICE" ? "Practice round: not counted" : "Brain Smart result"}</p>
       <h2 className="mp-bs-title">{Result.title}</h2>
       <div className={`mp-bs-score ${Full ? "is-full" : ""}`}>
         <span className="mp-bs-score-value">{Result.points}<small> / {Result.maxPoints}</small></span>
@@ -327,14 +351,66 @@ function ResultPanel({ Result, Problem, CanPractice, Starting, OnPractice }: { R
       {Result.feedback ? <p className="mp-bs-feedback">{Result.feedback}</p> : null}
       {Problem ? <p className="mp-bs-error">{Problem}</p> : null}
       <div className="mp-bs-actions">
-        <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
+        {Back}
         {CanPractice ? (
           <button type="button" className="math-button-primary" disabled={Starting} onClick={OnPractice}>
             {Starting ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />} Play Again
           </button>
         ) : null}
       </div>
-      {CanPractice ? <p className="mp-bs-hint mt-3 text-right">Playing again is practice. Your first score stays.</p> : null}
+      {CanPractice && !IsPreview ? <p className="mp-bs-hint mt-3 text-right">Playing again is practice. Your first score stays.</p> : null}
     </>
+  );
+}
+
+// A preview round runs on this device's clock: start a moment ahead, as the
+// server does for a student, with the answer window from the activity.
+function PreviewRound(Data: BrainSmartPreview): BrainSmartRoundStart {
+  const Now = Date.now();
+  const StartsAt = Now + 1500;
+  const Window = Data.challenge.response_window;
+  return {
+    attemptId: "preview",
+    kind: "PRACTICE",
+    challenge: Data.challenge,
+    serverNow: new Date(Now).toISOString(),
+    startsAt: new Date(StartsAt).toISOString(),
+    answerOpensAt: new Date(StartsAt + Window.start_ms).toISOString(),
+    deadlineAt: new Date(StartsAt + Window.end_ms).toISOString(),
+    responses: {},
+    restarted: false,
+  };
+}
+
+function PreviewActivity(Data: BrainSmartPreview): BrainSmartActivity {
+  return {
+    levelCode: Data.levelCode,
+    lessonNumber: Data.lessonNumber,
+    dpsId: "",
+    dpsNumber: Data.dpsNumber,
+    title: Data.title,
+    skill: Data.skill,
+    intro: Data.intro,
+    durationSeconds: Data.durationSeconds,
+    answerTypes: [],
+    assignmentId: "preview",
+    status: "READY",
+    points: null,
+    maxPoints: 0,
+    scoredAttemptId: null,
+    completedAt: null,
+    practiceCount: 0,
+    restartAvailable: false,
+    practice: [],
+  };
+}
+
+function PreviewNote({ Data }: { Data: BrainSmartPreview }) {
+  const Extra = Data.extraWatchSeconds || Data.extraAnswerSeconds;
+  return (
+    <p className="mp-bs-note">
+      Preview of {Data.band} lesson {Data.lessonNumber}, DPS {Data.dpsNumber} ({Data.version}, {Data.reviewStatus.toLowerCase()}). Nothing is saved.
+      {Extra ? ` Includes this level's extra time: ${Data.extraWatchSeconds} s to watch, ${Data.extraAnswerSeconds} s to answer.` : ""}
+    </p>
   );
 }

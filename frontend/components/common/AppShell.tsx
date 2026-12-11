@@ -523,6 +523,12 @@ export function AppShell({
           icon: BookOpenCheck,
           tooltip: "Review and publish DPS content",
         },
+        {
+          label: "Brain Smart",
+          href: "/admin/brain-smart",
+          icon: Brain,
+          tooltip: "Brain Smart switches, extra time and content review",
+        },
       ],
     },
     {

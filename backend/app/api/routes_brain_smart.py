@@ -13,11 +13,13 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import get_current_student
-from app.models import Student
-from app.services.brain_smart import play
+from app.dependencies import get_current_student, require_roles
+from app.models import Student, User
+from app.services.brain_smart import admin, play
 
 student_router = APIRouter(prefix="/api/student/brain-smart", tags=["student-brain-smart"])
+admin_router = APIRouter(prefix="/api/admin/brain-smart", tags=["admin-brain-smart"])
+admin_dep = require_roles("SUPER_ADMIN", "ADMIN")
 
 
 class StartBody(BaseModel):
@@ -71,3 +73,62 @@ def student_brain_smart_finish(attempt_id: str, payload: FinishBody, db: Session
 @student_router.get("/rounds/{attempt_id}/result")
 def student_brain_smart_result(attempt_id: str, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
     return play.Result(db, student, attempt_id)
+
+
+# ---------- admin -----------------------------------------------------------------
+
+class SettingBody(BaseModel):
+    levelId: str
+    centreId: str | None = None
+    enabled: bool | None = None
+    extraWatchSeconds: int | None = None
+    extraAnswerSeconds: int | None = None
+
+
+class ReviewBody(BaseModel):
+    status: str
+    note: str | None = None
+    itemIds: list[str] | None = None
+    version: str | None = None
+    band: str | None = None
+    lessons: list[int] | None = None
+
+
+class PreviewCheckBody(BaseModel):
+    itemId: str
+    responses: dict[str, Any] = {}
+
+
+@admin_router.get("")
+def admin_brain_smart_overview(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.Overview(db)
+
+
+@admin_router.put("/settings")
+def admin_brain_smart_setting(payload: SettingBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.SaveSetting(db, payload.levelId, payload.centreId, payload.enabled, payload.extraWatchSeconds, payload.extraAnswerSeconds, user)
+
+
+@admin_router.get("/review")
+def admin_brain_smart_review_grid(band: str, version: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.ReviewGrid(db, version, band)
+
+
+@admin_router.get("/review/lesson")
+def admin_brain_smart_review_lesson(band: str, lesson: int, version: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.ReviewLesson(db, version, band, lesson)
+
+
+@admin_router.post("/review")
+def admin_brain_smart_review(payload: ReviewBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.Review(db, user, payload.status, payload.note, payload.itemIds, payload.version, payload.band, payload.lessons)
+
+
+@admin_router.get("/preview")
+def admin_brain_smart_preview(levelId: str | None = None, lesson: int | None = None, sheet: int | None = None, itemId: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.Preview(db, levelId, lesson, sheet, itemId)
+
+
+@admin_router.post("/preview/check")
+def admin_brain_smart_preview_check(payload: PreviewCheckBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.PreviewCheck(db, payload.itemId, payload.responses)

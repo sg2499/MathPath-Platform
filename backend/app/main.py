@@ -20,7 +20,7 @@ from app.api.routes_teacher_reports import router as teacher_reports_router
 from app.api.routes_notifications import router as notifications_router
 from app.api.routes_birthdays import admin_router as admin_birthday_router, student_router as student_birthday_router, teacher_router as teacher_birthday_router
 from app.api.routes_rewards import admin_router as admin_reward_router, student_router as student_reward_router
-from app.api.routes_brain_smart import student_router as student_brain_smart_router
+from app.api.routes_brain_smart import admin_router as admin_brain_smart_router, student_router as student_brain_smart_router
 from app.api.routes_whatsapp import public_router as whatsapp_webhook_router, router as admin_whatsapp_router
 import os
 import sentry_sdk
@@ -609,5 +609,6 @@ app.include_router(teacher_birthday_router)
 app.include_router(student_reward_router)
 app.include_router(admin_reward_router)
 app.include_router(student_brain_smart_router)
+app.include_router(admin_brain_smart_router)
 app.include_router(whatsapp_webhook_router)
 app.include_router(admin_whatsapp_router)

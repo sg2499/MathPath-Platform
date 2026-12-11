@@ -104,7 +104,7 @@ export type BrainSmartRoundStart = {
 export type BrainSmartResult = {
   attemptId: string;
   assignmentId: string;
-  kind: "SCORED" | "PRACTICE";
+  kind: "SCORED" | "PRACTICE" | "PREVIEW";
   title: string;
   skill: string | null;
   points: number;
