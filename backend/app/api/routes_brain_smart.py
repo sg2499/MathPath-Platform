@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -145,7 +145,7 @@ def admin_brain_smart_preview_check(payload: PreviewCheckBody, db: Session = Dep
 # ---------- Number Quest (phase 6) ------------------------------------------------------
 
 class TapsBody(BaseModel):
-    taps: list[dict[str, Any]] = []
+    taps: list[dict[str, Any]] = Field(default_factory=list, max_length=120)
 
 
 @student_router.get("/number-quest")

@@ -95,17 +95,28 @@ def test_sheets_follow_dps_one_to_five():
 
 @pytest.fixture()
 def db():
-    Fd, PathName = tempfile.mkstemp(suffix=".sqlite3")
-    os.close(Fd)
-    Engine = create_engine(f"sqlite:///{PathName}", poolclass=NullPool)
+    # BRAIN_SMART_TEST_DB=postgresql://... runs these tests on a throwaway
+    # PostgreSQL database (as production); the default is a SQLite file.
+    Url = os.environ.get("BRAIN_SMART_TEST_DB")
+    PathName = None
+    if not Url:
+        Fd, PathName = tempfile.mkstemp(suffix=".sqlite3")
+        os.close(Fd)
+        Url = f"sqlite:///{PathName}"
+    Engine = create_engine(Url, poolclass=NullPool)
+    if PathName is None:
+        models.Base.metadata.drop_all(Engine)
     models.Base.metadata.create_all(Engine)
     Session = sessionmaker(bind=Engine, autoflush=False, autocommit=False, future=True)()
     try:
         yield Session
     finally:
         Session.close()
+        if PathName is None:
+            models.Base.metadata.drop_all(Engine)
         Engine.dispose()
-        os.remove(PathName)
+        if PathName:
+            os.remove(PathName)
 
 
 def test_v1_imports_once_all_pending_and_keys_stay_out_of_public(db):
@@ -234,7 +245,7 @@ def test_unlocks_on_first_submission_only_frozen_and_nothing_scored(db):
     assert [(Row.lesson_number, Row.dps_number) for Row in Rows] == [(7, 3)]
     Row = Rows[0]
     assert Row.band == "PL-2" and Row.unlocked_by_attempt_id == First.id
-    assert Row.unlocked_at.replace(tzinfo=timezone.utc) == NOW
+    assert assignments._Aware(Row.unlocked_at) == NOW
     Item = db.query(BrainSmartItem).filter_by(band="PL-2", lesson_number=7, sheet=3).one()
     assert Row.challenge_id == Item.challenge_id and Row.key_json == Item.key_json and Row.version == "v1"
     assert db.query(BrainSmartAttempt).count() == 0  # availability only

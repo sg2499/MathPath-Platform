@@ -54,6 +54,7 @@ def StudentList(Db: Session, Students: Iterable[Student]) -> list[dict[str, Any]
     Users = {Row.id: Row for Row in Db.query(User).filter(User.id.in_([Item.user_id for Item in Students])).all()}
     LevelIds = {Item.current_level_id for Item in Students if Item.current_level_id}
     LevelRows = {Row.id: Row for Row in Db.query(Level).filter(Level.id.in_(LevelIds)).all()} if LevelIds else {}
+    Switch = settings.Switches(Db)
     Out = []
     for StudentItem in Students:
         UserItem = Users.get(StudentItem.user_id)
@@ -86,7 +87,7 @@ def StudentList(Db: Session, Students: Iterable[Student]) -> list[dict[str, Any]
             "photoUrl": getattr(UserItem, "photo_url", None) if UserItem else None,
             "levelId": LevelItem.id if LevelItem else None,
             "levelCode": LevelItem.level_code if LevelItem else None,
-            "enabled": settings.IsEnabled(Db, StudentItem.current_level_id, StudentItem.centre_id),
+            "enabled": Switch.IsEnabled(StudentItem.current_level_id, StudentItem.centre_id),
             "unlocked": len(Rows),
             "done": Done,
             "points": Points,

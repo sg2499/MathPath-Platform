@@ -92,7 +92,7 @@ class BrainSmartAssignment(Base):
     lesson_number = Column(Integer, nullable=False)
     dps_number = Column(Integer, nullable=False)
     band = Column(String(20), nullable=False)
-    item_id = Column(String, ForeignKey("brain_smart_items.id"), nullable=False)
+    item_id = Column(String, ForeignKey("brain_smart_items.id"), nullable=False, index=True)
     version = Column(String(40), nullable=False)
     challenge_id = Column(String(160), nullable=False)
     title = Column(String(200), nullable=False)

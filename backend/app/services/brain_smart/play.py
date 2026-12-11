@@ -61,13 +61,15 @@ def _Attempts(Db: Session, AssignmentIds: list[str]) -> dict[str, list[BrainSmar
     ByAssignment: dict[str, list[BrainSmartAttempt]] = {Id: [] for Id in AssignmentIds}
     if not AssignmentIds:
         return ByAssignment
-    for Row in (
-        Db.query(BrainSmartAttempt)
-        .filter(BrainSmartAttempt.assignment_id.in_(AssignmentIds))
-        .order_by(BrainSmartAttempt.started_at.asc())
-        .all()
-    ):
-        ByAssignment[Row.assignment_id].append(Row)
+    # In chunks: a report can ask about tens of thousands of activities.
+    for Start in range(0, len(AssignmentIds), 500):
+        for Row in (
+            Db.query(BrainSmartAttempt)
+            .filter(BrainSmartAttempt.assignment_id.in_(AssignmentIds[Start:Start + 500]))
+            .order_by(BrainSmartAttempt.started_at.asc())
+            .all()
+        ):
+            ByAssignment[Row.assignment_id].append(Row)
     return ByAssignment
 
 
@@ -181,16 +183,18 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
     LevelRows = {Item.id: Item for Item in Db.query(Level).filter(Level.id.in_({Item.level_id for Item in LessonRows.values()})).all()}
     DpsRows = Db.query(DPS).filter(DPS.lesson_id.in_(LessonIdsSeen), DPS.is_active.is_(True)).all()
     Enabled = {LevelId: settings.IsEnabled(Db, LevelId, StudentItem.centre_id) for LevelId in LevelRows}
-    # Which locked slots have approved content to show.
-    Bands = {(levels.BandFor(LevelRows[LessonRows[Id].level_id].level_code, LessonRows[Id].lesson_number), LessonRows[Id].lesson_number) for Id in LessonIdsSeen}
+    # Which locked slots have approved content to show: one query per band.
+    ByBand: dict[str, set[int]] = {}
+    for Id in LessonIdsSeen:
+        Band = levels.BandFor(LevelRows[LessonRows[Id].level_id].level_code, LessonRows[Id].lesson_number)
+        if Band:
+            ByBand.setdefault(Band, set()).add(int(LessonRows[Id].lesson_number))
     Approved: set[tuple[str, int, int]] = set()
-    for Band, Number in Bands:
-        if not Band:
-            continue
-        for (Sheet,) in Db.query(BrainSmartItem.sheet).filter(
-            BrainSmartItem.band == Band, BrainSmartItem.lesson_number == Number, BrainSmartItem.review_status == content.APPROVED
+    for Band, Numbers in ByBand.items():
+        for Number, Sheet in Db.query(BrainSmartItem.lesson_number, BrainSmartItem.sheet).filter(
+            BrainSmartItem.band == Band, BrainSmartItem.lesson_number.in_(sorted(Numbers)), BrainSmartItem.review_status == content.APPROVED
         ).all():
-            Approved.add((Band, Number, Sheet))
+            Approved.add((Band, int(Number), int(Sheet)))
     ByLesson: dict[str, list[BrainSmartAssignment]] = {}
     for Row in Rows:
         ByLesson.setdefault(Row.lesson_id, []).append(Row)
@@ -362,6 +366,13 @@ def Start(Db: Session, StudentItem: Student, AssignmentId: str, Kind: str = SCOR
     Rows = _Attempts(Db, [Assignment.id])[Assignment.id]
     _Settle(Db, Assignment, Rows, At)
     First = FirstMarked(Rows)
+    # Start sent twice (a double tap, two tabs) before the round has even
+    # begun: the same round, so the second Start never costs the child
+    # their one automatic restart.
+    Same = _Open(Rows, Kind)
+    if Same is not None and At < _Aware(Same.started_at):
+        Db.commit()
+        return _RoundPayload(Assignment, Same, At)
     if Kind == PRACTICE:
         if First is None:
             api_error(409, "BRAIN_SMART_PLAY_FIRST", "Play the Brain Smart round first. Practice opens after it.")
@@ -435,6 +446,12 @@ def Finish(Db: Session, StudentItem: Student, AttemptId: str, Responses: Any = N
         Reason = "SUBMITTED" if At < _Aware(Attempt.deadline_at) else "TIME_UP"
         _Mark(Db, Assignment, Attempt, Reason, min(At, _Aware(Attempt.deadline_at)))
         Db.commit()
+    if Attempt.status == VOID:
+        # Set aside while it was being played: a teacher reset, or MathPath
+        # withdrew the activity.
+        if str(Attempt.void_reason or "").startswith("Reset:"):
+            api_error(409, "BRAIN_SMART_ROUND_RESET", "Your teacher reset this round while you were playing. Start it again from Brain Smart.")
+        api_error(409, "BRAIN_SMART_WITHDRAWN", "This activity was taken out by MathPath, so this round doesn't count.")
     if Attempt.status != MARKED:
         api_error(409, "BRAIN_SMART_NOT_MARKED", "This round has no result.")
     return Result(Db, StudentItem, Attempt.id)

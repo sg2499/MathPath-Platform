@@ -18,6 +18,7 @@ from io import BytesIO
 from typing import Any
 
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy import or_
@@ -84,7 +85,7 @@ def _Students(Db: Session, CentreId: str | None, TeacherId: str | None, Search: 
             api_error(404, "TEACHER_NOT_FOUND", "Teacher not found.")
         TeacherUser = Db.get(User, TeacherItem.user_id)
         Query = Query.filter(or_(Student.teacher_id == TeacherItem.id, Student.teacher == (TeacherUser.full_name if TeacherUser else "\0")))
-    Term = " ".join(str(Search or "").split())
+    Term = " ".join(str(Search or "").split())[:80]
     if Term:
         Like = f"%{Term}%"
         Query = Query.filter(or_(Student.student_code.ilike(Like), User.full_name.ilike(Like)))
@@ -129,8 +130,10 @@ def Report(
             Query = Query.filter(BrainSmartAssignment.lesson_number == int(Lesson))
         Rows.extend(Query.all())
     Attempts = play._Attempts(Db, [Row.id for Row in Rows])
+    # Resets are few: read them all rather than list every activity in SQL.
+    Wanted = {Row.id for Row in Rows}
     Resets = Counter(
-        Row[0] for Row in Db.query(BrainSmartAudit.assignment_id).filter(BrainSmartAudit.action == "RESET", BrainSmartAudit.assignment_id.in_([Row.id for Row in Rows])).all()
+        Row[0] for Row in Db.query(BrainSmartAudit.assignment_id).filter(BrainSmartAudit.action == "RESET").all() if Row[0] in Wanted
     ) if Rows else Counter()
     Centres = {Row.id: Row.name for Row in Db.query(PaymentCentre).all()}
     TeacherNames = {TeacherItem.id: UserItem.full_name for TeacherItem, UserItem in Db.query(Teacher, User).join(User, User.id == Teacher.user_id).all()}
@@ -238,39 +241,50 @@ def _Excel(Value: str | None):
     return Moment.replace(tzinfo=None) if Moment else None
 
 
-def _Sheet(Book: Workbook, Title: str, Columns: list[tuple[str, int]], First: bool = False):
-    Sheet = Book.active if First else Book.create_sheet()
-    Sheet.title = Title
-    Sheet.append([Name for Name, _ in Columns])
+def _Header(Sheet, Columns: list[tuple[str, int]]):
     Fill = PatternFill("solid", fgColor="E8EAF6")
-    for Index, (_, Width) in enumerate(Columns, start=1):
-        Cell = Sheet.cell(row=1, column=Index)
+    Cells = []
+    for Index, (Name, Width) in enumerate(Columns, start=1):
+        Cell = WriteOnlyCell(Sheet, value=Name)
         Cell.font = Font(bold=True)
         Cell.fill = Fill
         Cell.alignment = Alignment(vertical="center")
+        Cells.append(Cell)
         Sheet.column_dimensions[get_column_letter(Index)].width = Width
     Sheet.freeze_panes = "A2"
-    return Sheet
+    Sheet.append(Cells)
+
+
+def _Row(Sheet, Values: list, DateColumns: tuple[int, ...]):
+    Cells = []
+    for Index, Value in enumerate(Values, start=1):
+        if Index in DateColumns and Value is not None:
+            Cell = WriteOnlyCell(Sheet, value=Value)
+            Cell.number_format = "DD MMM YYYY, HH:MM"
+            Cells.append(Cell)
+        else:
+            Cells.append(Value)
+    Sheet.append(Cells)
 
 
 def BuildWorkbook(Data: dict[str, Any]) -> bytes:
-    Book = Workbook()
-    Students_ = _Sheet(Book, "Students", STUDENT_COLUMNS, First=True)
+    """Write-only (streamed), so tens of thousands of rounds stay quick."""
+    Book = Workbook(write_only=True)
+    Students_ = Book.create_sheet("Students")
+    _Header(Students_, STUDENT_COLUMNS)
     for Row in Data["students"]:
-        Students_.append([
+        _Row(Students_, [
             Row["studentName"], Row["studentCode"], Row["centre"], Row["teacher"], Row["levelCode"], Row["rounds"],
             Row["done"], Row["points"], Row["maxPoints"], Row["stoppedEarly"], Row["resets"], _Excel(Row["lastPlayedAt"]),
-        ])
-        Students_.cell(row=Students_.max_row, column=12).number_format = "DD MMM YYYY, HH:MM"
-    Rounds = _Sheet(Book, "Rounds", ROUND_COLUMNS)
+        ], (12,))
+    Rounds = Book.create_sheet("Rounds")
+    _Header(Rounds, ROUND_COLUMNS)
     for Row in Data["rounds"]:
-        Rounds.append([
+        _Row(Rounds, [
             Row["studentName"], Row["studentCode"], Row["centre"], Row["teacher"], Row["levelCode"], Row["band"], Row["lessonNumber"], Row["dpsNumber"],
             Row["title"], Row["skill"] or "", Row["challengeId"], Row["version"], _Excel(Row["unlockedAt"]), STATUS_TEXT.get(Row["status"], Row["status"]),
             Row["points"], Row["maxPoints"], HOW_TEXT.get(Row["finishReason"] or "", ""), _Excel(Row["playedAt"]), Row["practiceCount"], Row["resets"],
-        ])
-        for Column in (13, 18):
-            Rounds.cell(row=Rounds.max_row, column=Column).number_format = "DD MMM YYYY, HH:MM"
+        ], (13, 18))
     Out = BytesIO()
     Book.save(Out)
     return Out.getvalue()

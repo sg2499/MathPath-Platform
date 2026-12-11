@@ -118,10 +118,12 @@ def test_one_automatic_restart_then_marked_as_it_stands(db, world):
     W = world
     First = play.Start(db, W["asha"], W["assignment"].id)
     # The page is reloaded mid-round: a fresh restart, the first kept.
+    W["clock"].At += timedelta(seconds=5)
     Second = play.Start(db, W["asha"], W["assignment"].id)
     assert Second["attemptId"] != First["attemptId"] and Second["restarted"] is True
     assert db.get(BrainSmartAttempt, First["attemptId"]).status == "INTERRUPTED"
     # Interrupted again: marked as it stands, no more tries.
+    W["clock"].At += timedelta(seconds=5)
     assert _Code(lambda: play.Start(db, W["asha"], W["assignment"].id)) == "BRAIN_SMART_ALREADY_DONE"
     Marked = db.get(BrainSmartAttempt, Second["attemptId"])
     assert (Marked.status, Marked.finish_reason, Marked.points) == ("MARKED", "INTERRUPTED", 0)

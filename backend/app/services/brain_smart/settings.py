@@ -16,6 +16,27 @@ def _Rows(Db: Session, LevelId: str) -> list[BrainSmartSetting]:
     return Db.query(BrainSmartSetting).filter(BrainSmartSetting.level_id == LevelId).all()
 
 
+class Switches:
+    """Every switch read once, for pages that ask about many students
+    (the teacher list): Switches(Db).IsEnabled(level, centre)."""
+
+    def __init__(self, Db: Session):
+        self.Rows: dict[str, list[BrainSmartSetting]] = {}
+        for Row in Db.query(BrainSmartSetting).all():
+            self.Rows.setdefault(Row.level_id, []).append(Row)
+
+    def IsEnabled(self, LevelId: str | None, CentreId: str | None) -> bool:
+        if not LevelId:
+            return False
+        Rows = self.Rows.get(LevelId, [])
+        if CentreId:
+            Own = next((Row for Row in Rows if Row.centre_id == CentreId), None)
+            if Own is not None:
+                return bool(Own.enabled)
+        Everywhere = next((Row for Row in Rows if Row.centre_id is None), None)
+        return bool(Everywhere.enabled) if Everywhere is not None else False
+
+
 def IsEnabled(Db: Session, LevelId: str | None, CentreId: str | None) -> bool:
     if not LevelId:
         return False
