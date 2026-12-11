@@ -19,17 +19,11 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
 from app.models import Level, Student, User
-from app.models.brain_smart import BrainSmartAssignment, BrainSmartAttempt, BrainSmartAudit, BrainSmartSetting
+from app.models.brain_smart import BrainSmartAssignment, BrainSmartAttempt, BrainSmartAudit
 from app.services.brain_smart import assignments, play, settings
 
 RESET = "RESET"
 MIN_REASON = 5
-
-
-def _AnyOn(Db: Session) -> bool:
-    """Is Brain Smart on anywhere? While it is off everywhere (the launch
-    state) nothing new can be unlocked, so lists skip making assignments."""
-    return Db.query(BrainSmartSetting.id).filter(BrainSmartSetting.enabled.is_(True)).first() is not None
 
 
 def _Counted(Rows: list[BrainSmartAttempt]) -> BrainSmartAttempt | None:
@@ -50,9 +44,7 @@ def StudentList(Db: Session, Students: Iterable[Student]) -> list[dict[str, Any]
     Students = list(Students)
     if not Students:
         return []
-    if _AnyOn(Db):
-        for StudentItem in Students:
-            assignments.EnsureAssignments(Db, StudentItem)
+    assignments.EnsureForStudents(Db, Students)
     Ids = [Row.id for Row in Students]
     Assigned: dict[str, list[BrainSmartAssignment]] = {Id: [] for Id in Ids}
     for Row in Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.student_id.in_(Ids)).all():

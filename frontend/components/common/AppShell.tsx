@@ -712,6 +712,13 @@ export function AppShell({
           icon: FileBarChart,
           tooltip: "Generate performance reports",
         },
+        {
+          label: "Brain Smart Results",
+          shortLabel: "Brain Smart",
+          href: "/admin/brain-smart?tab=results",
+          icon: Brain,
+          tooltip: "Brain Smart rounds and first scores, with an Excel export",
+        },
       ],
     },
     {

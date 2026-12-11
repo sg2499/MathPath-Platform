@@ -1,0 +1,319 @@
+"""Brain Smart reports (the client's D5, D6, E6, E7).
+
+Admin results (E6): every activity a student has, filtered by centre, level
+or content band, teacher, student, lesson, the date of the first score and
+status; per student and per round, with an Excel export that carries the
+activity ID and content version. Demo accounts stay out, following the admin
+Show Demo switch (E7). Totals use each activity's real maximum (D6).
+
+Parent report (D5): a compact line for the report's level: activities done
+out of those unlocked, points out of the maximum, and the skills practised.
+No ability ratings.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import date, datetime
+from io import BytesIO
+from typing import Any
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from app.core.errors import api_error
+from app.models import Level, Student, Teacher, User
+from app.models.brain_smart import BrainSmartAssignment, BrainSmartAudit
+from app.models.payments import PaymentCentre
+from app.services.birthday_service import INDIA
+from app.services.brain_smart import assignments, levels, play
+from app.services.demo_students import RealStudentsClause
+
+UI_LIMIT = 1000
+EXCEL_LIMIT = 50000
+STATUSES = ("ALL", "DONE", "NOT_PLAYED", "STOPPED_EARLY")
+
+
+def _Day(Text: str | None, Name: str) -> date | None:
+    if not Text:
+        return None
+    try:
+        return date.fromisoformat(str(Text)[:10])
+    except ValueError:
+        api_error(422, "BRAIN_SMART_REPORT_DATE", f"{Name} date is not a date.")
+
+
+def _India(Value: datetime | None) -> datetime | None:
+    Value = play._Aware(Value)
+    return Value.astimezone(INDIA) if Value else None
+
+
+def Options(Db: Session) -> dict[str, Any]:
+    """What the report can be filtered by."""
+    Centres = Db.query(PaymentCentre).filter(PaymentCentre.is_active.is_(True)).order_by(PaymentCentre.display_order, PaymentCentre.name).all()
+    LevelRows = [Row for Row in Db.query(Level).filter(Level.is_active.is_(True)).order_by(Level.display_order, Level.level_code).all() if levels.IsMapped(Row.level_code)]
+    Teachers = (
+        Db.query(Teacher, User)
+        .join(User, User.id == Teacher.user_id)
+        .filter(Teacher.is_active.is_(True))
+        .order_by(User.full_name)
+        .all()
+    )
+    return {
+        "centres": [{"id": Row.id, "name": Row.name} for Row in Centres],
+        "levels": [{"id": Row.id, "code": Row.level_code} for Row in LevelRows],
+        "bands": list(levels.BANDS),
+        "teachers": [{"id": TeacherItem.id, "name": UserItem.full_name} for TeacherItem, UserItem in Teachers],
+        "statuses": list(STATUSES),
+    }
+
+
+def _Students(Db: Session, CentreId: str | None, TeacherId: str | None, Search: str | None) -> list[tuple[Student, User]]:
+    Query = (
+        Db.query(Student, User)
+        .join(User, User.id == Student.user_id)
+        .filter(Student.is_active.is_(True), RealStudentsClause(Db))
+    )
+    if CentreId:
+        Query = Query.filter(Student.centre_id == CentreId)
+    if TeacherId:
+        TeacherItem = Db.get(Teacher, TeacherId)
+        if TeacherItem is None:
+            api_error(404, "TEACHER_NOT_FOUND", "Teacher not found.")
+        TeacherUser = Db.get(User, TeacherItem.user_id)
+        Query = Query.filter(or_(Student.teacher_id == TeacherItem.id, Student.teacher == (TeacherUser.full_name if TeacherUser else "\0")))
+    Term = " ".join(str(Search or "").split())
+    if Term:
+        Like = f"%{Term}%"
+        Query = Query.filter(or_(Student.student_code.ilike(Like), User.full_name.ilike(Like)))
+    return Query.order_by(Student.student_code).all()
+
+
+def Report(
+    Db: Session,
+    CentreId: str | None = None,
+    LevelId: str | None = None,
+    Band: str | None = None,
+    TeacherId: str | None = None,
+    Search: str | None = None,
+    Lesson: int | None = None,
+    Start: str | None = None,
+    End: str | None = None,
+    Status: str | None = None,
+    Limit: int = UI_LIMIT,
+) -> dict[str, Any]:
+    Status = (Status or "ALL").upper()
+    if Status not in STATUSES:
+        api_error(422, "BRAIN_SMART_REPORT_STATUS", "Choose a status.")
+    if Band and Band not in levels.BANDS:
+        api_error(422, "BRAIN_SMART_BAND", "Choose a content level.")
+    StartDay, EndDay = _Day(Start, "Start"), _Day(End, "End")
+    People = _Students(Db, CentreId, TeacherId, Search)
+    Students_ = [StudentItem for StudentItem, _ in People]
+    # Rounds unlocked before Brain Smart reached these students' screens
+    # (back-filled DPS) are made now, so the report counts them too.
+    assignments.EnsureForStudents(Db, Students_)
+    Names = {StudentItem.id: UserItem.full_name for StudentItem, UserItem in People}
+    ById = {StudentItem.id: StudentItem for StudentItem in Students_}
+    Rows: list[BrainSmartAssignment] = []
+    Ids = list(ById)
+    for Index in range(0, len(Ids), 400):
+        Query = Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.student_id.in_(Ids[Index:Index + 400]))
+        if LevelId:
+            Query = Query.filter(BrainSmartAssignment.level_id == LevelId)
+        if Band:
+            Query = Query.filter(BrainSmartAssignment.band == Band)
+        if Lesson:
+            Query = Query.filter(BrainSmartAssignment.lesson_number == int(Lesson))
+        Rows.extend(Query.all())
+    Attempts = play._Attempts(Db, [Row.id for Row in Rows])
+    Resets = Counter(
+        Row[0] for Row in Db.query(BrainSmartAudit.assignment_id).filter(BrainSmartAudit.action == "RESET", BrainSmartAudit.assignment_id.in_([Row.id for Row in Rows])).all()
+    ) if Rows else Counter()
+    Centres = {Row.id: Row.name for Row in Db.query(PaymentCentre).all()}
+    TeacherNames = {TeacherItem.id: UserItem.full_name for TeacherItem, UserItem in Db.query(Teacher, User).join(User, User.id == Teacher.user_id).all()}
+
+    Out = []
+    for Assignment in Rows:
+        Tries = Attempts.get(Assignment.id, [])
+        Counted = play.FirstMarked(Tries)
+        Played = _India(Counted.finished_at) if Counted else None
+        Early = bool(Counted is not None and Counted.finish_reason == "INTERRUPTED")
+        if Status == "DONE" and Counted is None:
+            continue
+        if Status == "NOT_PLAYED" and Counted is not None:
+            continue
+        if Status == "STOPPED_EARLY" and not Early:
+            continue
+        if StartDay or EndDay:
+            if Played is None:
+                continue
+            if StartDay and Played.date() < StartDay:
+                continue
+            if EndDay and Played.date() > EndDay:
+                continue
+        StudentItem = ById[Assignment.student_id]
+        Open = any(Try.kind == play.SCORED and Try.status in (play.IN_PROGRESS, play.INTERRUPTED) for Try in Tries)
+        Out.append({
+            "assignmentId": Assignment.id,
+            "studentId": StudentItem.id,
+            "studentCode": StudentItem.student_code,
+            "studentName": Names.get(StudentItem.id) or StudentItem.student_code,
+            "centre": Centres.get(StudentItem.centre_id or "", ""),
+            "teacher": TeacherNames.get(StudentItem.teacher_id or "", "") or (StudentItem.teacher or ""),
+            "levelCode": Assignment.level_code,
+            "band": Assignment.band,
+            "lessonNumber": Assignment.lesson_number,
+            "dpsNumber": Assignment.dps_number,
+            "title": Assignment.title,
+            "skill": Assignment.skill,
+            "challengeId": Assignment.challenge_id,
+            "version": Assignment.version,
+            "unlockedAt": play._Iso(Assignment.unlocked_at),
+            "status": "DONE" if Counted else ("STOPPED" if Open else "NOT_PLAYED"),
+            "points": Counted.points if Counted else None,
+            "maxPoints": Assignment.max_points,
+            "finishReason": Counted.finish_reason if Counted else None,
+            "playedAt": play._Iso(Counted.finished_at) if Counted else None,
+            "practiceCount": sum(1 for Try in Tries if Try.kind == play.PRACTICE and Try.status == play.MARKED),
+            "resets": Resets.get(Assignment.id, 0),
+        })
+    Out.sort(key=lambda Row: (Row["studentCode"], Row["levelCode"], Row["lessonNumber"], Row["dpsNumber"]))
+
+    ByStudent: dict[str, dict[str, Any]] = {}
+    for Row in Out:
+        Entry = ByStudent.setdefault(Row["studentId"], {
+            "studentId": Row["studentId"], "studentCode": Row["studentCode"], "studentName": Row["studentName"],
+            "centre": Row["centre"], "teacher": Row["teacher"], "levelCode": Row["levelCode"],
+            "rounds": 0, "done": 0, "points": 0.0, "maxPoints": 0, "stoppedEarly": 0, "resets": 0, "lastPlayedAt": None,
+        })
+        Entry["rounds"] += 1
+        Entry["resets"] += Row["resets"]
+        Entry["levelCode"] = Row["levelCode"]
+        if Row["status"] == "DONE":
+            Entry["done"] += 1
+            Entry["points"] += float(Row["points"] or 0)
+            Entry["maxPoints"] += int(Row["maxPoints"] or 0)
+            if Row["finishReason"] == "INTERRUPTED":
+                Entry["stoppedEarly"] += 1
+            if Row["playedAt"] and (Entry["lastPlayedAt"] is None or Row["playedAt"] > Entry["lastPlayedAt"]):
+                Entry["lastPlayedAt"] = Row["playedAt"]
+    Done = [Row for Row in Out if Row["status"] == "DONE"]
+    return {
+        "totals": {
+            "students": len(ByStudent),
+            "rounds": len(Out),
+            "done": len(Done),
+            "points": sum(float(Row["points"] or 0) for Row in Done),
+            "maxPoints": sum(int(Row["maxPoints"] or 0) for Row in Done),
+            "stoppedEarly": sum(1 for Row in Done if Row["finishReason"] == "INTERRUPTED"),
+            "resets": sum(Row["resets"] for Row in Out),
+        },
+        "students": list(ByStudent.values()),
+        "rounds": Out[:Limit],
+        "truncated": len(Out) > Limit,
+    }
+
+
+# ---------------------------------------------------------------- Excel
+
+STATUS_TEXT = {"DONE": "Done", "NOT_PLAYED": "Not played", "STOPPED": "Stopped before the end"}
+HOW_TEXT = {"SUBMITTED": "Submitted", "TIME_UP": "Time ran out", "INTERRUPTED": "Stopped early, marked as it stood"}
+
+STUDENT_COLUMNS = [
+    ("Student", 26), ("Student ID", 14), ("Centre", 14), ("Teacher", 22), ("Level", 10), ("Activities", 11),
+    ("Done", 8), ("Points", 9), ("Out Of", 9), ("Stopped Early", 14), ("Resets", 8), ("Last Played", 18),
+]
+ROUND_COLUMNS = [
+    ("Student", 26), ("Student ID", 14), ("Centre", 14), ("Teacher", 22), ("Level", 10), ("Content", 9), ("Lesson", 8), ("DPS", 6),
+    ("Activity", 26), ("Skill", 22), ("Activity ID", 38), ("Version", 9), ("Unlocked", 18), ("Status", 20),
+    ("First Score", 11), ("Out Of", 8), ("How It Ended", 28), ("Played", 18), ("Practice Rounds", 15), ("Resets", 8),
+]
+
+
+def _Excel(Value: str | None):
+    Moment = _India(datetime.fromisoformat(Value)) if Value else None
+    return Moment.replace(tzinfo=None) if Moment else None
+
+
+def _Sheet(Book: Workbook, Title: str, Columns: list[tuple[str, int]], First: bool = False):
+    Sheet = Book.active if First else Book.create_sheet()
+    Sheet.title = Title
+    Sheet.append([Name for Name, _ in Columns])
+    Fill = PatternFill("solid", fgColor="E8EAF6")
+    for Index, (_, Width) in enumerate(Columns, start=1):
+        Cell = Sheet.cell(row=1, column=Index)
+        Cell.font = Font(bold=True)
+        Cell.fill = Fill
+        Cell.alignment = Alignment(vertical="center")
+        Sheet.column_dimensions[get_column_letter(Index)].width = Width
+    Sheet.freeze_panes = "A2"
+    return Sheet
+
+
+def BuildWorkbook(Data: dict[str, Any]) -> bytes:
+    Book = Workbook()
+    Students_ = _Sheet(Book, "Students", STUDENT_COLUMNS, First=True)
+    for Row in Data["students"]:
+        Students_.append([
+            Row["studentName"], Row["studentCode"], Row["centre"], Row["teacher"], Row["levelCode"], Row["rounds"],
+            Row["done"], Row["points"], Row["maxPoints"], Row["stoppedEarly"], Row["resets"], _Excel(Row["lastPlayedAt"]),
+        ])
+        Students_.cell(row=Students_.max_row, column=12).number_format = "DD MMM YYYY, HH:MM"
+    Rounds = _Sheet(Book, "Rounds", ROUND_COLUMNS)
+    for Row in Data["rounds"]:
+        Rounds.append([
+            Row["studentName"], Row["studentCode"], Row["centre"], Row["teacher"], Row["levelCode"], Row["band"], Row["lessonNumber"], Row["dpsNumber"],
+            Row["title"], Row["skill"] or "", Row["challengeId"], Row["version"], _Excel(Row["unlockedAt"]), STATUS_TEXT.get(Row["status"], Row["status"]),
+            Row["points"], Row["maxPoints"], HOW_TEXT.get(Row["finishReason"] or "", ""), _Excel(Row["playedAt"]), Row["practiceCount"], Row["resets"],
+        ])
+        for Column in (13, 18):
+            Rounds.cell(row=Rounds.max_row, column=Column).number_format = "DD MMM YYYY, HH:MM"
+    Out = BytesIO()
+    Book.save(Out)
+    return Out.getvalue()
+
+
+# ---------------------------------------------------------------- parent report
+
+def ParentSummary(Db: Session, StudentId: str | None, LevelCode: str | None) -> dict[str, Any] | None:
+    """For the parent report's level: done of unlocked, points of the
+    maximum, skills practised (most played first). None when the student has
+    no Brain Smart activity at that level, so the report stays as it was."""
+    if not StudentId or not LevelCode:
+        return None
+    StudentItem = Db.get(Student, StudentId)
+    if StudentItem is None:
+        return None
+    assignments.EnsureForStudents(Db, [StudentItem])
+    Rows = (
+        Db.query(BrainSmartAssignment)
+        .filter(BrainSmartAssignment.student_id == StudentId, BrainSmartAssignment.level_code == str(LevelCode))
+        .all()
+    )
+    if not Rows:
+        return None
+    Attempts = play._Attempts(Db, [Row.id for Row in Rows])
+    Done = 0
+    Points = 0.0
+    MaxPoints = 0
+    Skills: Counter = Counter()
+    for Row in Rows:
+        Counted = play.FirstMarked(Attempts.get(Row.id, []))
+        if Counted is None:
+            continue
+        Done += 1
+        Points += float(Counted.points or 0)
+        MaxPoints += int(Counted.max_points or Row.max_points)
+        if Row.skill:
+            Skills[Row.skill] += 1
+    return {
+        "levelCode": str(LevelCode),
+        "available": len(Rows),
+        "done": Done,
+        "points": Points,
+        "maxPoints": MaxPoints,
+        "skills": [Name for Name, _ in Skills.most_common()],
+    }

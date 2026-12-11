@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Ban,
+  BarChart3,
   Brain,
   CheckCircle2,
   Clock3,
@@ -34,6 +35,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AnswerText } from "@/components/brainSmart/AnswerControls";
+import { ResultsTab } from "@/components/brainSmart/AdminBrainSmartResults";
 import { BrainSmartPlayer } from "@/components/brainSmart/BrainSmartPlayer";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -55,8 +57,8 @@ import {
 } from "@/lib/api/brainSmartAdmin";
 import { Plural } from "@/lib/plural";
 
-type Tab = "levels" | "review" | "preview" | "versions";
-const TABS: Tab[] = ["levels", "review", "preview", "versions"];
+type Tab = "results" | "levels" | "review" | "preview" | "versions";
+const TABS: Tab[] = ["results", "levels", "review", "preview", "versions"];
 const KEY = ["admin", "brain-smart"] as const;
 const SHEETS = [1, 2, 3, 4, 5];
 const ANSWER_TEXT: Record<string, string> = {
@@ -700,7 +702,13 @@ function VersionsTab() {
 
 export function AdminBrainSmartPage() {
   const Params = useSearchParams();
-  const [TabValue, SetTabValue] = useState<Tab>(() => (TABS.includes((Params.get("tab") ?? "") as Tab) ? (Params.get("tab") as Tab) : "levels"));
+  const [TabValue, SetTabValue] = useState<Tab>(() => (TABS.includes((Params.get("tab") ?? "") as Tab) ? (Params.get("tab") as Tab) : "results"));
+  // The menu's "Brain Smart Results" opens this page at its Results tab,
+  // even when the page is already open at another tab.
+  const TabParam = Params.get("tab");
+  useEffect(() => {
+    if (TabParam && TABS.includes(TabParam as Tab)) SetTabValue(TabParam as Tab);
+  }, [TabParam]);
   const [Band, SetBand] = useState("YLP");
   const [Playing, SetPlaying] = useState<BrainSmartPreview | null>(null);
   const [Problem, SetProblem] = useState<string | null>(null);
@@ -734,6 +742,7 @@ export function AdminBrainSmartPage() {
   }
 
   const Tabs: [Tab, string, ReactNode][] = [
+    ["results", "Results", <BarChart3 key="i" size={16} />],
     ["levels", "Levels & Switches", <Power key="i" size={16} />],
     ["review", `Content Review${Totals.pending ? ` (${Totals.pending.toLocaleString("en-IN")})` : ""}`, <ShieldCheck key="i" size={16} />],
     ["preview", "Preview", <Eye key="i" size={16} />],
@@ -777,6 +786,7 @@ export function AdminBrainSmartPage() {
         </div>
         <div className="mt-6">
           {Problem ? <ErrorState message={Problem} /> : null}
+          {TabValue === "results" ? <ResultsTab /> : null}
           {TabValue === "levels" ? <LevelsTab onReview={(Next) => { SetBand(Next); SetTab("review"); }} /> : null}
           {TabValue === "review" ? <ReviewTab band={Band} onBand={SetBand} onPreview={PreviewItem} /> : null}
           {TabValue === "preview" ? <PreviewTab onPlay={SetPlaying} /> : null}

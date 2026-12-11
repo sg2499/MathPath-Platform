@@ -133,3 +133,92 @@ export async function checkBrainSmartPreview(itemId: string, responses: Record<s
   const { data } = await api.post<BrainSmartResult>(`${Base}/preview/check`, { itemId, responses });
   return data;
 }
+
+// ---------- results report (phase 5) ----------
+
+export type BrainSmartReportFilters = {
+  centreId?: string;
+  levelId?: string;
+  band?: string;
+  teacherId?: string;
+  q?: string;
+  lesson?: string;
+  start?: string;
+  end?: string;
+  status?: string;
+};
+
+export type BrainSmartReportOptions = {
+  centres: { id: string; name: string }[];
+  levels: { id: string; code: string }[];
+  bands: string[];
+  teachers: { id: string; name: string }[];
+  statuses: string[];
+};
+
+export type BrainSmartReportRound = {
+  assignmentId: string;
+  studentId: string;
+  studentCode: string;
+  studentName: string;
+  centre: string;
+  teacher: string;
+  levelCode: string;
+  band: string;
+  lessonNumber: number;
+  dpsNumber: number;
+  title: string;
+  skill: string | null;
+  challengeId: string;
+  version: string;
+  unlockedAt: string | null;
+  status: "DONE" | "NOT_PLAYED" | "STOPPED";
+  points: number | null;
+  maxPoints: number;
+  finishReason: string | null;
+  playedAt: string | null;
+  practiceCount: number;
+  resets: number;
+};
+
+export type BrainSmartReportStudent = {
+  studentId: string;
+  studentCode: string;
+  studentName: string;
+  centre: string;
+  teacher: string;
+  levelCode: string;
+  rounds: number;
+  done: number;
+  points: number;
+  maxPoints: number;
+  stoppedEarly: number;
+  resets: number;
+  lastPlayedAt: string | null;
+};
+
+export type BrainSmartReport = {
+  totals: { students: number; rounds: number; done: number; points: number; maxPoints: number; stoppedEarly: number; resets: number };
+  students: BrainSmartReportStudent[];
+  rounds: BrainSmartReportRound[];
+  truncated: boolean;
+};
+
+function CleanFilters(Filters: BrainSmartReportFilters) {
+  return Object.fromEntries(Object.entries(Filters).filter(([, Value]) => Value !== undefined && Value !== "" && Value !== "ALL"));
+}
+
+export async function getBrainSmartReportOptions(): Promise<BrainSmartReportOptions> {
+  const { data } = await api.get<BrainSmartReportOptions>(`${Base}/report/options`);
+  return data;
+}
+
+export async function getBrainSmartReport(filters: BrainSmartReportFilters): Promise<BrainSmartReport> {
+  const { data } = await api.get<BrainSmartReport>(`${Base}/report`, { params: CleanFilters(filters) });
+  return data;
+}
+
+export async function downloadBrainSmartReport(filters: BrainSmartReportFilters): Promise<Blob> {
+  const { data } = await api.get(`${Base}/report/export`, { params: CleanFilters(filters), responseType: "blob" });
+  return data;
+}

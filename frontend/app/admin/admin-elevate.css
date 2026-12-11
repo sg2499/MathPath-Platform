@@ -4636,3 +4636,18 @@ html.mp-admin .ad-bs-preview-form { display: grid; grid-template-columns: minmax
   html.mp-admin .ad-bs-preview-form .math-button-primary { justify-self: start; }
   html.mp-admin .ad-bs-centre { grid-template-columns: minmax(0, 1fr) 120px; }
 }
+
+/* brain smart results (2026-12-11, phase 5) */
+html.mp-admin .ad-bs-report-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); align-items: end; gap: 10px; }
+html.mp-admin .ad-bs-report-search { grid-column: span 2; }
+html.mp-admin .ad-bs-report-date { display: grid; gap: 4px; }
+html.mp-admin .ad-bs-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: 10px; margin: 0; }
+html.mp-admin .ad-bs-totals > div { padding: 10px 14px; border: 1px solid var(--ad-line); border-radius: 16px; background: var(--ad-surface); }
+html.mp-admin .ad-bs-totals dt { color: var(--ad-ink-soft); font-size: 0.78rem; font-weight: 700; }
+html.mp-admin .ad-bs-totals dd { margin: 2px 0 0; color: var(--ad-ink); font-family: var(--ad-display); font-size: 1.2rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+html.mp-admin .ad-bs-link { padding: 0; border: 0; background: none; cursor: pointer; }
+html.mp-admin .ad-bs-link:hover .ad-rw-name { color: var(--ad-readable); text-decoration: underline; }
+html.mp-admin .ad-bs-link:focus-visible { outline: none; box-shadow: var(--ad-ring); border-radius: 8px; }
+@media (max-width: 560px) {
+  html.mp-admin .ad-bs-report-search { grid-column: auto; }
+}

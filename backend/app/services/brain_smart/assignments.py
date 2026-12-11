@@ -20,12 +20,12 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
-from sqlalchemy import func
+from sqlalchemy import and_, exists, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import DPS, Attempt, Lesson, Level, Student
-from app.models.brain_smart import BrainSmartAssignment
+from app.models.brain_smart import BrainSmartAssignment, BrainSmartSetting
 from app.services.brain_smart import content, levels, settings
 
 SUBMITTED_STATUSES = ("SUBMITTED", "AUTO_SUBMITTED")
@@ -171,6 +171,72 @@ def EnsureAssignments(Db: Session, StudentItem: Student, LessonIds: Iterable[str
             if Row is not None:
                 Have[DpsItem.id] = Row
     return sorted(Have.values(), key=lambda Row: (Row.level_code, Row.lesson_number, Row.dps_number))
+
+
+def EnsureForStudents(Db: Session, Students: Iterable[Student]) -> int:
+    """EnsureAssignments for many students at once (teacher and admin lists,
+    reports): one query finds the submitted DPS that have no activity yet, at
+    levels switched on somewhere; only those are frozen. Returns how many
+    were made."""
+    ById = {Row.id: Row for Row in Students}
+    if not ById:
+        return 0
+    OnLevels = [Row[0] for Row in Db.query(BrainSmartSetting.level_id).filter(BrainSmartSetting.enabled.is_(True)).distinct().all()]
+    if not OnLevels:
+        return 0
+    Have = exists().where(and_(BrainSmartAssignment.student_id == Attempt.student_id, BrainSmartAssignment.dps_id == Attempt.dps_id))
+    First: dict[tuple[str, str], tuple[str, datetime]] = {}
+    Ids = list(ById)
+    for Start in range(0, len(Ids), 400):
+        for StudentId, DpsId, AttemptId, SubmittedAt in (
+            Db.query(Attempt.student_id, Attempt.dps_id, Attempt.id, Attempt.submitted_at)
+            .join(DPS, DPS.id == Attempt.dps_id)
+            .join(Lesson, Lesson.id == DPS.lesson_id)
+            .filter(
+                Attempt.student_id.in_(Ids[Start:Start + 400]),
+                Attempt.status.in_(SUBMITTED_STATUSES),
+                Attempt.submitted_at.isnot(None),
+                Lesson.level_id.in_(OnLevels),
+                DPS.dps_number <= 5,
+                ~Have,
+            )
+            .all()
+        ):
+            At = _Aware(SubmittedAt)
+            Key = (StudentId, DpsId)
+            if Key not in First or At < First[Key][1]:
+                First[Key] = (AttemptId, At)
+    if not First:
+        return 0
+    Rows = {
+        DpsItem.id: (DpsItem, LessonItem, LevelItem)
+        for DpsItem, LessonItem, LevelItem in (
+            Db.query(DPS, Lesson, Level)
+            .join(Lesson, Lesson.id == DPS.lesson_id)
+            .join(Level, Level.id == Lesson.level_id)
+            .filter(DPS.id.in_({DpsId for _, DpsId in First}))
+            .all()
+        )
+    }
+    Enabled: dict[tuple[str, str | None], bool] = {}
+    Made = 0
+    for (StudentId, DpsId), (AttemptId, UnlockedAt) in sorted(First.items(), key=lambda Pair: Pair[1][1]):
+        if DpsId not in Rows:
+            continue
+        DpsItem, LessonItem, LevelItem = Rows[DpsId]
+        StudentItem = ById[StudentId]
+        Band = levels.BandFor(LevelItem.level_code, int(LessonItem.lesson_number or 0))
+        Sheet = levels.SheetFor(int(DpsItem.dps_number or 0))
+        if not Band or not Sheet:
+            continue
+        Switch = (LevelItem.id, StudentItem.centre_id)
+        if Switch not in Enabled:
+            Enabled[Switch] = settings.IsEnabled(Db, LevelItem.id, StudentItem.centre_id)
+        if not Enabled[Switch]:
+            continue
+        if _Freeze(Db, StudentItem, LevelItem, LessonItem, DpsItem, Band, Sheet, AttemptId, UnlockedAt) is not None:
+            Made += 1
+    return Made
 
 
 def AssignmentForDps(Db: Session, StudentItem: Student, DpsId: str) -> BrainSmartAssignment | None:

@@ -5899,7 +5899,22 @@ def _admin_build_parent_progress_pdf_data(Payload: dict, TimezoneName: str | Non
             "isReportLevel": str(Row.get("levelCode") or "") == str(ReportLevelCode),
         })
 
+    # Brain Smart (2026-12-11, the client's D5): a compact line for the
+    # report's level, only when the student has Brain Smart activities there.
+    BrainSmartSummary = None
+    if db is not None:
+        try:
+            from app.services.brain_smart.reports import ParentSummary
+
+            BrainSmartSummary = ParentSummary(db, StudentValue.get("studentId"), ReportLevelCode)
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).exception("Brain Smart summary for the parent report failed")
+            BrainSmartSummary = None
+
     return {
+        "brainSmart": BrainSmartSummary,
         "student": {
             "name": StudentName,
             "code": StudentValue.get("studentCode") or "—",

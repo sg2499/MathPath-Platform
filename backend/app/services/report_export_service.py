@@ -1164,6 +1164,44 @@ def BuildParentProgressPdfResponse(FileName: str, ReportData: dict[str, Any]) ->
     _MpDrawFitted(Pdf, NextStep, ActionX + ActionW / 2 + 2.2 * mm, ActionY + 3.2 * mm, ActionW - 14 * mm, 8.2, MpWhite, True, "center", 5.8)
     _MpGlyph(Pdf, "arrow", ActionX + 6.0 * mm, ActionY + 6.5 * mm, 2.5 * mm, MpWhite, 1.3)
 
+    # Brain Smart (2026-12-11, the client's D5): one compact strip for this
+    # level when the student has Brain Smart activities here: done of
+    # unlocked, points of the maximum, skills practised. No ratings.
+    BrainSmart = ReportData.get("brainSmart") or None
+    StripH = 16 * mm
+    StripY = TakeY - 5 * mm - StripH
+    if BrainSmart and int(BrainSmart.get("available") or 0) > 0 and StripY >= 15.5 * mm:
+        _MpPanel(Pdf, L, StripY, CW, StripH, MpWhite, MpLine, 10, 0.8, Shadow=True)
+        Pdf.setFillColor(MpPurple)
+        Pdf.roundRect(L, StripY, 2.2 * mm, StripH, 1.1 * mm, fill=1, stroke=0)
+        Pdf.setFillColor(MpPurpleSoft)
+        Pdf.circle(L + 9.6 * mm, StripY + StripH / 2, 4.2 * mm, fill=1, stroke=0)
+        _MpGlyph(Pdf, "spark", L + 9.6 * mm, StripY + StripH / 2, 2.6 * mm, MpPurple, 1.1)
+        FigureW = 27 * mm
+        TextX = L + 16.4 * mm
+        TextW = CW - 16.4 * mm - FigureW * 2 - 6 * mm
+        _MpTracked(Pdf, "MathPath Brain Smart", TextX, StripY + StripH - 5.6 * mm, 6.2, MpPurple, 1.0)
+        Skills = [_PdfText(Name) for Name in (BrainSmart.get("skills") or []) if Name]
+        SkillText = "Short thinking activities after each practice sheet, played once for a score."
+        if Skills:
+            # As many skills as fit on the line, then "and n more".
+            for Count in range(len(Skills), 0, -1):
+                More = len(Skills) - Count
+                Candidate = "Skills practised: " + ", ".join(Skills[:Count]) + (f" and {More} more" if More else "")
+                if Pdf.stringWidth(Candidate, MpFontRegular, 7.4) <= TextW or Count == 1:
+                    SkillText = Candidate
+                    break
+        _MpDrawFitted(Pdf, SkillText, TextX, StripY + 4.6 * mm, TextW, 7.4, MpText, False, "left", 6.0)
+        BsDone = int(BrainSmart.get("done") or 0)
+        BsAvailable = int(BrainSmart.get("available") or 0)
+        BsPoints = float(BrainSmart.get("points") or 0)
+        BsMax = int(BrainSmart.get("maxPoints") or 0)
+        PointsText = (f"{BsPoints:g} / {BsMax}" if BsMax else "-")
+        for Index, (Label, Value) in enumerate([("Activities Done", f"{BsDone} / {BsAvailable}"), ("Points", PointsText)]):
+            FX = R - FigureW * (2 - Index) - 3 * mm + FigureW / 2
+            _MpTrackedFitted(Pdf, Label, FX, StripY + StripH - 5.6 * mm, FigureW - 4 * mm, 5.6, MpMuted, 0.6, Align="center")
+            _MpDrawFitted(Pdf, Value, FX, StripY + 3.8 * mm, FigureW - 4 * mm, 12.4, MpInk, True, "center", 7.0)
+
     _MpFooter(Pdf, 1, 2, StudentCode, ReportLevel)
     Pdf.showPage()
 

@@ -11,7 +11,7 @@ round is marked.
 """
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,7 @@ from app.database import get_db
 from app.core.errors import api_error
 from app.dependencies import get_current_student, get_current_teacher, require_roles
 from app.models import Student, Teacher, User
-from app.services.brain_smart import admin, play, teaching
+from app.services.brain_smart import admin, play, reports, teaching
 
 student_router = APIRouter(prefix="/api/student/brain-smart", tags=["student-brain-smart"])
 teacher_router = APIRouter(prefix="/api/teacher/brain-smart", tags=["teacher-brain-smart"])
@@ -137,6 +137,40 @@ def admin_brain_smart_preview(levelId: str | None = None, lesson: int | None = N
 @admin_router.post("/preview/check")
 def admin_brain_smart_preview_check(payload: PreviewCheckBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return admin.PreviewCheck(db, payload.itemId, payload.responses)
+
+
+# ---------- admin results report (phase 5) ---------------------------------------------
+
+def _ReportArgs(centreId, levelId, band, teacherId, q, lesson, start, end, status):
+    return dict(CentreId=centreId or None, LevelId=levelId or None, Band=band or None, TeacherId=teacherId or None, Search=q, Lesson=lesson, Start=start, End=end, Status=status)
+
+
+@admin_router.get("/report/options")
+def admin_brain_smart_report_options(db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return reports.Options(db)
+
+
+@admin_router.get("/report")
+def admin_brain_smart_report(
+    centreId: str | None = None, levelId: str | None = None, band: str | None = None, teacherId: str | None = None, q: str | None = None,
+    lesson: int | None = None, start: str | None = None, end: str | None = None, status: str | None = None,
+    db: Session = Depends(get_db), user: User = Depends(admin_dep),
+):
+    return reports.Report(db, **_ReportArgs(centreId, levelId, band, teacherId, q, lesson, start, end, status))
+
+
+@admin_router.get("/report/export")
+def admin_brain_smart_report_export(
+    centreId: str | None = None, levelId: str | None = None, band: str | None = None, teacherId: str | None = None, q: str | None = None,
+    lesson: int | None = None, start: str | None = None, end: str | None = None, status: str | None = None,
+    db: Session = Depends(get_db), user: User = Depends(admin_dep),
+):
+    Data = reports.Report(db, **_ReportArgs(centreId, levelId, band, teacherId, q, lesson, start, end, status), Limit=reports.EXCEL_LIMIT)
+    return Response(
+        content=reports.BuildWorkbook(Data),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="MathPath Brain Smart Results.xlsx"', "Cache-Control": "no-store"},
+    )
 
 
 # ---------- teacher -----------------------------------------------------------------
