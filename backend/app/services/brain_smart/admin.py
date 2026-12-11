@@ -95,7 +95,7 @@ def Overview(Db: Session) -> dict[str, Any]:
         "levels": LevelsOut,
         "centres": [{"centreId": Row.id, "code": Row.code, "name": Row.name} for Row in Centres],
         "versions": Versions(Db),
-        "bands": list(levels.BANDS),
+        "bands": levels.BandsWithContent(Db),
         "maxExtraSeconds": MAX_EXTRA_SECONDS,
     }
 

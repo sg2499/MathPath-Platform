@@ -38,6 +38,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AnswerText } from "@/components/brainSmart/AnswerControls";
 import { ResultsTab } from "@/components/brainSmart/AdminBrainSmartResults";
+import { PracticeReview } from "@/components/brainSmart/AdminBrainSmartPractice";
 import { CorrectDialog, VoidDialog } from "@/components/brainSmart/AdminBrainSmartFixes";
 import { VideoClip, VideoLibrary, useBrainSmartVideos } from "@/components/brainSmart/VideoLibrary";
 import { HasVideo } from "@/lib/api/brainSmartStaff";
@@ -351,6 +352,7 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
   const [Correcting, SetCorrecting] = useState<BrainSmartReviewItem | null>(null);
   const [Notice, SetNotice] = useState<string | null>(null);
   const [Problem, SetProblem] = useState<string | null>(null);
+  const [What, SetWhat] = useState<"activities" | "practice">("activities");
 
   const Versions = Overview.data?.versions ?? [];
   const Current = Version || Versions[0]?.version || "";
@@ -388,9 +390,11 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
     <div className="ad-rw-panel">
       <SectionHead
         title="Content Review"
-        description="Only approved activities reach students. Open a lesson to check each DPS's activity, its answer and its explanation, then approve it, or void it with a reason so it is never used."
+        description={What === "practice"
+          ? "The practice library: A to Z and science questions, untimed and never scored. Only approved questions reach students; check each answer, hint and explanation."
+          : "Only approved activities reach students. Open a lesson to check each DPS's activity, its answer and its explanation, then approve it, or void it with a reason so it is never used."}
         action={
-          Totals.pending ? (
+          What === "activities" && Totals.pending ? (
             <button
               type="button"
               className="math-button-primary"
@@ -410,13 +414,18 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
         }
       />
 
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What to review">
+        {([["activities", "Activities"], ["practice", "Practice library"]] as const).map(([Key, Label]) => (
+          <button key={Key} type="button" role="radio" aria-checked={What === Key} className={`ad-rw-quick ${What === Key ? "is-on" : ""}`} onClick={() => SetWhat(Key)}>{Label}</button>
+        ))}
+      </div>
       <div className="ad-bs-filters">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Content level">
           {Overview.data.bands.map((Band) => (
             <button key={Band} type="button" className={`ad-rw-quick ${band === Band ? "is-on" : ""}`} onClick={() => onBand(Band)}>{Band}</button>
           ))}
         </div>
-        {Versions.length > 1 ? (
+        {What === "practice" ? null : Versions.length > 1 ? (
           <select className="math-select ad-bs-version" value={Current} onChange={(Event) => SetVersion(Event.target.value)} aria-label="Content version">
             {Versions.map((Row) => <option key={Row.version} value={Row.version}>{Row.version}</option>)}
           </select>
@@ -425,6 +434,8 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
         )}
       </div>
 
+      {What === "practice" ? <PracticeReview band={band} /> : (
+      <>
       {Notice ? <p className="ad-rw-notice is-good" role="status"><CheckCircle2 size={16} aria-hidden="true" /> {Notice}</p> : null}
       {Problem ? <ErrorState message={Problem} /> : null}
 
@@ -494,6 +505,8 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
           )}
         </section>
       ) : null}
+      </>
+      )}
 
       <CorrectDialog item={Correcting} onClose={() => SetCorrecting(null)} />
       <VoidDialog

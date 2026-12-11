@@ -62,6 +62,49 @@ class BrainSmartItem(Base):
     )
 
 
+class BrainSmartPracticeItem(Base):
+    """One question of the optional practice library (the updated pack's full
+    A-Z alphabet per level and the science sets, with hints). Never scored;
+    reviewed before students see it, like the activities."""
+
+    __tablename__ = "brain_smart_practice_items"
+    id = Column(String, primary_key=True, default=uuid_str)
+    version = Column(String(40), nullable=False, index=True)
+    band = Column(String(20), nullable=False)
+    set_code = Column(String(40), nullable=False)  # AZ, SCIENCE, ...
+    set_title = Column(String(120), nullable=False)
+    item_code = Column(String(160), nullable=False)  # the pack's stable ID, e.g. az1:PL-2:A
+    position = Column(Integer, nullable=False, default=0)
+    label = Column(String(20), nullable=True)  # the letter for A-Z
+    topic = Column(String(120), nullable=True)
+    skill = Column(String(120), nullable=True)
+    public_json = Column(Text, nullable=False)
+    key_json = Column(Text, nullable=False)  # accepted answers, hint, explanation: server only
+    review_status = Column(String(20), nullable=False, default="PENDING", server_default="PENDING")
+    reviewed_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    review_note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("version", "item_code", name="uq_brain_smart_practice_item"),
+        Index("ix_brain_smart_practice_lookup", "band", "set_code"),
+    )
+
+
+class BrainSmartPracticeAnswer(Base):
+    """A student's practice answers: right at least once, and how many tries.
+    For the ticks on their practice page; never a score."""
+
+    __tablename__ = "brain_smart_practice_answers"
+    id = Column(String, primary_key=True, default=uuid_str)
+    student_id = Column(String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_code = Column(String(160), nullable=False)
+    tries = Column(Integer, nullable=False, default=0)
+    right_at = Column(DateTime(timezone=True), nullable=True)
+    last_at = Column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (UniqueConstraint("student_id", "item_code", name="uq_brain_smart_practice_answer"),)
+
+
 class BrainSmartSetting(Base):
     """Brain Smart on or off for a portal level, at one centre or (centre_id
     null) everywhere. A centre's own row wins over the everywhere row. Extra

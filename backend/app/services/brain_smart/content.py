@@ -22,7 +22,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.models.brain_smart import BrainSmartContentVersion, BrainSmartItem
+from app.models.brain_smart import BrainSmartContentVersion, BrainSmartItem, BrainSmartPracticeItem
+from app.services.brain_smart.levels import BANDS
 
 LOG = logging.getLogger(__name__)
 ASSETS = Path(__file__).resolve().parents[2] / "assets" / "brain_smart"
@@ -88,6 +89,7 @@ def ImportVersion(Db: Session, Folder: Path) -> int:
                 ))
         Db.add_all(Rows)
         Added += len(Rows)
+    Added += _ImportPractice(Db, Folder, Version, Meta)
     Db.add(BrainSmartContentVersion(
         version=Version,
         schema_version=int(Meta.get("schema_version") or 0),
@@ -96,6 +98,38 @@ def ImportVersion(Db: Session, Folder: Path) -> int:
         item_count=Added,
     ))
     Db.commit()
+    return Added
+
+
+def _ImportPractice(Db: Session, Folder: Path, Version: str, Meta: dict[str, Any]) -> int:
+    """The optional practice library, if this version has one:
+    practice/<BAND>.json (what students may see) and practice_keys/<BAND>.json
+    (accepted answers, hint, explanation). All PENDING, like activities."""
+    Added = 0
+    for Band in Meta.get("practice_bands") or []:
+        if Band not in BANDS:
+            raise ValueError(f"practice for unknown content level {Band}")
+        Public = json.loads((Folder / "practice" / f"{Band}.json").read_text())
+        Keys = json.loads((Folder / "practice_keys" / f"{Band}.json").read_text())["items"]
+        Rows = []
+        for Set in Public["sets"]:
+            for Position, Item in enumerate(Set["items"]):
+                Rows.append(BrainSmartPracticeItem(
+                    version=Version,
+                    band=Band,
+                    set_code=str(Set["code"]),
+                    set_title=str(Set.get("title") or Set["code"]),
+                    item_code=str(Item["id"]),
+                    position=int(Item.get("position", Position)),
+                    label=Item.get("label"),
+                    topic=Item.get("topic"),
+                    skill=Item.get("skill"),
+                    public_json=json.dumps(Item["data"], separators=(",", ":"), ensure_ascii=False),
+                    key_json=json.dumps(Keys[Item["id"]], separators=(",", ":"), ensure_ascii=False),
+                    review_status=PENDING,
+                ))
+        Db.add_all(Rows)
+        Added += len(Rows)
     return Added
 
 

@@ -14,6 +14,8 @@ from app.models.brain_smart import (
     BrainSmartAudit,
     BrainSmartBonusRun,
     BrainSmartItem,
+    BrainSmartPracticeAnswer,
+    BrainSmartPracticeItem,
     BrainSmartSetting,
 )
 
@@ -29,6 +31,7 @@ def DeleteStudent(Db: Session, StudentId: str) -> None:
     Db.query(BrainSmartAttempt).filter(BrainSmartAttempt.student_id == StudentId).delete(synchronize_session=False)
     Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.student_id == StudentId).delete(synchronize_session=False)
     Db.query(BrainSmartBonusRun).filter(BrainSmartBonusRun.student_id == StudentId).delete(synchronize_session=False)
+    Db.query(BrainSmartPracticeAnswer).filter(BrainSmartPracticeAnswer.student_id == StudentId).delete(synchronize_session=False)
 
 
 def ForgetUser(Db: Session, UserId: str) -> None:
@@ -36,4 +39,5 @@ def ForgetUser(Db: Session, UserId: str) -> None:
     without the name."""
     Db.query(BrainSmartAudit).filter(BrainSmartAudit.actor_user_id == UserId).update({"actor_user_id": None}, synchronize_session=False)
     Db.query(BrainSmartItem).filter(BrainSmartItem.reviewed_by_user_id == UserId).update({"reviewed_by_user_id": None}, synchronize_session=False)
+    Db.query(BrainSmartPracticeItem).filter(BrainSmartPracticeItem.reviewed_by_user_id == UserId).update({"reviewed_by_user_id": None}, synchronize_session=False)
     Db.query(BrainSmartSetting).filter(BrainSmartSetting.updated_by_user_id == UserId).update({"updated_by_user_id": None}, synchronize_session=False)

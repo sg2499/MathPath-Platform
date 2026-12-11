@@ -5,8 +5,8 @@ Revises: e4c7a9b2d6f1
 Create Date: 2026-12-11 12:00:00.000000
 
 2026-12-11 (Shailesh): MathPath Brain Smart, a short timed activity after each
-DPS worksheet (see app/models/brain_smart.py). Seven new tables; no existing
-table changes. Production creates them at startup (Base.metadata.create_all);
+DPS worksheet (see app/models/brain_smart.py). Nine new tables (the practice library's two added in phase 8); no
+existing table changes. Production creates them at startup (Base.metadata.create_all);
 this does it for an Alembic-managed database.
 """
 from typing import Sequence, Union
@@ -28,6 +28,8 @@ def _Tables():
         BrainSmartBonusRun,
         BrainSmartContentVersion,
         BrainSmartItem,
+        BrainSmartPracticeAnswer,
+        BrainSmartPracticeItem,
         BrainSmartSetting,
     )
 
@@ -40,6 +42,8 @@ def _Tables():
         BrainSmartAttempt.__table__,
         BrainSmartAudit.__table__,
         BrainSmartBonusRun.__table__,
+        BrainSmartPracticeItem.__table__,
+        BrainSmartPracticeAnswer.__table__,
     ]
 
 

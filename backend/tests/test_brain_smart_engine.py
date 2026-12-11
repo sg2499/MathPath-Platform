@@ -81,7 +81,7 @@ def test_clean_responses_keeps_only_this_activitys_fields():
 @pytest.mark.parametrize("Level_,Lesson_,Band", [
     ("YLM-L1", 1, "YLP"), ("PM-L1", 3, "PL-1"), ("PM-L4", 12, "PL-4"), ("IM-L3", 7, "IM-3"),
     ("MM-L1", 15, "MM-1"), ("MM-L1", 16, "MM-2"), ("MM-L1", 30, "MM-2"), ("BM-L1", 40, "PL-1"),
-    ("YLM-L0", 1, None), ("XX-L9", 1, None), ("IM-L1", 0, None),
+    ("YLM-L0", 1, "BLM"), ("XX-L9", 1, None), ("IM-L1", 0, None),
 ])
 def test_level_map(Level_, Lesson_, Band):
     assert levels.BandFor(Level_, Lesson_) == Band
@@ -126,7 +126,8 @@ def test_v1_imports_once_all_pending_and_keys_stay_out_of_public(db):
     Items = db.query(BrainSmartItem).all()
     assert len(Items) == 11 * 40 * 5
     assert {Item.review_status for Item in Items} == {"PENDING"}
-    assert {Item.band for Item in Items} == set(levels.BANDS)
+    assert {Item.band for Item in Items} == set(levels.BANDS) - {"BLM"}  # the v1 pack has no Bloomers profile
+    assert levels.BandsWithContent(db) == [Band for Band in levels.BANDS if Band != "BLM"]
     for Item in Items:
         Public = json.loads(Item.public_json)
         assert "key" not in Public

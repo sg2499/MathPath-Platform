@@ -292,7 +292,7 @@ def Intro(Assignment: BrainSmartAssignment) -> dict[str, Any]:
     }
 
 
-READ_ALOUD_BANDS = ("YLP", "PL-1")
+READ_ALOUD_BANDS = ("BLM", "YLP", "PL-1")
 
 
 def SpokenIntro(Band: str | None, Public: dict[str, Any]) -> str | None:

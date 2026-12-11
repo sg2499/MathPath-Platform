@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Ban, Brain, CheckCircle2, ChevronRight, Lock, PauseCircle, RotateCcw, Star, Target, Trophy } from "lucide-react";
+import { Ban, BookOpenCheck, Brain, CheckCircle2, ChevronRight, Lock, PauseCircle, RotateCcw, Star, Target, Trophy } from "lucide-react";
 import { AppShell } from "@/components/common/AppShell";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -16,11 +16,13 @@ import { apiErrorMessage } from "@/lib/api";
 import { getBrainSmartLessons, type BrainSmartLesson, type BrainSmartRound } from "@/lib/api/brainSmart";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { QuestSeconds, getNumberQuest, type NumberQuestOverview } from "@/lib/api/numberQuest";
+import { getPracticeLibrary, type PracticeLibrary } from "@/lib/api/brainSmartPractice";
 
 export default function StudentBrainSmartPage() {
   const Ready = useProtectedPage(["STUDENT"]);
   const Query = useQuery({ queryKey: ["brain-smart-lessons"], queryFn: () => getBrainSmartLessons(), enabled: Ready });
   const Quest = useQuery({ queryKey: ["number-quest"], queryFn: getNumberQuest, enabled: Ready });
+  const Practice = useQuery({ queryKey: ["brain-smart-practice"], queryFn: getPracticeLibrary, enabled: Ready });
   if (!Ready) return null;
   const Lessons = Query.data || [];
   const Done = Lessons.reduce((Sum, L) => Sum + L.done, 0);
@@ -43,6 +45,7 @@ export default function StudentBrainSmartPage() {
         </section>
 
         {Quest.data && (Quest.data.available || Quest.data.reason === "LOCKED") ? <QuestCard Data={Quest.data} /> : null}
+        {Practice.data?.available ? <PracticeCard Data={Practice.data} /> : null}
 
         {Query.isLoading ? <LoadingState label="Loading Brain Smart…" /> : null}
         {Query.error ? <ErrorState message={apiErrorMessage(Query.error)} /> : null}
@@ -82,6 +85,23 @@ function QuestCard({ Data }: { Data: NumberQuestOverview }) {
     <Link href="/student/brain-smart/number-quest" className="mp-nq-card">{Body}</Link>
   ) : (
     <div className="mp-nq-card is-static">{Body}</div>
+  );
+}
+
+// The practice library (G6): only once its questions are approved.
+function PracticeCard({ Data }: { Data: PracticeLibrary }) {
+  const Total = Data.sets.reduce((Sum, S) => Sum + S.items.length, 0);
+  const Right = Data.sets.reduce((Sum, S) => Sum + S.right, 0);
+  return (
+    <Link href="/student/brain-smart/practice" className="mp-nq-card mp-bs-pl-card">
+      <span className="mp-nq-badge mp-bs-pl-badge" aria-hidden="true"><BookOpenCheck size={22} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="mp-bs-eyebrow">Practice library</span>
+        <span className="mp-bs-lesson-title block">{Data.sets.map((S) => S.title).join(" and ")}</span>
+        <span className="mp-bs-round-meta">{Right ? `${Right} of ${Total} right` : "Untimed questions with hints"}</span>
+      </span>
+      <span className="mp-bs-round-state">Practise <ChevronRight size={14} aria-hidden="true" /></span>
+    </Link>
   );
 }
 

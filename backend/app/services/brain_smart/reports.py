@@ -65,7 +65,7 @@ def Options(Db: Session) -> dict[str, Any]:
     return {
         "centres": [{"id": Row.id, "name": Row.name} for Row in Centres],
         "levels": [{"id": Row.id, "code": Row.level_code} for Row in LevelRows],
-        "bands": list(levels.BANDS),
+        "bands": levels.BandsWithContent(Db),
         "teachers": [{"id": TeacherItem.id, "name": UserItem.full_name} for TeacherItem, UserItem in Teachers],
         "statuses": list(STATUSES),
     }

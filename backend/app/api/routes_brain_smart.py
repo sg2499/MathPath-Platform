@@ -20,7 +20,7 @@ from app.database import get_db
 from app.core.errors import api_error
 from app.dependencies import get_current_student, get_current_teacher, require_roles
 from app.models import Student, Teacher, User
-from app.services.brain_smart import admin, corrections, number_quest, play, reports, teaching, videos
+from app.services.brain_smart import admin, corrections, number_quest, play, practice, reports, teaching, videos
 
 student_router = APIRouter(prefix="/api/student/brain-smart", tags=["student-brain-smart"])
 teacher_router = APIRouter(prefix="/api/teacher/brain-smart", tags=["teacher-brain-smart"])
@@ -161,6 +161,46 @@ def student_number_quest_start(db: Session = Depends(get_db), student: Student =
 @student_router.post("/number-quest/{run_id}/finish")
 def student_number_quest_finish(run_id: str, payload: TapsBody, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
     return number_quest.Finish(db, student, run_id, payload.taps)
+
+
+# ---------- practice library (phase 8) ------------------------------------------------
+
+@student_router.get("/practice")
+def student_practice_library(db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return practice.Library(db, student)
+
+
+@student_router.get("/practice/{item_code}")
+def student_practice_question(item_code: str, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return practice.Question(db, student, item_code)
+
+
+@student_router.get("/practice/{item_code}/hint")
+def student_practice_hint(item_code: str, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return practice.Hint(db, student, item_code)
+
+
+@student_router.post("/practice/{item_code}/check")
+def student_practice_check(item_code: str, payload: ResponsesBody, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return practice.Check(db, student, item_code, payload.responses)
+
+
+class PracticeReviewBody(BaseModel):
+    status: str
+    note: str | None = None
+    itemIds: list[str] | None = None
+    version: str | None = None
+    band: str | None = None
+
+
+@admin_router.get("/practice")
+def admin_practice_list(band: str, version: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return practice.ReviewList(db, version, band)
+
+
+@admin_router.post("/practice/review")
+def admin_practice_review(payload: PracticeReviewBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return practice.Review(db, user, payload.status, payload.note, payload.itemIds, payload.version, payload.band)
 
 
 # ---------- admin: corrections, withdrawals, rounds (phase 6) ------------------------------
