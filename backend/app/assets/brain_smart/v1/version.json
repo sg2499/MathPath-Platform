@@ -1,0 +1,71 @@
+{
+  "version": "v1",
+  "schema_version": 3,
+  "program": "MathPath Brain Smart",
+  "pack": "MathPath_Brain_Smart_WhatsApp_Complete (lesson_bank as supplied)",
+  "pack_checksum": "f6c6c70d406559d26c156f8404e0a6516386e6c28e13b6c95ddbe992092df4f2",
+  "lessons": {
+    "from": 1,
+    "to": 40
+  },
+  "bands": [
+    "YLP",
+    "PL-1",
+    "PL-2",
+    "PL-3",
+    "PL-4",
+    "IM-1",
+    "IM-2",
+    "IM-3",
+    "IM-4",
+    "MM-1",
+    "MM-2"
+  ],
+  "items": 2200,
+  "files": {
+    "YLP": {
+      "public": "1f0bb08ce3e75519bff2eafde73f925e9b67c7771f6412575d6928d1597633dd",
+      "keys": "1b997b6927d168fe91a3a2cf6a48190ce77b11a4b7b83787db9339052046f4d3"
+    },
+    "PL-1": {
+      "public": "8fe7b75ee63cee37a6b8dbc052d4187ae0f8e65e4f1bd92d822f9aca54ab8879",
+      "keys": "5703bc646958963bcd5b5b5d95f4607034b9f5fc9879149bb174225363c52a30"
+    },
+    "PL-2": {
+      "public": "5d285efb27ce625423b3e824adb91db6e8137623345195a81d003748630ed6d2",
+      "keys": "ae1bc031869827173e2c6bab4a556c18449566b23fdc091bc867f18922e0b47b"
+    },
+    "PL-3": {
+      "public": "30c63c3c9262cbe16a6351c46a405c60c32ee137f3cdfa0fb65826fed60e6dfd",
+      "keys": "3c4aa72b2188a9d852a1028cea8979a0ea892df2834972e40e0d6a69369a33ad"
+    },
+    "PL-4": {
+      "public": "c8e5e87a162ad2f1631f58d95a5dc20bc64420042585ebe8ff743c90ce64d4f9",
+      "keys": "bc1ddcc3bd69b7a438403398dcbb4be955c07f060beb1d23c68c48e8d4edc0b4"
+    },
+    "IM-1": {
+      "public": "6946fce41ba5930f8eeffc29a9ff9392d249043dfedd2fb4f45828b74786d03e",
+      "keys": "885f54eb1c4b74fd4bc0333345b604a393d09a15a2698dcd887d9d167404ff11"
+    },
+    "IM-2": {
+      "public": "3417c1d4122a1ad249ee1d24f36a20cba2366a9226769fbf98a826c5877f9405",
+      "keys": "ae5956676254f146265e6389f9a4697089df07f60d4437c80931fba857b1929f"
+    },
+    "IM-3": {
+      "public": "fbb8f23de8a94270a7343955b28bc9188ae4d845d062c492544fbe8afbfbb60a",
+      "keys": "ee5be1f9f980bf42166d71db47a06c5d7c0bd1187cb08c7d29f3c81058565c63"
+    },
+    "IM-4": {
+      "public": "73df579469d37d3398253919beafe982c552fe7a4ac1fe3a174fd899c159ee83",
+      "keys": "3366358a1eb14b27863d449845073c18152d7ed6251434a855f75ec97ac698c4"
+    },
+    "MM-1": {
+      "public": "39ee10e067680cfdb8759710e0e0221e577425df3c1a2fb87b9cb18b65e1664e",
+      "keys": "112e81c7d5d870695af6cd9c8884e07ec72c22be8f073d0aecb9ee5c10e6de99"
+    },
+    "MM-2": {
+      "public": "4ceeb3be8f918ac1833700c14cd4b797d9094c368a8c54e9d94c4865596d16bf",
+      "keys": "9080651a3af9ef6066f9775e1c0b508a39006cc4dd1066b4ac5b264bf54d56bd"
+    }
+  }
+}

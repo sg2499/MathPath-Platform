@@ -1,0 +1,104 @@
+"""Marking, exactly as the pack's own score() (lesson_bank/challenges.js):
+
+    one point for each answer field that matches its key exactly; an ordered
+    answer (a list) matches only with the same items in the same order.
+
+JavaScript's === never treats true as 1 or "3" as 3, so neither does this.
+Checked against the pack on every activity (tests/test_brain_smart_grading.py).
+
+Short-text answers (the A-Z quiz in the updated pack) are matched after
+normalising case, spacing, punctuation, accents and a leading article; a
+response that is only the starting letter never scores unless the whole
+answer is that letter. The pack's own rule replaces this when it arrives.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any
+
+_ARTICLES = ("the ", "a ", "an ")
+
+
+def _Same(Expected: Any, Actual: Any) -> bool:
+    if isinstance(Expected, list):
+        return isinstance(Actual, list) and len(Actual) == len(Expected) and all(_Same(E, A) for E, A in zip(Expected, Actual))
+    if isinstance(Expected, bool) or isinstance(Actual, bool):
+        return type(Expected) is type(Actual) and Expected == Actual
+    if isinstance(Expected, (int, float)):
+        return isinstance(Actual, (int, float)) and not isinstance(Actual, bool) and float(Expected) == float(Actual)
+    if isinstance(Expected, str):
+        return isinstance(Actual, str) and Expected == Actual
+    return Expected == Actual
+
+
+def NormaliseShortText(Value: Any) -> str:
+    if not isinstance(Value, str):
+        return ""
+    Text = unicodedata.normalize("NFKD", Value)
+    Text = "".join(Char for Char in Text if not unicodedata.combining(Char)).lower()
+    Text = re.sub(r"[^\w\s]", " ", Text)
+    Text = re.sub(r"\s+", " ", Text).strip()
+    for Article in _ARTICLES:
+        if Text.startswith(Article) and len(Text) > len(Article):
+            Text = Text[len(Article):]
+            break
+    return Text
+
+
+def _ShortTextRight(Accepted: Any, Actual: Any) -> bool:
+    Answers = Accepted if isinstance(Accepted, list) else [Accepted]
+    Given = NormaliseShortText(Actual)
+    if not Given:
+        return False
+    Normalised = [NormaliseShortText(Answer) for Answer in Answers if isinstance(Answer, str)]
+    if len(Given) == 1 and all(len(Answer) > 1 for Answer in Normalised):
+        return False  # the starting letter alone never scores
+    return Given in Normalised
+
+
+def Score(Key: dict[str, Any], Responses: dict[str, Any] | None, FieldTypes: dict[str, str] | None = None) -> int:
+    """Points for one activity. Key = {"fields": {...}, ...} (the answer key);
+    FieldTypes maps a field to its type where a field is short text."""
+    Responses = Responses if isinstance(Responses, dict) else {}
+    Types = FieldTypes or {}
+    Points = 0
+    for Field, Expected in (Key.get("fields") or {}).items():
+        Actual = Responses.get(Field)
+        if Types.get(Field) == "short_text":
+            Points += int(_ShortTextRight(Expected, Actual))
+        else:
+            Points += int(_Same(Expected, Actual))
+    return Points
+
+
+def FieldTypes(PublicData: dict[str, Any]) -> dict[str, str]:
+    return {str(Field.get("id")): str(Field.get("type")) for Field in (PublicData.get("fields") or []) if isinstance(Field, dict)}
+
+
+def CleanResponses(PublicData: dict[str, Any], Responses: Any) -> dict[str, Any]:
+    """Keep only answers to this activity's own fields, in a sane shape, so a
+    stored response can never carry anything else."""
+    if not isinstance(Responses, dict):
+        return {}
+    Clean: dict[str, Any] = {}
+    for Field in PublicData.get("fields") or []:
+        Name = str(Field.get("id"))
+        if Name not in Responses:
+            continue
+        Value = Responses[Name]
+        Type = Field.get("type")
+        if Type == "integer":
+            if isinstance(Value, bool) or not isinstance(Value, (int, float)) or abs(Value) > 10**9:
+                continue
+            Clean[Name] = int(Value) if float(Value).is_integer() else Value
+        elif Type == "single_choice":
+            if isinstance(Value, str) and len(Value) <= 8:
+                Clean[Name] = Value
+        elif Type == "ordered_tokens":
+            if isinstance(Value, list) and len(Value) <= 40 and all(isinstance(Token, str) and len(Token) <= 60 for Token in Value):
+                Clean[Name] = Value
+        elif Type == "short_text":
+            if isinstance(Value, str):
+                Clean[Name] = Value[: int(Field.get("max_length") or 60)]
+    return Clean

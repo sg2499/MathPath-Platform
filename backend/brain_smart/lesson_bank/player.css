@@ -1,0 +1,52 @@
+:root{color:#20223e;background:#f8f7ff;line-height:1.5;font-family:Inter,system-ui,sans-serif;--violet:#6535af;--border:#dfd7ee;--ink:#262443;--muted:#555776}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 100% 0,#e9deff,transparent 45%),radial-gradient(ellipse at 0 85%,#ddf6ec,transparent 45%),#f9f8ff}
+[hidden]{display:none!important}
+.page-header{max-width:1100px;margin:auto;padding:23px 28px 10px;display:flex;align-items:center;gap:14px}
+.page-header img{width:116px;padding:8px 9px;background:#fff;border-radius:12px;border:1px solid #eee7f8}
+h1{font-size:clamp(1.2rem,3vw,1.85rem);margin:0;letter-spacing:-.03em;line-height:1.2}
+main{max-width:1100px;margin:auto;padding:8px 28px 28px}
+.lesson-form{display:grid;grid-template-columns:1.1fr 1fr auto;gap:12px;align-items:end;padding:15px 17px;background:#fff;border:1px solid var(--border);border-radius:15px;margin-bottom:18px}
+label,.field-name{font-size:.91rem;font-weight:720;color:var(--ink)}
+input,select,button{font:inherit}
+input[type=text],input[type=number],select{display:block;width:100%;margin-top:5px;padding:9px 11px;border:1px solid #bdb2d4;border-radius:8px;background:#fff;color:var(--ink)}
+input[type=number]{max-width:182px}
+button{border:1px solid transparent;border-radius:9px;background:var(--violet);color:#fff;padding:9px 15px;font-weight:760;cursor:pointer}
+button:hover{filter:brightness(1.09)}
+button:disabled{opacity:.55;cursor:default;filter:none}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #6b39c3;outline-offset:3px}
+.layout{display:grid;grid-template-columns:minmax(220px,350px) minmax(280px,1fr);align-items:start;gap:20px}
+.viewer{width:100%}
+canvas{width:100%;height:auto;aspect-ratio:9/16;display:block;background:#eee3ff;border-radius:17px;box-shadow:0 9px 26px #33245120}
+.viewer-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
+a{color:#6535af;font-size:.85rem;text-decoration-thickness:1px;text-underline-offset:.16em}
+.panel{background:#fff;border:1px solid var(--border);border-radius:17px;padding:21px;min-height:315px;box-shadow:0 8px 28px #3d225c0c}
+h2{font-size:clamp(1.45rem,3.8vw,2.15rem);letter-spacing:-.035em;line-height:1.12;margin:17px 0 8px}
+h3{margin:0 0 6px}
+p{margin:0 0 12px}
+#instruction,#waiting,#progress{color:var(--muted)}
+.phase{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid #e2d6f5;background:#f7f0ff;border-radius:10px;padding:9px 11px;margin:16px 0;font-weight:770;color:#6432a7}
+#clock{font-variant-numeric:tabular-nums}
+fieldset{padding:0;margin:0 0 16px;border:0;min-width:0}
+legend{padding:0;margin-bottom:8px}
+.option-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.choice{display:flex;align-items:center;gap:8px;padding:8px 9px;border:1px solid #dfd3ed;background:#fcf9ff;border-radius:9px;cursor:pointer}
+.choice input{margin:0;accent-color:var(--violet)}
+.tokens{display:flex;flex-wrap:wrap;gap:7px}
+.token,.secondary{border:1px solid #d7c9ea;background:#f5efff;color:#522c8e}
+.token{padding:7px 9px;min-height:39px;font-size:.83rem}
+.token-icon{margin-right:.27em;font-size:1em}
+.slots{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 9px;min-height:34px}
+.slot{min-width:33px;min-height:32px;display:grid;place-items:center;padding:4px 6px;border:1px dashed #bfb1d5;border-radius:7px;font-size:.8rem;color:#68577e}
+.slot.filled{background:#f2e8ff;border-style:solid;color:#522c8e;font-weight:720}
+.undo{margin-top:8px;padding:5px 9px;font-size:.8rem}
+.error{color:#9e2458;font-size:.9rem;margin:0 0 10px}
+#lesson-error{grid-column:1/-1;margin:0}
+.result{padding:13px 14px;background:#e9faf2;border:1px solid #b4e7cf;border-radius:10px;color:#185840}
+.result p{margin:0}
+.advance{display:flex;align-items:center;gap:10px;margin-top:13px}
+#progress{font-size:.85rem}
+@media(max-width:700px){.page-header{padding:16px 15px 8px}main{padding:8px 15px 22px}.layout{grid-template-columns:1fr;gap:13px}.viewer{max-width:332px;margin:auto}.lesson-form{grid-template-columns:1fr 1fr;padding:10px;gap:8px}.lesson-form button{justify-self:start}.panel{padding:15px;min-height:0}}
+.skill{color:#6432a7;font-size:.85rem;font-weight:760;margin:0 0 9px}
+.choice-glyph{font-size:1.3em;line-height:1}
+.viewer-actions{flex-wrap:wrap}

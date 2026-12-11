@@ -451,6 +451,15 @@ def _EnsureSchema():
         _Db.rollback()
     finally:
         _Db.close()
+    # 2026-12-11 (Brain Smart): import any content version not in the database
+    # yet, once, under the startup lock. Every item starts PENDING review and
+    # every level starts OFF, so nothing reaches students until admin says so.
+    from app.services.brain_smart.content import ensure_brain_smart_content
+    _Db = SessionLocal()
+    try:
+        ensure_brain_smart_content(_Db)
+    finally:
+        _Db.close()
 
 
 @app.on_event("startup")
