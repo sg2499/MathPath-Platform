@@ -32,6 +32,7 @@ export type TeacherBrainSmartRound = BrainSmartLesson["rounds"][number] & {
 export type TeacherBrainSmartDetail = {
   student: { studentId: string; studentCode: string; name: string; photoUrl: string | null; levelCode: string | null; enabled: boolean };
   lessons: (Omit<BrainSmartLesson, "rounds"> & { rounds: TeacherBrainSmartRound[] })[];
+  numberQuest: import("@/lib/api/numberQuest").NumberQuestRecord[];
 };
 
 export type TeacherBrainSmartAnswers = {
@@ -82,6 +83,7 @@ export type TeacherBrainSmartRoundDetail = {
   practice: TeacherBrainSmartAnswers[];
   resets: { at: string | null; by: string; reason: string | null }[];
   canReset: boolean;
+  withdrawnReason?: string | null;
 };
 
 const Base = "/teacher/brain-smart";

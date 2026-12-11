@@ -4651,3 +4651,11 @@ html.mp-admin .ad-bs-link:focus-visible { outline: none; box-shadow: var(--ad-ri
 @media (max-width: 560px) {
   html.mp-admin .ad-bs-report-search { grid-column: auto; }
 }
+
+/* brain smart corrections (2026-12-11, phase 6) */
+html.mp-admin .ad-bs-order { margin: 0; padding: 8px 12px; border: 1px dashed var(--ad-line-strong); border-radius: 12px; color: var(--ad-ink); font-weight: 700; }
+html.mp-admin .ad-bs-check { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--ad-line); border-radius: 14px; background: var(--ad-surface-2); color: var(--ad-ink); font-size: 0.9rem; line-height: 1.5; cursor: pointer; }
+html.mp-admin .ad-bs-check input { margin-top: 3px; flex-shrink: 0; }
+html.mp-admin .ad-bs-history { border-top: 1px solid var(--ad-line); padding-top: 10px; }
+html.mp-admin .ad-bs-history > summary { color: var(--ad-ink); font-family: var(--ad-display); font-weight: 800; cursor: pointer; }
+html.mp-admin .ad-bs-history ul { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--ad-ink-soft); font-size: 0.86rem; }

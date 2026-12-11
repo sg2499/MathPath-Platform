@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Brain, CheckCircle2, Clock3, Loader2, RotateCcw, Sparkles, XCircle } from "lucide-react";
+import { ArrowLeft, Brain, CheckCircle2, Clock3, Loader2, RotateCcw, Sparkles, Square, Volume2, XCircle } from "lucide-react";
 import { apiErrorMessage } from "@/lib/api";
 import {
   finishBrainSmart,
@@ -146,6 +146,7 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
   }, [Stage_, Engine, Challenge]);
 
   async function Start(Kind: "SCORED" | "PRACTICE") {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     SetStarting(true);
     SetError(null);
     try {
@@ -232,6 +233,7 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
               <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Data.levelCode} · Lesson {Data.lessonNumber} · after DPS {Data.dpsNumber}</p>
               <h2 className="mp-bs-title">{Data.title}</h2>
               {Data.intro ? <p className="mp-bs-intro">{Data.intro}</p> : null}
+              {Data.spokenIntro ? <HearIt Text={Data.spokenIntro} /> : null}
               <ul className="mp-bs-rules">
                 <li><Clock3 size={15} aria-hidden="true" /> About {Data.durationSeconds} seconds, with no pause.</li>
                 <li><Sparkles size={15} aria-hidden="true" /> Watch first. Your answer buttons appear when it says Answer.</li>
@@ -305,7 +307,7 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
 
 // Full screen, above the portal's header and menus: nothing to tap away to
 // mid-round (no pause, C5).
-function Stage({ children }: { children: ReactNode }) {
+export function Stage({ children }: { children: ReactNode }) {
   const [Mounted, SetMounted] = useState(false);
   useEffect(() => SetMounted(true), []);
   if (!Mounted) return null;
@@ -404,6 +406,7 @@ function PreviewActivity(Data: BrainSmartPreview): BrainSmartActivity {
     completedAt: null,
     practiceCount: 0,
     restartAvailable: false,
+    spokenIntro: Data.spokenIntro ?? null,
     practice: [],
   };
 }
@@ -415,5 +418,38 @@ function PreviewNote({ Data }: { Data: BrainSmartPreview }) {
       Preview of {Data.band} lesson {Data.lessonNumber}, DPS {Data.dpsNumber} ({Data.version}, {Data.reviewStatus.toLowerCase()}). Nothing is saved.
       {Extra ? ` Includes this level's extra time: ${Data.extraWatchSeconds} s to watch, ${Data.extraAnswerSeconds} s to answer.` : ""}
     </p>
+  );
+}
+
+// Tap-to-hear for the youngest (the client's F5): instructions read aloud
+// before the timer, only when the child taps, never by itself. Shown only
+// when the pack gives a spoken intro (Bloomers, YLP and PL-1).
+function HearIt({ Text }: { Text: string }) {
+  const [Speaking, SetSpeaking] = useState(false);
+  const Can = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(() => () => {
+    if (Can) window.speechSynthesis.cancel();
+  }, [Can]);
+  if (!Can) return null;
+  function Toggle() {
+    const Voice = window.speechSynthesis;
+    if (Speaking) {
+      Voice.cancel();
+      SetSpeaking(false);
+      return;
+    }
+    const Line = new SpeechSynthesisUtterance(Text);
+    Line.lang = "en-IN";
+    Line.rate = 0.9;
+    Line.onend = () => SetSpeaking(false);
+    Line.onerror = () => SetSpeaking(false);
+    Voice.cancel();
+    Voice.speak(Line);
+    SetSpeaking(true);
+  }
+  return (
+    <button type="button" className="mp-bs-hear" onClick={Toggle} aria-pressed={Speaking}>
+      {Speaking ? <Square size={15} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />} {Speaking ? "Stop" : "Hear it"}
+    </button>
   );
 }

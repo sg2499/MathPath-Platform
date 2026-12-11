@@ -123,7 +123,10 @@ def _Settle(Db: Session, Assignment: BrainSmartAssignment, Rows: list[BrainSmart
 def RoundState(Assignment: BrainSmartAssignment, Rows: list[BrainSmartAttempt], Enabled: bool, At: datetime) -> dict[str, Any]:
     First = FirstMarked(Rows)
     Open = _Open(Rows, SCORED)
-    if First is not None:
+    if Assignment.withdrawn_at is not None:
+        # Withdrawn by an admin (corrections.Withdraw): shown, never counted.
+        Status = "WITHDRAWN"
+    elif First is not None:
         Status = "DONE"
     elif Open is not None and At <= _Aware(Open.deadline_at) + timedelta(milliseconds=GRACE_MS):
         Status = "IN_PROGRESS"
@@ -208,6 +211,7 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
             elif On and Band and (Band, LessonItem.lesson_number, Sheet) in Approved:
                 Rounds.append({"sheet": Sheet, "dpsId": DpsItem.id, "dpsNumber": DpsItem.dps_number, "status": "LOCKED", "dpsTitle": DpsItem.dps_title})
         Done = [Round for Round in Rounds if Round["status"] == "DONE"]
+        Counted = [Round for Round in Rounds if Round["status"] != "WITHDRAWN"]
         Out.append({
             "lessonId": LessonId,
             "lessonNumber": LessonItem.lesson_number,
@@ -216,11 +220,11 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
             "levelCode": LevelItem.level_code,
             "enabled": On,
             "rounds": Rounds,
-            "available": len(Rounds),
+            "available": len(Counted),
             "done": len(Done),
             "points": sum(Round["points"] or 0 for Round in Done),
             "maxPoints": sum(Round["maxPoints"] for Round in Done),
-            "star": bool(Rounds) and len(Done) == len(Rounds),
+            "star": bool(Counted) and len(Done) == len(Counted),
         })
     Out.sort(key=lambda Row: (Row["levelCode"], Row["lessonNumber"]))
     return Out
@@ -284,6 +288,16 @@ def Intro(Assignment: BrainSmartAssignment) -> dict[str, Any]:
     }
 
 
+READ_ALOUD_BANDS = ("YLP", "PL-1")
+
+
+def SpokenIntro(Band: str | None, Public: dict[str, Any]) -> str | None:
+    if Band not in READ_ALOUD_BANDS:
+        return None
+    Text = Public.get("spoken_intro")
+    return " ".join(str(Text).split()) if isinstance(Text, str) and Text.strip() else None
+
+
 def ActivityPayload(Db: Session, StudentItem: Student, AssignmentId: str) -> dict[str, Any]:
     Assignment = _OwnAssignment(Db, StudentItem, AssignmentId)
     At = Now()
@@ -298,6 +312,9 @@ def ActivityPayload(Db: Session, StudentItem: Student, AssignmentId: str) -> dic
         "dpsNumber": Assignment.dps_number,
         **Intro(Assignment),
         **RoundState(Assignment, Rows, Enabled, At),
+        # Tap-to-hear for the youngest (F5), muted until tapped; only when the
+        # pack gives a spoken intro (the updated pack's `spoken_intro`).
+        "spokenIntro": SpokenIntro(Assignment.band, json.loads(Assignment.public_json)),
         # Reset by the teacher and not played again yet: the page says so.
         "resetByTeacher": not _Scored(Rows) and _LastReset(Rows) is not None,
         "practice": [
@@ -339,6 +356,8 @@ def _NewAttempt(Assignment: BrainSmartAssignment, StudentItem: Student, Kind: st
 def Start(Db: Session, StudentItem: Student, AssignmentId: str, Kind: str = SCORED) -> dict[str, Any]:
     Kind = PRACTICE if str(Kind or "").upper() == PRACTICE else SCORED
     Assignment = _OwnAssignment(Db, StudentItem, AssignmentId, Lock=True)
+    if Assignment.withdrawn_at is not None:
+        api_error(409, "BRAIN_SMART_WITHDRAWN", "This activity was taken out by MathPath, so it can't be played.")
     At = Now()
     Rows = _Attempts(Db, [Assignment.id])[Assignment.id]
     _Settle(Db, Assignment, Rows, At)

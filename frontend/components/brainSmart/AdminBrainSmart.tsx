@@ -21,8 +21,10 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
+  Film,
   Layers,
   Loader2,
+  PencilLine,
   Play,
   Power,
   RotateCcw,
@@ -36,11 +38,13 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AnswerText } from "@/components/brainSmart/AnswerControls";
 import { ResultsTab } from "@/components/brainSmart/AdminBrainSmartResults";
+import { CorrectDialog, VoidDialog } from "@/components/brainSmart/AdminBrainSmartFixes";
+import { VideoClip, VideoLibrary, useBrainSmartVideos } from "@/components/brainSmart/VideoLibrary";
+import { HasVideo } from "@/lib/api/brainSmartStaff";
 import { BrainSmartPlayer } from "@/components/brainSmart/BrainSmartPlayer";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
-import { PaymentsDialog } from "@/components/payments/PaymentsUi";
 import { apiErrorMessage } from "@/lib/api";
 import {
   getBrainSmartOverview,
@@ -57,8 +61,8 @@ import {
 } from "@/lib/api/brainSmartAdmin";
 import { Plural } from "@/lib/plural";
 
-type Tab = "results" | "levels" | "review" | "preview" | "versions";
-const TABS: Tab[] = ["results", "levels", "review", "preview", "versions"];
+type Tab = "results" | "levels" | "review" | "preview" | "videos" | "versions";
+const TABS: Tab[] = ["results", "levels", "review", "preview", "videos", "versions"];
 const KEY = ["admin", "brain-smart"] as const;
 const SHEETS = [1, 2, 3, 4, 5];
 const ANSWER_TEXT: Record<string, string> = {
@@ -344,6 +348,7 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
   const [Lesson, SetLesson] = useState<number | null>(null);
   const [Asking, SetAsking] = useState<Ask>(null);
   const [Voiding, SetVoiding] = useState<BrainSmartReviewItem | null>(null);
+  const [Correcting, SetCorrecting] = useState<BrainSmartReviewItem | null>(null);
   const [Notice, SetNotice] = useState<string | null>(null);
   const [Problem, SetProblem] = useState<string | null>(null);
 
@@ -481,6 +486,7 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
                   OnApprove={() => Review.mutate({ status: "APPROVED", itemIds: [Item.itemId] })}
                   OnPending={() => Review.mutate({ status: "PENDING", itemIds: [Item.itemId] })}
                   OnVoid={() => SetVoiding(Item)}
+                  OnCorrect={() => SetCorrecting(Item)}
                   OnPreview={() => onPreview(Item.itemId)}
                 />
               ))}
@@ -489,6 +495,7 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
         </section>
       ) : null}
 
+      <CorrectDialog item={Correcting} onClose={() => SetCorrecting(null)} />
       <VoidDialog
         item={Voiding}
         busy={Review.isPending}
@@ -510,7 +517,8 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
   );
 }
 
-function ReviewItem({ Item, Busy, OnApprove, OnPending, OnVoid, OnPreview }: { Item: BrainSmartReviewItem; Busy: boolean; OnApprove: () => void; OnPending: () => void; OnVoid: () => void; OnPreview: () => void }) {
+function ReviewItem({ Item, Busy, OnApprove, OnPending, OnVoid, OnCorrect, OnPreview }: { Item: BrainSmartReviewItem; Busy: boolean; OnApprove: () => void; OnPending: () => void; OnVoid: () => void; OnCorrect: () => void; OnPreview: () => void }) {
+  const Videos = useBrainSmartVideos();
   return (
     <article className={`ad-bs-item is-${Item.reviewStatus.toLowerCase()}`}>
       <header className="ad-bs-item-head">
@@ -541,48 +549,12 @@ function ReviewItem({ Item, Busy, OnApprove, OnPending, OnVoid, OnPreview }: { I
       <div className="flex flex-wrap gap-2">
         <button type="button" className="math-role-action-button h-9 px-3" onClick={OnPreview}><Play size={15} /> Preview</button>
         {Item.reviewStatus !== "APPROVED" ? <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnApprove}><ShieldCheck size={15} /> Approve</button> : null}
-        {Item.reviewStatus !== "VOID" ? <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnVoid}><Ban size={15} /> Void</button> : null}
+        <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnCorrect}><PencilLine size={15} /> Correct</button>
+        <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnVoid}><Ban size={15} /> {Item.reviewStatus === "VOID" ? "Withdraw" : "Void"}</button>
         {Item.reviewStatus !== "PENDING" ? <button type="button" className="math-role-action-button h-9 px-3" disabled={Busy} onClick={OnPending}><RotateCcw size={15} /> Back To Waiting</button> : null}
       </div>
+      {HasVideo(Videos.data, Item.band, Item.lessonNumber, Item.sheet) ? <VideoClip Band={Item.band} Lesson={Item.lessonNumber} Sheet={Item.sheet} Label="Watch the pack's video" /> : null}
     </article>
-  );
-}
-
-const VOID_REASONS = ["The answer key is wrong", "The picture doesn't match the question", "Too hard for this level"];
-
-function VoidDialog({ item, busy, onClose, onVoid }: { item: BrainSmartReviewItem | null; busy: boolean; onClose: () => void; onVoid: (Note: string) => void }) {
-  const [Reason, SetReason] = useState("");
-  useEffect(() => SetReason(""), [item?.itemId]);
-  const Ready = Reason.trim().length >= 5;
-  return (
-    <PaymentsDialog
-      open={Boolean(item)}
-      title="Void This Activity"
-      kicker={item ? `${item.band} · Lesson ${item.lessonNumber} · DPS ${item.sheet}` : undefined}
-      onClose={onClose}
-      footer={
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className="math-button-secondary" onClick={onClose}>Keep It</button>
-          <button type="button" className="math-button-primary ad-rw-danger" disabled={busy || !Ready} onClick={() => onVoid(Reason.trim())}>
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <Ban size={16} />} Void Activity
-          </button>
-        </div>
-      }
-    >
-      <div className="grid gap-4">
-        <p className="ad-rw-desc">A void activity is never given to a student. Students who already have it keep it for now; correcting their marks comes with a later release.</p>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Quick reasons">
-          {VOID_REASONS.map((Text) => (
-            <button key={Text} type="button" className={`ad-rw-quick ${Reason === Text ? "is-on" : ""}`} onClick={() => SetReason(Text)}>{Text}</button>
-          ))}
-        </div>
-        <label className="grid gap-2">
-          <span className="ad-rw-label">Reason</span>
-          <textarea className="math-input min-h-[88px]" maxLength={300} value={Reason} onChange={(Event) => SetReason(Event.target.value)} placeholder="What is wrong with it" />
-          <span className="ad-rw-hint">{Ready ? `${Reason.length} / 300` : "At least 5 characters."}</span>
-        </label>
-      </div>
-    </PaymentsDialog>
   );
 }
 
@@ -746,6 +718,7 @@ export function AdminBrainSmartPage() {
     ["levels", "Levels & Switches", <Power key="i" size={16} />],
     ["review", `Content Review${Totals.pending ? ` (${Totals.pending.toLocaleString("en-IN")})` : ""}`, <ShieldCheck key="i" size={16} />],
     ["preview", "Preview", <Eye key="i" size={16} />],
+    ["videos", "Videos", <Film key="i" size={16} />],
     ["versions", "Versions", <Layers key="i" size={16} />],
   ];
 
@@ -790,6 +763,15 @@ export function AdminBrainSmartPage() {
           {TabValue === "levels" ? <LevelsTab onReview={(Next) => { SetBand(Next); SetTab("review"); }} /> : null}
           {TabValue === "review" ? <ReviewTab band={Band} onBand={SetBand} onPreview={PreviewItem} /> : null}
           {TabValue === "preview" ? <PreviewTab onPlay={SetPlaying} /> : null}
+          {TabValue === "videos" ? (
+            <div className="ad-rw-panel">
+              <div className="mp-headbar ad-rw-head">
+                <h2 className="mp-headbar-head ad-rw-h2">Video Library</h2>
+                <p className="mp-headbar-desc ad-rw-desc">The pack&apos;s recordings of each activity, for staff to preview. Teachers see the same library.</p>
+              </div>
+              <VideoLibrary />
+            </div>
+          ) : null}
           {TabValue === "versions" ? <VersionsTab /> : null}
         </div>
       </section>

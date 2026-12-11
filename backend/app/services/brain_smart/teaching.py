@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import api_error
 from app.models import Level, Student, User
 from app.models.brain_smart import BrainSmartAssignment, BrainSmartAttempt, BrainSmartAudit
-from app.services.brain_smart import assignments, play, settings
+from app.services.brain_smart import assignments, number_quest, play, settings
 
 RESET = "RESET"
 MIN_REASON = 5
@@ -58,7 +58,7 @@ def StudentList(Db: Session, Students: Iterable[Student]) -> list[dict[str, Any]
     for StudentItem in Students:
         UserItem = Users.get(StudentItem.user_id)
         LevelItem = LevelRows.get(StudentItem.current_level_id or "")
-        Rows = Assigned[StudentItem.id]
+        Rows = [Row for Row in Assigned[StudentItem.id] if Row.withdrawn_at is None]
         Done = 0
         Points = 0.0
         MaxPoints = 0
@@ -132,7 +132,7 @@ def StudentDetail(Db: Session, StudentItem: Student) -> dict[str, Any]:
             Counted = _Counted(Tries)
             Round["finishReason"] = Counted.finish_reason if Counted else None
             Round["resets"] = Resets.get(Id, 0)
-            Round["canReset"] = any(Try.kind == play.SCORED and Try.status != play.VOID for Try in Tries)
+            Round["canReset"] = Round["status"] != "WITHDRAWN" and any(Try.kind == play.SCORED and Try.status != play.VOID for Try in Tries)
             Round["needsLook"] = _NeedsLook(Tries)
     UserItem = Db.get(User, StudentItem.user_id)
     LevelItem = Db.get(Level, StudentItem.current_level_id) if StudentItem.current_level_id else None
@@ -146,6 +146,7 @@ def StudentDetail(Db: Session, StudentItem: Student) -> dict[str, Any]:
             "enabled": settings.IsEnabled(Db, StudentItem.current_level_id, StudentItem.centre_id),
         },
         "lessons": Lessons,
+        "numberQuest": number_quest.Records(Db, StudentItem.id),
     }
 
 
@@ -200,7 +201,8 @@ def RoundDetail(Db: Session, StudentItem: Student, AssignmentId: str) -> dict[st
             {"at": play._Iso(Row.created_at), "by": Actors.get(Row.actor_user_id or "", "Staff"), "reason": Row.reason}
             for Row in Audit
         ],
-        "canReset": any(Row.kind == play.SCORED and Row.status != play.VOID for Row in Tries),
+        "canReset": Assignment.withdrawn_at is None and any(Row.kind == play.SCORED and Row.status != play.VOID for Row in Tries),
+        "withdrawnReason": Assignment.withdrawn_reason if Assignment.withdrawn_at is not None else None,
     }
 
 
@@ -220,6 +222,8 @@ def Reset(Db: Session, Actor: User, StudentItem: Student, AssignmentId: str, Rea
     )
     if Assignment is None:
         api_error(404, "BRAIN_SMART_NOT_FOUND", "This Brain Smart activity was not found.")
+    if Assignment.withdrawn_at is not None:
+        api_error(409, "BRAIN_SMART_WITHDRAWN", "This activity was withdrawn, so it can't be reset.")
     At = play.Now()
     Tries = play._Attempts(Db, [Assignment.id])[Assignment.id]
     play._Settle(Db, Assignment, Tries, At)

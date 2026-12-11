@@ -82,6 +82,7 @@ export type BrainSmartPreview = {
   extraWatchSeconds: number;
   extraAnswerSeconds: number;
   challenge: BrainSmartChallenge;
+  spokenIntro?: string | null;
 };
 
 const Base = "/admin/brain-smart";
@@ -220,5 +221,41 @@ export async function getBrainSmartReport(filters: BrainSmartReportFilters): Pro
 
 export async function downloadBrainSmartReport(filters: BrainSmartReportFilters): Promise<Blob> {
   const { data } = await api.get(`${Base}/report/export`, { params: CleanFilters(filters), responseType: "blob" });
+  return data;
+}
+
+// ---------- corrections, withdrawals, rounds (phase 6) ----------
+
+export type BrainSmartItemImpact = {
+  itemId: string;
+  students: number;
+  withdrawn: number;
+  scored: number;
+  practice: number;
+  history: { action: "ITEM_CORRECTED" | "ITEM_WITHDRAWN"; at: string | null; by: string; reason: string | null; after: Record<string, unknown> }[];
+};
+
+export async function getBrainSmartItemImpact(itemId: string): Promise<BrainSmartItemImpact> {
+  const { data } = await api.get<BrainSmartItemImpact>(`${Base}/items/${encodeURIComponent(itemId)}/impact`);
+  return data;
+}
+
+export async function correctBrainSmartItem(itemId: string, body: { answers: Record<string, unknown>; feedback?: string | null; reason: string }): Promise<{ assignments: number; remarked: number; scoresChanged: number; scoresUp: number; scoresDown: number }> {
+  const { data } = await api.post(`${Base}/items/${encodeURIComponent(itemId)}/correct`, body);
+  return data;
+}
+
+export async function withdrawBrainSmartItem(itemId: string, reason: string): Promise<{ withdrawn: number; students: number; openRoundsClosed: number }> {
+  const { data } = await api.post(`${Base}/items/${encodeURIComponent(itemId)}/withdraw`, { reason });
+  return data;
+}
+
+export async function getAdminBrainSmartRound(assignmentId: string) {
+  const { data } = await api.get<import("@/lib/api/brainSmartTeacher").TeacherBrainSmartRoundDetail>(`${Base}/rounds/${encodeURIComponent(assignmentId)}`);
+  return data;
+}
+
+export async function resetAdminBrainSmartRound(assignmentId: string, reason: string) {
+  const { data } = await api.post<import("@/lib/api/brainSmartTeacher").TeacherBrainSmartRoundDetail>(`${Base}/rounds/${encodeURIComponent(assignmentId)}/reset`, { reason });
   return data;
 }

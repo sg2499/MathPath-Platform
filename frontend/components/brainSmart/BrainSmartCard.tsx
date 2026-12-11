@@ -16,7 +16,7 @@ export function BrainSmartCard({ AttemptId }: { AttemptId: string }) {
     staleTime: 15_000,
   });
   const Card = Query.data;
-  if (!Card || !Card.available || !Card.assignmentId || Card.status === "PAUSED") return null;
+  if (!Card || !Card.available || !Card.assignmentId || Card.status === "PAUSED" || Card.status === "WITHDRAWN") return null;
   const Done = Card.status === "DONE";
   const Again = Card.status === "INTERRUPTED" || Card.status === "IN_PROGRESS";
   return (

@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Brain, CheckCircle2, Lock, PauseCircle, RotateCcw, Star } from "lucide-react";
+import { Ban, Brain, CheckCircle2, ChevronRight, Lock, PauseCircle, RotateCcw, Star, Target, Trophy } from "lucide-react";
 import { AppShell } from "@/components/common/AppShell";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -15,10 +15,12 @@ import { LoadingState } from "@/components/common/LoadingState";
 import { apiErrorMessage } from "@/lib/api";
 import { getBrainSmartLessons, type BrainSmartLesson, type BrainSmartRound } from "@/lib/api/brainSmart";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
+import { QuestSeconds, getNumberQuest, type NumberQuestOverview } from "@/lib/api/numberQuest";
 
 export default function StudentBrainSmartPage() {
   const Ready = useProtectedPage(["STUDENT"]);
   const Query = useQuery({ queryKey: ["brain-smart-lessons"], queryFn: () => getBrainSmartLessons(), enabled: Ready });
+  const Quest = useQuery({ queryKey: ["number-quest"], queryFn: getNumberQuest, enabled: Ready });
   if (!Ready) return null;
   const Lessons = Query.data || [];
   const Done = Lessons.reduce((Sum, L) => Sum + L.done, 0);
@@ -40,6 +42,8 @@ export default function StudentBrainSmartPage() {
           ) : null}
         </section>
 
+        {Quest.data && (Quest.data.available || Quest.data.reason === "LOCKED") ? <QuestCard Data={Quest.data} /> : null}
+
         {Query.isLoading ? <LoadingState label="Loading Brain Smart…" /> : null}
         {Query.error ? <ErrorState message={apiErrorMessage(Query.error)} /> : null}
         {Query.data && !Lessons.length ? (
@@ -51,6 +55,33 @@ export default function StudentBrainSmartPage() {
         </div>
       </main>
     </AppShell>
+  );
+}
+
+// Number Quest, the bonus game (G2, G3): first and best, no ranking.
+function QuestCard({ Data }: { Data: NumberQuestOverview }) {
+  const Record = Data.record;
+  const Body = (
+    <>
+      <span className="mp-nq-badge" aria-hidden="true"><Target size={22} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="mp-bs-eyebrow">Bonus game</span>
+        <span className="mp-bs-lesson-title block">{Data.title}</span>
+        <span className="mp-bs-round-meta">
+          {Data.available
+            ? Record
+              ? `First try ${Record.first.highest} / ${Data.lastNumber} · Best ${Record.best.highest} / ${Data.lastNumber}${Record.best.completionMs !== null ? ` in ${QuestSeconds(Record.best.completionMs)}` : ""}`
+              : Data.instruction
+            : `Opens after your first DPS in ${Data.levelCode}.`}
+        </span>
+      </span>
+      {Data.available ? <span className="mp-bs-round-state">{Record ? <Trophy size={14} aria-hidden="true" /> : null} Play <ChevronRight size={14} aria-hidden="true" /></span> : <span className="mp-bs-round-state"><Lock size={14} aria-hidden="true" /> Locked</span>}
+    </>
+  );
+  return Data.available ? (
+    <Link href="/student/brain-smart/number-quest" className="mp-nq-card">{Body}</Link>
+  ) : (
+    <div className="mp-nq-card is-static">{Body}</div>
   );
 }
 
@@ -85,7 +116,7 @@ function RoundRow({ Round }: { Round: BrainSmartRound }) {
       <span className="min-w-0 flex-1">
         <span className="mp-bs-round-title">{Status === "LOCKED" ? `After DPS ${Round.dpsNumber}` : Round.title}</span>
         <span className="mp-bs-round-meta">
-          {Status === "LOCKED" ? "Finish the DPS to unlock" : Round.skill}
+          {Status === "LOCKED" ? "Finish the DPS to unlock" : Status === "WITHDRAWN" ? "MathPath took this activity out. It doesn't count." : Round.skill}
           {Round.practiceCount ? ` · ${Round.practiceCount} practice ${Round.practiceCount === 1 ? "round" : "rounds"}` : ""}
         </span>
       </span>
@@ -94,13 +125,14 @@ function RoundRow({ Round }: { Round: BrainSmartRound }) {
         {Status === "READY" ? <><Brain size={14} aria-hidden="true" /> Start</> : null}
         {Status === "IN_PROGRESS" || Status === "INTERRUPTED" ? <><RotateCcw size={14} aria-hidden="true" /> Start Again</> : null}
         {Status === "PAUSED" ? <><PauseCircle size={14} aria-hidden="true" /> Paused</> : null}
+        {Status === "WITHDRAWN" ? <><Ban size={14} aria-hidden="true" /> Taken out</> : null}
         {Status === "DONE" ? <><CheckCircle2 size={14} aria-hidden="true" /> {Round.points} / {Round.maxPoints}</> : null}
       </span>
     </>
   );
   return (
     <li>
-      {Round.assignmentId && Status !== "LOCKED" ? (
+      {Round.assignmentId && Status !== "LOCKED" && Status !== "WITHDRAWN" ? (
         <Link href={`/student/brain-smart/${Round.assignmentId}`} className="mp-bs-round">{Body}</Link>
       ) : (
         <div className="mp-bs-round is-static">{Body}</div>

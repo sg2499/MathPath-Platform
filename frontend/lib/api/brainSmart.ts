@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 // 2026-12-11 (Brain Smart): a short timed activity after each DPS worksheet.
 // Optional and kept apart from DPS marks, promotion, coins and leaderboards.
 
-export type BrainSmartStatus = "LOCKED" | "READY" | "IN_PROGRESS" | "INTERRUPTED" | "DONE" | "PAUSED";
+export type BrainSmartStatus = "LOCKED" | "READY" | "IN_PROGRESS" | "INTERRUPTED" | "DONE" | "PAUSED" | "WITHDRAWN";
 
 export type BrainSmartRound = {
   sheet: number;
@@ -87,6 +87,7 @@ export type BrainSmartActivity = {
   practiceCount: number;
   restartAvailable: boolean;
   resetByTeacher?: boolean;
+  spokenIntro?: string | null;
   practice: { attemptId: string; points: number | null; finishedAt: string | null }[];
 };
 

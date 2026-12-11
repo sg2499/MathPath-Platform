@@ -2391,28 +2391,8 @@ html.mp-teacher .te-bs-round-score { display: grid; gap: 3px; min-width: 0; }
 html.mp-teacher .te-bs-round-score b { color: var(--te-ink); font-family: var(--te-display); font-weight: 900; font-variant-numeric: tabular-nums; }
 html.mp-teacher .te-bs-round-act { justify-self: end; }
 
-/* the round dialog */
-html.mp-teacher .te-bs-big { color: var(--te-ink); font-family: var(--te-display); font-size: 1.4rem; font-weight: 900; font-variant-numeric: tabular-nums; }
-html.mp-teacher .te-bs-big small { color: var(--te-ink-soft); font-size: 0.82rem; font-weight: 700; }
-html.mp-teacher .te-bs-answers { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-html.mp-teacher .te-bs-answers li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--te-line); border-radius: 14px; }
-html.mp-teacher .te-bs-answers li.is-right { border-color: var(--te-bs-good); }
-html.mp-teacher .te-bs-answer-prompt { margin: 0; color: var(--te-ink-soft); font-size: 0.84rem; font-weight: 600; }
-html.mp-teacher .te-bs-answer-row { margin: 0; display: flex; align-items: flex-start; gap: 6px; color: var(--te-ink); font-size: 0.92rem; font-weight: 600; overflow-wrap: anywhere; }
-html.mp-teacher .te-bs-answer-row svg { flex-shrink: 0; margin-top: 3px; }
-html.mp-teacher .te-bs-answers li.is-right .te-bs-answer-row svg { color: var(--te-bs-good); }
-html.mp-teacher .te-bs-answers li.is-wrong .te-bs-answer-row svg { color: var(--te-bs-bad); }
-html.mp-teacher .te-bs-answer-row.is-correct { color: var(--te-bs-good); }
-html.mp-teacher .te-bs-answers li.is-wrong .te-bs-answer-row.is-correct svg { color: var(--te-bs-good); }
-html.mp-teacher .te-bs-feedback { margin: 0; color: var(--te-ink); font-size: 0.9rem; line-height: 1.55; }
-html.mp-teacher .te-bs-more { border-top: 1px solid var(--te-line); padding-top: 10px; }
-html.mp-teacher .te-bs-more > summary { color: var(--te-ink); font-family: var(--te-display); font-weight: 800; cursor: pointer; }
-html.mp-teacher .te-bs-history { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
-html.mp-teacher .te-bs-history li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; color: var(--te-ink); font-size: 0.88rem; font-weight: 600; }
-html.mp-teacher .te-bs-history li.is-void > span:last-child { color: var(--te-ink-soft); text-decoration: line-through; text-decoration-color: var(--te-line-strong); }
-html.mp-teacher .te-bs-resets { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--te-bs-warn); font-size: 0.86rem; font-weight: 700; }
-html.mp-teacher .te-bs-resets li { display: flex; align-items: flex-start; gap: 6px; }
-html.mp-teacher .te-bs-resets svg { flex-shrink: 0; margin-top: 3px; }
+/* Number Quest records on a student's page */
+html.mp-teacher .te-bs-round.te-bs-quest { grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto; }
 
 @media (max-width: 860px) {
   html.mp-teacher .te-bs-head { display: none; }
@@ -2424,9 +2404,9 @@ html.mp-teacher .te-bs-resets svg { flex-shrink: 0; margin-top: 3px; }
   html.mp-teacher .te-bs-round-status,
   html.mp-teacher .te-bs-round-score { grid-column: 2; }
   html.mp-teacher .te-bs-round-act { grid-column: 2; justify-self: start; }
-  html.mp-teacher .te-bs-history li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  html.mp-teacher .te-bs-round.te-bs-quest { grid-template-columns: auto minmax(0, 1fr); }
 }
 /* the dialog sits in <body>, outside the teacher shell: its main button
    takes the teacher colours here */
-html.mp-teacher .te-bs-foot .math-button-primary { background: var(--te-action) !important; box-shadow: var(--te-action-shadow) !important; color: #fff !important; }
-html.mp-teacher .te-bs-foot .math-button-primary:hover:not(:disabled) { background: var(--te-action-hover) !important; }
+html.mp-teacher .bs-rv-foot .math-button-primary { background: var(--te-action) !important; box-shadow: var(--te-action-shadow) !important; color: #fff !important; }
+html.mp-teacher .bs-rv-foot .math-button-primary:hover:not(:disabled) { background: var(--te-action-hover) !important; }

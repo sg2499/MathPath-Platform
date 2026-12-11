@@ -7,15 +7,18 @@
    version. Demo accounts follow the Show Demo switch (E7). Totals use each
    activity's real maximum (D6). */
 
-import { useQuery } from "@tanstack/react-query";
-import { Download, Loader2, RotateCcw, Search } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, Eye, Loader2, RotateCcw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { RoundReviewDialog } from "@/components/brainSmart/RoundReview";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { apiErrorMessage } from "@/lib/api";
 import {
   downloadBrainSmartReport,
+  getAdminBrainSmartRound,
+  resetAdminBrainSmartRound,
   getBrainSmartReport,
   getBrainSmartReportOptions,
   type BrainSmartReportFilters,
@@ -49,6 +52,8 @@ export function ResultsTab() {
   const [View, SetView] = useState<"students" | "rounds">("students");
   const [Saving, SetSaving] = useState(false);
   const [Problem, SetProblem] = useState<string | null>(null);
+  const [Open, SetOpen] = useState<{ id: string; name: string } | null>(null);
+  const Client = useQueryClient();
   useEffect(() => {
     const Timer = setTimeout(() => SetFilters((Before) => (Before.q === SearchText.trim() ? Before : { ...Before, q: SearchText.trim() })), 300);
     return () => clearTimeout(Timer);
@@ -195,6 +200,7 @@ export function ResultsTab() {
                       <th className="px-3 py-2">First Score</th>
                       <th className="px-3 py-2">Played</th>
                       <th className="px-3 py-2">Practice · Resets</th>
+                      <th className="w-[96px] px-3 py-2"><span className="sr-only">Open</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -207,6 +213,7 @@ export function ResultsTab() {
                         <td data-label="First Score" className="px-3 py-3 font-bold tabular-nums">{Row.status === "DONE" ? Score(Row.points, Row.maxPoints) : "—"}{Row.status === "DONE" && Row.finishReason && Row.finishReason !== "INTERRUPTED" ? <span className="ad-rw-sub block font-semibold">{HOW[Row.finishReason]}</span> : null}</td>
                         <td data-label="Played" className="px-3 py-3 tabular-nums">{IndiaTime(Row.playedAt)}</td>
                         <td data-label="Practice · Resets" className="px-3 py-3 tabular-nums">{[Row.practiceCount ? Plural(Row.practiceCount, "practice") : "", Row.resets ? Plural(Row.resets, "reset") : ""].filter(Boolean).join(" · ") || "—"}</td>
+                        <td className="ad-card-wide px-3 py-3"><button type="button" className="math-role-action-button h-9 px-3" onClick={() => SetOpen({ id: Row.assignmentId, name: Row.studentName })}><Eye size={15} /> Open</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -217,6 +224,16 @@ export function ResultsTab() {
           )}
         </>
       )}
+      <RoundReviewDialog
+        AssignmentId={Open?.id ?? null}
+        Name={Open?.name ?? ""}
+        QueryKey={["admin", "brain-smart"]}
+        Load={getAdminBrainSmartRound}
+        ResetRound={resetAdminBrainSmartRound}
+        OnChanged={() => Client.invalidateQueries({ queryKey: ["admin", "brain-smart", "report"] })}
+        OnClose={() => SetOpen(null)}
+        ResetNote="It is kept with the reset."
+      />
     </div>
   );
 }

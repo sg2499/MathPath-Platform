@@ -120,7 +120,7 @@ def Report(
     Rows: list[BrainSmartAssignment] = []
     Ids = list(ById)
     for Index in range(0, len(Ids), 400):
-        Query = Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.student_id.in_(Ids[Index:Index + 400]))
+        Query = Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.student_id.in_(Ids[Index:Index + 400]), BrainSmartAssignment.withdrawn_at.is_(None))
         if LevelId:
             Query = Query.filter(BrainSmartAssignment.level_id == LevelId)
         if Band:
@@ -290,7 +290,7 @@ def ParentSummary(Db: Session, StudentId: str | None, LevelCode: str | None) -> 
     assignments.EnsureForStudents(Db, [StudentItem])
     Rows = (
         Db.query(BrainSmartAssignment)
-        .filter(BrainSmartAssignment.student_id == StudentId, BrainSmartAssignment.level_code == str(LevelCode))
+        .filter(BrainSmartAssignment.student_id == StudentId, BrainSmartAssignment.level_code == str(LevelCode), BrainSmartAssignment.withdrawn_at.is_(None))
         .all()
     )
     if not Rows:

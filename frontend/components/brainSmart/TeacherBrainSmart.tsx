@@ -10,7 +10,7 @@
    attempt is kept, marked void and recorded. No notifications (E3).
    Styles: the "brain smart" block in app/teacher/teacher-elevate.css. */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -19,54 +19,35 @@ import {
   ChevronRight,
   Clock3,
   Eye,
-  Loader2,
+  Film,
   Lock,
-  RotateCcw,
   Search,
   Star,
+  Target,
   UsersRound,
-  XCircle,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 
-import { AnswerText } from "@/components/brainSmart/AnswerControls";
+import { IndiaTime, RoundReviewDialog, Score, StatusChip } from "@/components/brainSmart/RoundReview";
+import { VideoLibrary } from "@/components/brainSmart/VideoLibrary";
+import { QuestSeconds } from "@/lib/api/numberQuest";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { ProfileAvatar } from "@/components/common/ProfileAvatar";
-import { PaymentsDialog } from "@/components/payments/PaymentsUi";
 import { apiErrorMessage } from "@/lib/api";
-import type { BrainSmartStatus } from "@/lib/api/brainSmart";
 import {
   getTeacherBrainSmartRound,
   getTeacherBrainSmartStudent,
   getTeacherBrainSmartStudents,
   resetTeacherBrainSmartRound,
-  type TeacherBrainSmartAnswers,
-  type TeacherBrainSmartAttempt,
   type TeacherBrainSmartRound,
   type TeacherBrainSmartStudent,
 } from "@/lib/api/brainSmartTeacher";
 import { Plural } from "@/lib/plural";
 
 const KEY = ["teacher", "brain-smart"] as const;
-
-const STATUS_TEXT: Record<BrainSmartStatus, string> = {
-  LOCKED: "Locked",
-  READY: "Not played",
-  IN_PROGRESS: "Playing now",
-  INTERRUPTED: "Stopped early",
-  DONE: "Done",
-  PAUSED: "Paused",
-};
-
-function IndiaTime(Iso: string | null | undefined, WithTime = true) {
-  if (!Iso) return "";
-  return new Date(Iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", ...(WithTime ? { hour: "numeric", minute: "2-digit" } : {}) });
-}
-
-const Score = (Points: number | null | undefined, Max: number) => `${Number(Points ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })} / ${Max}`;
 
 function Metric({ label, value, icon }: { label: string; value: number | string; icon: ReactNode }) {
   return (
@@ -76,12 +57,6 @@ function Metric({ label, value, icon }: { label: string; value: number | string;
       <p className="relative z-10">{value}</p>
     </div>
   );
-}
-
-function StatusChip({ status, finishReason }: { status: BrainSmartStatus; finishReason?: string | null }) {
-  const Tone = status === "DONE" ? (finishReason === "INTERRUPTED" ? "warn" : "good") : status === "INTERRUPTED" || status === "IN_PROGRESS" ? "warn" : status === "READY" ? "ready" : "mute";
-  const Text = status === "DONE" && finishReason === "INTERRUPTED" ? "Done · stopped early" : status === "DONE" && finishReason === "TIME_UP" ? "Done · time ran out" : STATUS_TEXT[status];
-  return <span className={`te-bs-chip is-${Tone}`}>{Text}</span>;
 }
 
 // ---------- the list ---------------------------------------------------------------
@@ -123,6 +98,7 @@ function StudentList({ OnOpen }: { OnOpen: (Id: string) => void }) {
   const [Q, SetQ] = useState("");
   const [LevelCode, SetLevelCode] = useState("ALL");
   const [Show, SetShow] = useState<"all" | "played" | "look">("all");
+  const [View, SetView] = useState<"students" | "videos">("students");
   const Rows = useMemo(() => Students.data ?? [], [Students.data]);
   const Levels = useMemo(() => Array.from(new Set(Rows.map((Row) => Row.levelCode).filter(Boolean))) as string[], [Rows]);
   const Shown = useMemo(() => {
@@ -162,6 +138,22 @@ function StudentList({ OnOpen }: { OnOpen: (Id: string) => void }) {
       </section>
 
       <section className="mt-6 math-card p-5 sm:p-6">
+        <div role="tablist" aria-label="Brain Smart views" className="mb-5 flex min-w-0 flex-wrap gap-2">
+          {([["students", "Students", <UsersRound key="i" size={16} />], ["videos", "Video Library", <Film key="i" size={16} />]] as const).map(([Key, Label, Icon]) => (
+            <button
+              key={Key}
+              type="button"
+              role="tab"
+              aria-selected={View === Key}
+              data-active={View === Key ? "true" : "false"}
+              onClick={() => SetView(Key)}
+              className={`math-role-tab-button math-teacher-tab-force inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl px-4 py-2.5 text-sm font-black transition ${View === Key ? "is-active math-teacher-tab-force-selected" : ""}`}
+            >
+              {Icon}{Label}
+            </button>
+          ))}
+        </div>
+        {View === "videos" ? <VideoLibrary /> : (
         <div className="grid gap-4">
           {Students.data && !Totals.on && !Totals.done ? (
             <p className="te-bs-notice"><Brain size={16} aria-hidden="true" /> Brain Smart isn&apos;t switched on for your students&apos; levels yet. Once it is, each DPS they submit unlocks its activity here.</p>
@@ -192,6 +184,7 @@ function StudentList({ OnOpen }: { OnOpen: (Id: string) => void }) {
             <div className="te-empty"><p>{Rows.length ? "No students match these filters." : "You have no students yet."}</p></div>
           )}
         </div>
+        )}
       </section>
     </>
   );
@@ -227,6 +220,7 @@ function RoundLine({ Round, OnOpen }: { Round: TeacherBrainSmartRound; OnOpen: (
 }
 
 function StudentView({ StudentId, OnBack }: { StudentId: string; OnBack: () => void }) {
+  const Client = useQueryClient();
   const Detail = useQuery({ queryKey: [...KEY, "student", StudentId], queryFn: () => getTeacherBrainSmartStudent(StudentId) });
   const [Open, SetOpen] = useState<string | null>(null);
   const Data = Detail.data;
@@ -286,177 +280,43 @@ function StudentView({ StudentId, OnBack }: { StudentId: string; OnBack: () => v
             )) : (
               <div className="te-empty math-card p-6"><p>{Data.student.name} has no Brain Smart activities yet. Each DPS they submit at a level where Brain Smart is on unlocks one.</p></div>
             )}
+            {Data.numberQuest?.length ? (
+              <article className="te-bs-lesson math-card">
+                <header className="te-bs-lesson-head">
+                  <div className="min-w-0">
+                    <h2 className="te-bs-h2 inline-flex items-center gap-2"><Target size={18} aria-hidden="true" /> Number Quest</h2>
+                    <p className="te-bs-sub">The bonus game: 1 to 50 in order in one minute. First try and personal best; no ranking.</p>
+                  </div>
+                </header>
+                <ul className="te-bs-rounds">
+                  {Data.numberQuest.map((Row) => (
+                    <li key={Row.levelId || "none"} className="te-bs-round te-bs-quest">
+                      <span className="te-bs-dps">{Row.levelCode || "—"}</span>
+                      <span className="te-bs-round-score"><span className="te-bs-sub">First try</span><b>{Row.first.highest} / 50{Row.first.completionMs !== null ? ` · ${QuestSeconds(Row.first.completionMs)}` : ""}</b></span>
+                      <span className="te-bs-round-score"><span className="te-bs-sub">Best</span><b>{Row.best.highest} / 50{Row.best.completionMs !== null ? ` · ${QuestSeconds(Row.best.completionMs)}` : ""}</b></span>
+                      <span className="te-bs-round-score"><span className="te-bs-sub">Played</span><b>{Row.runs}×</b></span>
+                      <span className="te-bs-sub">{IndiaTime(Row.lastPlayedAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ) : null}
           </section>
-          <RoundDialog AssignmentId={Open} StudentId={StudentId} Name={Data.student.name} OnClose={() => SetOpen(null)} />
+          <RoundReviewDialog
+            AssignmentId={Open}
+            Name={Data.student.name}
+            QueryKey={KEY}
+            Load={getTeacherBrainSmartRound}
+            ResetRound={resetTeacherBrainSmartRound}
+            OnChanged={() => {
+              Client.invalidateQueries({ queryKey: [...KEY, "student", StudentId] });
+              Client.invalidateQueries({ queryKey: [...KEY, "students"] });
+            }}
+            OnClose={() => SetOpen(null)}
+          />
         </>
       )}
     </>
-  );
-}
-
-// ---------- one round: answers, history, reset ----------------------------------------
-
-function Answers({ Data }: { Data: TeacherBrainSmartAnswers }) {
-  return (
-    <div className="grid gap-3">
-      <ul className="te-bs-answers">
-        {Data.fields.map(({ field, given, correct, right }) => (
-          <li key={field.id} className={right ? "is-right" : "is-wrong"}>
-            <p className="te-bs-answer-prompt">{field.prompt}</p>
-            <p className="te-bs-answer-row">
-              {right ? <CheckCircle2 size={15} aria-hidden="true" /> : <XCircle size={15} aria-hidden="true" />}
-              <span><b>Answered:</b> {AnswerText(field, given)}</span>
-            </p>
-            {!right ? (
-              <p className="te-bs-answer-row is-correct">
-                <CheckCircle2 size={15} aria-hidden="true" />
-                <span><b>Correct:</b> {AnswerText(field, field.type === "short_text" && Array.isArray(correct) ? correct[0] : correct)}</span>
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {Data.feedback ? <p className="te-bs-feedback"><b>Explanation:</b> {Data.feedback}</p> : null}
-    </div>
-  );
-}
-
-function AttemptText(Row: TeacherBrainSmartAttempt) {
-  const What = Row.kind === "PRACTICE" ? "Practice" : "Scored try";
-  if (Row.status === "VOID") return `${What}, set aside${Row.points !== null ? ` (${Score(Row.points, Row.maxPoints)})` : ""}${Row.voidReason ? `: ${Row.voidReason.replace(/^Reset: /, "reset, ")}` : ""}`;
-  if (Row.status === "INTERRUPTED") return `${What}, stopped before the end; a fresh restart was given`;
-  if (Row.status === "IN_PROGRESS") return `${What}, playing now`;
-  const How = Row.finishReason === "TIME_UP" ? "time ran out" : Row.finishReason === "INTERRUPTED" ? "stopped again, marked as it stood" : "submitted";
-  return `${What}, ${Score(Row.points, Row.maxPoints)}, ${How}`;
-}
-
-const QUICK_REASONS = ["The app closed or froze mid-round", "Another child played this round", "The internet dropped during the round"];
-
-function RoundDialog({ AssignmentId, StudentId, Name, OnClose }: { AssignmentId: string | null; StudentId: string; Name: string; OnClose: () => void }) {
-  const Client = useQueryClient();
-  const Round = useQuery({ queryKey: [...KEY, "round", AssignmentId], queryFn: () => getTeacherBrainSmartRound(AssignmentId as string), enabled: Boolean(AssignmentId) });
-  const [Resetting, SetResetting] = useState(false);
-  const [Reason, SetReason] = useState("");
-  const [Done, SetDone] = useState(false);
-  const Reset = useMutation({
-    mutationFn: () => resetTeacherBrainSmartRound(AssignmentId as string, Reason.trim()),
-    onSuccess: (Data) => {
-      Client.setQueryData([...KEY, "round", AssignmentId], Data);
-      Client.invalidateQueries({ queryKey: [...KEY, "student", StudentId] });
-      Client.invalidateQueries({ queryKey: [...KEY, "students"] });
-      SetResetting(false);
-      SetReason("");
-      SetDone(true);
-    },
-  });
-  const Close = () => {
-    SetResetting(false);
-    SetReason("");
-    SetDone(false);
-    Reset.reset();
-    OnClose();
-  };
-  const Data = Round.data;
-  const Ready = Reason.trim().length >= 5;
-
-  return (
-    <PaymentsDialog
-      open={Boolean(AssignmentId)}
-      wide
-      title={Data ? Data.title : "Brain Smart"}
-      kicker={Data ? `${Data.levelCode} · Lesson ${Data.lessonNumber} · DPS ${Data.dpsNumber}` : undefined}
-      onClose={Close}
-      footer={
-        Resetting ? (
-          <div className="te-bs-foot flex flex-wrap justify-end gap-2">
-            <button type="button" className="math-button-secondary" onClick={() => SetResetting(false)}>Keep It</button>
-            <button type="button" className="math-button-primary" disabled={!Ready || Reset.isPending} onClick={() => Reset.mutate()}>
-              {Reset.isPending ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />} Reset Round
-            </button>
-          </div>
-        ) : (
-          <div className="te-bs-foot flex flex-wrap justify-end gap-2">
-            {Data?.canReset ? <button type="button" className="math-button-secondary" onClick={() => { SetResetting(true); SetDone(false); }}><RotateCcw size={16} /> Reset Round</button> : null}
-            <button type="button" className="math-button-primary" onClick={Close}>Done</button>
-          </div>
-        )
-      }
-    >
-      {Round.isLoading ? <LoadingState label="Loading" /> : Round.error || !Data ? <ErrorState message={apiErrorMessage(Round.error)} /> : (
-        <div className="te-bs-dialog grid gap-5">
-          {Done ? <p className="te-bs-notice is-good"><CheckCircle2 size={16} aria-hidden="true" /> Reset. {Name} can play this round again, and that try is the one that counts.</p> : null}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StatusChip status={Data.status} finishReason={Data.counted?.finishReason} />
-            <span className="te-bs-sub">{Data.skill ? `${Data.skill} · ` : ""}about {Data.durationSeconds} s · unlocked {IndiaTime(Data.unlockedAt, false)}</span>
-          </div>
-
-          {Resetting ? (
-            <div className="grid gap-3">
-              <p className="te-bs-text">
-                {Name}&apos;s {Data.counted ? `first score of ${Score(Data.counted.points, Data.counted.maxPoints)} is set aside, kept on record,` : "unfinished round is set aside"} and they can play this round again for a score. Their practice rounds stay. Use this when they couldn&apos;t play it properly.
-              </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Quick reasons">
-                {QUICK_REASONS.map((Text) => <button key={Text} type="button" className={`te-bs-filter ${Reason === Text ? "is-on" : ""}`} onClick={() => SetReason(Text)}>{Text}</button>)}
-              </div>
-              <label className="grid gap-2">
-                <span className="te-bs-label">Reason</span>
-                <textarea className="math-input min-h-[88px]" maxLength={300} value={Reason} onChange={(Event) => SetReason(Event.target.value)} placeholder="What happened" />
-                <span className="te-bs-sub">{Ready ? `${Reason.length} / 300` : "At least 5 characters. Admins can see it."}</span>
-              </label>
-              {Reset.error ? <ErrorState message={apiErrorMessage(Reset.error)} /> : null}
-            </div>
-          ) : (
-            <>
-              {Data.counted ? (
-                <section className="grid gap-3">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="te-bs-h3">First Score</h3>
-                    <span className="te-bs-big">{Score(Data.counted.points, Data.counted.maxPoints)}<small>{Data.counted.finishedAt ? ` · ${IndiaTime(Data.counted.finishedAt)}` : ""}</small></span>
-                  </div>
-                  <Answers Data={Data.counted} />
-                </section>
-              ) : (
-                <p className="te-bs-text">{Data.status === "READY" ? `${Name} hasn't played this round yet. Answers show here once they have.` : Data.status === "INTERRUPTED" ? `${Name}'s round stopped before the end. They can start it once more by themselves; after that it needs a reset.` : Data.status === "IN_PROGRESS" ? `${Name} is playing this round now.` : "No score yet."}</p>
-              )}
-
-              {Data.practice.length ? (
-                <details className="te-bs-more">
-                  <summary>Practice rounds ({Data.practiceCount})</summary>
-                  <div className="grid gap-4 pt-3">
-                    {Data.practice.slice().reverse().map((Row) => (
-                      <div key={Row.attemptId} className="grid gap-2">
-                        <p className="te-bs-sub">{IndiaTime(Row.finishedAt)} · {Score(Row.points, Row.maxPoints)}</p>
-                        <Answers Data={Row} />
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              ) : null}
-
-              {Data.attempts.length ? (
-                <details className="te-bs-more" open={Data.resets.length > 0 || Data.attempts.some((Row) => Row.status !== "MARKED")}>
-                  <summary>History</summary>
-                  <ol className="te-bs-history">
-                    {Data.attempts.map((Row) => (
-                      <li key={Row.attemptId} className={`is-${Row.status.toLowerCase()}`}>
-                        <span className="te-bs-sub">{IndiaTime(Row.finishedAt || Row.startedAt)}</span>
-                        <span>{AttemptText(Row)}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  {Data.resets.length ? (
-                    <ul className="te-bs-resets">
-                      {Data.resets.map((Row, Index) => <li key={Index}><RotateCcw size={13} aria-hidden="true" /> Reset by {Row.by}, {IndiaTime(Row.at)}: {Row.reason}</li>)}
-                    </ul>
-                  ) : null}
-                </details>
-              ) : null}
-              <p className="te-bs-sub">Activity {Data.challengeId} · content {Data.band} {Data.version}</p>
-            </>
-          )}
-        </div>
-      )}
-    </PaymentsDialog>
   );
 }
 

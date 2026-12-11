@@ -24,7 +24,7 @@ from app.core.errors import api_error
 from app.models import Lesson, Level, User
 from app.models.brain_smart import BrainSmartAudit, BrainSmartContentVersion, BrainSmartItem, BrainSmartSetting
 from app.models.payments import PaymentCentre
-from app.services.brain_smart import assignments, content, grading, levels
+from app.services.brain_smart import assignments, content, grading, levels, play
 
 MAX_EXTRA_SECONDS = 30
 REVIEW_STATUSES = (content.APPROVED, content.PENDING, content.VOID)
@@ -319,6 +319,7 @@ def Preview(Db: Session, LevelId: str | None = None, LessonNumber: int | None = 
         "extraWatchSeconds": round(ExtraWatch / 1000),
         "extraAnswerSeconds": round(ExtraAnswer / 1000),
         "challenge": Public,
+        "spokenIntro": play.SpokenIntro(Item.band, Public),
     }
 
 

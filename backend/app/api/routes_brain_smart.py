@@ -12,6 +12,7 @@ round is marked.
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -19,10 +20,12 @@ from app.database import get_db
 from app.core.errors import api_error
 from app.dependencies import get_current_student, get_current_teacher, require_roles
 from app.models import Student, Teacher, User
-from app.services.brain_smart import admin, play, reports, teaching
+from app.services.brain_smart import admin, corrections, number_quest, play, reports, teaching, videos
 
 student_router = APIRouter(prefix="/api/student/brain-smart", tags=["student-brain-smart"])
 teacher_router = APIRouter(prefix="/api/teacher/brain-smart", tags=["teacher-brain-smart"])
+staff_router = APIRouter(prefix="/api/staff/brain-smart", tags=["staff-brain-smart"])
+staff_dep = require_roles("SUPER_ADMIN", "ADMIN", "TEACHER")
 admin_router = APIRouter(prefix="/api/admin/brain-smart", tags=["admin-brain-smart"])
 admin_dep = require_roles("SUPER_ADMIN", "ADMIN")
 
@@ -139,6 +142,100 @@ def admin_brain_smart_preview_check(payload: PreviewCheckBody, db: Session = Dep
     return admin.PreviewCheck(db, payload.itemId, payload.responses)
 
 
+# ---------- Number Quest (phase 6) ------------------------------------------------------
+
+class TapsBody(BaseModel):
+    taps: list[dict[str, Any]] = []
+
+
+@student_router.get("/number-quest")
+def student_number_quest(db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return number_quest.Overview(db, student)
+
+
+@student_router.post("/number-quest/start")
+def student_number_quest_start(db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return number_quest.Start(db, student)
+
+
+@student_router.post("/number-quest/{run_id}/finish")
+def student_number_quest_finish(run_id: str, payload: TapsBody, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    return number_quest.Finish(db, student, run_id, payload.taps)
+
+
+# ---------- admin: corrections, withdrawals, rounds (phase 6) ------------------------------
+
+class ResetBody(BaseModel):
+    reason: str = ""
+
+
+class CorrectBody(BaseModel):
+    answers: dict[str, Any] = {}
+    feedback: str | None = None
+    reason: str = ""
+
+
+class ReasonBody(BaseModel):
+    reason: str = ""
+
+
+@admin_router.get("/items/{item_id}/impact")
+def admin_brain_smart_item_impact(item_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return {**corrections.Impact(db, item_id), "history": corrections.History(db, item_id)}
+
+
+@admin_router.post("/items/{item_id}/correct")
+def admin_brain_smart_item_correct(item_id: str, payload: CorrectBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return corrections.Correct(db, user, item_id, payload.answers, payload.feedback, payload.reason)
+
+
+@admin_router.post("/items/{item_id}/withdraw")
+def admin_brain_smart_item_withdraw(item_id: str, payload: ReasonBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return corrections.Withdraw(db, user, item_id, payload.reason)
+
+
+def _AssignmentStudent(db: Session, assignment_id: str) -> Student:
+    from app.models.brain_smart import BrainSmartAssignment
+
+    Row = db.get(BrainSmartAssignment, assignment_id)
+    if Row is None:
+        api_error(404, "BRAIN_SMART_NOT_FOUND", "This Brain Smart activity was not found.")
+    return db.get(Student, Row.student_id)
+
+
+@admin_router.get("/rounds/{assignment_id}")
+def admin_brain_smart_round(assignment_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return teaching.RoundDetail(db, _AssignmentStudent(db, assignment_id), assignment_id)
+
+
+@admin_router.post("/rounds/{assignment_id}/reset")
+def admin_brain_smart_reset(assignment_id: str, payload: ResetBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return teaching.Reset(db, user, _AssignmentStudent(db, assignment_id), assignment_id, payload.reason)
+
+
+# ---------- staff: the pack's videos (phase 6) --------------------------------------------
+
+def _Video(Path_):
+    if Path_ is None:
+        api_error(404, "BRAIN_SMART_VIDEO_NOT_FOUND", "There is no video for this activity.")
+    return FileResponse(Path_, media_type="video/mp4", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@staff_router.get("/videos")
+def staff_brain_smart_videos(user: User = Depends(staff_dep)):
+    return videos.Library()
+
+
+@staff_router.get("/videos/number-quest")
+def staff_brain_smart_quest_video(user: User = Depends(staff_dep)):
+    return _Video(videos.Quest())
+
+
+@staff_router.get("/videos/{band}/{lesson}/{sheet}")
+def staff_brain_smart_video(band: str, lesson: int, sheet: int, user: User = Depends(staff_dep)):
+    return _Video(videos.Clip(band, lesson, sheet))
+
+
 # ---------- admin results report (phase 5) ---------------------------------------------
 
 def _ReportArgs(centreId, levelId, band, teacherId, q, lesson, start, end, status):
@@ -174,10 +271,6 @@ def admin_brain_smart_report_export(
 
 
 # ---------- teacher -----------------------------------------------------------------
-
-class ResetBody(BaseModel):
-    reason: str = ""
-
 
 def _OwnStudent(db: Session, teacher: Teacher, student_id: str) -> Student:
     """One of this teacher's students (demo accounts too, so a link to one

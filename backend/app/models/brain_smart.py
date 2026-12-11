@@ -111,6 +111,10 @@ class BrainSmartAssignment(Base):
     # (once), +1 per teacher reset.
     tries_granted = Column(Integer, nullable=False, default=1, server_default="1")
     auto_restart_used = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Withdrawn by an admin (the activity was void for everyone who had it,
+    # F7): shown as withdrawn, never counted, never playable again.
+    withdrawn_at = Column(DateTime(timezone=True), nullable=True)
+    withdrawn_reason = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     __table_args__ = (UniqueConstraint("student_id", "dps_id", name="uq_brain_smart_assignment"),)
 
@@ -147,7 +151,7 @@ class BrainSmartAudit(Base):
 
     __tablename__ = "brain_smart_audit"
     id = Column(String, primary_key=True, default=uuid_str)
-    action = Column(String(30), nullable=False)  # RESET, ITEM_CORRECTED, ITEM_VOIDED, ITEM_APPROVED
+    action = Column(String(30), nullable=False)  # RESET, ITEM_CORRECTED, ITEM_WITHDRAWN, ITEM_VOIDED, ITEM_APPROVED, ITEM_PENDING
     assignment_id = Column(String, ForeignKey("brain_smart_assignments.id", ondelete="SET NULL"), nullable=True, index=True)
     attempt_id = Column(String, ForeignKey("brain_smart_attempts.id", ondelete="SET NULL"), nullable=True)
     item_id = Column(String, ForeignKey("brain_smart_items.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -167,6 +171,7 @@ class BrainSmartBonusRun(Base):
     level_id = Column(String, ForeignKey("levels.id"), nullable=True)
     game = Column(String(40), nullable=False, default="NUMBER_QUEST")
     seed = Column(String(80), nullable=False)
+    board_json = Column(Text, nullable=True)  # the numbers' places, made from the seed
     started_at = Column(DateTime(timezone=True), nullable=False)
     finished_at = Column(DateTime(timezone=True), nullable=True)
     taps_json = Column(Text, nullable=True)
