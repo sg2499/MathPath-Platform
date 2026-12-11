@@ -239,6 +239,9 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
               {Interrupted && Data.status !== "DONE" ? (
                 <p className="mp-bs-note">Your last try stopped before it finished. You can start again once; this new round is the one that counts.</p>
               ) : null}
+              {Data.resetByTeacher && Data.status === "READY" ? (
+                <p className="mp-bs-note">Your teacher has reset this round. This new try is the one that counts.</p>
+              ) : null}
               {Data.status === "PAUSED" ? <p className="mp-bs-note">Brain Smart is paused for this level.</p> : null}
               {Error_ ? <p className="mp-bs-error">{Error_}</p> : null}
               {EngineError ? <p className="mp-bs-error">The challenge could not load. Check your connection and refresh the page.</p> : null}

@@ -772,6 +772,12 @@ export function AppShell({
           icon: Target,
           tooltip: "Track practice submissions",
         },
+        {
+          label: "Brain Smart",
+          href: "/teacher/brain-smart",
+          icon: Brain,
+          tooltip: "Your students' Brain Smart rounds, answers and resets",
+        },
       ],
     },
     {

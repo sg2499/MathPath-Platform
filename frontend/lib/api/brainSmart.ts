@@ -86,6 +86,7 @@ export type BrainSmartActivity = {
   completedAt: string | null;
   practiceCount: number;
   restartAvailable: boolean;
+  resetByTeacher?: boolean;
   practice: { attemptId: string; points: number | null; finishedAt: string | null }[];
 };
 

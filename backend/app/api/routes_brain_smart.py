@@ -1,5 +1,8 @@
 """Brain Smart API (2026-12-11). Plan: `claude/mathpath-brain-smart-implementation-plan-dec11.md`.
 
+Teacher (phase 4): their students' rounds, the answers, and a reset with a
+reason; only for the teacher's own students.
+
 Student: the rounds by lesson, the card for a DPS result, one activity's
 page, start (scored or practice), autosave, finish and the result. The
 student always comes from the session, never from the address. Answer keys
@@ -13,11 +16,13 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import get_current_student, require_roles
-from app.models import Student, User
-from app.services.brain_smart import admin, play
+from app.core.errors import api_error
+from app.dependencies import get_current_student, get_current_teacher, require_roles
+from app.models import Student, Teacher, User
+from app.services.brain_smart import admin, play, teaching
 
 student_router = APIRouter(prefix="/api/student/brain-smart", tags=["student-brain-smart"])
+teacher_router = APIRouter(prefix="/api/teacher/brain-smart", tags=["teacher-brain-smart"])
 admin_router = APIRouter(prefix="/api/admin/brain-smart", tags=["admin-brain-smart"])
 admin_dep = require_roles("SUPER_ADMIN", "ADMIN")
 
@@ -132,3 +137,53 @@ def admin_brain_smart_preview(levelId: str | None = None, lesson: int | None = N
 @admin_router.post("/preview/check")
 def admin_brain_smart_preview_check(payload: PreviewCheckBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return admin.PreviewCheck(db, payload.itemId, payload.responses)
+
+
+# ---------- teacher -----------------------------------------------------------------
+
+class ResetBody(BaseModel):
+    reason: str = ""
+
+
+def _OwnStudent(db: Session, teacher: Teacher, student_id: str) -> Student:
+    """One of this teacher's students (demo accounts too, so a link to one
+    still opens), or 404."""
+    from app.api.routes_teacher import own_students_query
+
+    Row = own_students_query(db, teacher, include_demo=True).filter(Student.id == student_id).first()
+    if Row is None:
+        api_error(404, "STUDENT_NOT_FOUND", "This student is not one of yours.")
+    return Row
+
+
+def _OwnAssignmentStudent(db: Session, teacher: Teacher, assignment_id: str) -> Student:
+    from app.models.brain_smart import BrainSmartAssignment
+
+    Row = db.get(BrainSmartAssignment, assignment_id)
+    if Row is None:
+        api_error(404, "BRAIN_SMART_NOT_FOUND", "This Brain Smart activity was not found.")
+    return _OwnStudent(db, teacher, Row.student_id)
+
+
+@teacher_router.get("")
+def teacher_brain_smart_students(db: Session = Depends(get_db), teacher: Teacher = Depends(get_current_teacher)):
+    from app.api.routes_teacher import own_students_query
+
+    Students = own_students_query(db, teacher).filter(Student.is_active.is_(True)).order_by(Student.student_code.asc()).all()
+    return {"students": teaching.StudentList(db, Students)}
+
+
+@teacher_router.get("/students/{student_id}")
+def teacher_brain_smart_student(student_id: str, db: Session = Depends(get_db), teacher: Teacher = Depends(get_current_teacher)):
+    return teaching.StudentDetail(db, _OwnStudent(db, teacher, student_id))
+
+
+@teacher_router.get("/rounds/{assignment_id}")
+def teacher_brain_smart_round(assignment_id: str, db: Session = Depends(get_db), teacher: Teacher = Depends(get_current_teacher)):
+    return teaching.RoundDetail(db, _OwnAssignmentStudent(db, teacher, assignment_id), assignment_id)
+
+
+@teacher_router.post("/rounds/{assignment_id}/reset")
+def teacher_brain_smart_reset(assignment_id: str, payload: ResetBody, db: Session = Depends(get_db), teacher: Teacher = Depends(get_current_teacher)):
+    StudentItem = _OwnAssignmentStudent(db, teacher, assignment_id)
+    return teaching.Reset(db, db.get(User, teacher.user_id), StudentItem, assignment_id, payload.reason)

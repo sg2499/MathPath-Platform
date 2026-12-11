@@ -79,6 +79,12 @@ def FirstMarked(Rows: list[BrainSmartAttempt]) -> BrainSmartAttempt | None:
     return next((Row for Row in _Scored(Rows) if Row.status == MARKED), None)
 
 
+def _LastReset(Rows: list[BrainSmartAttempt]) -> str | None:
+    """The latest scored attempt set aside by a reset, if any."""
+    Reset = [Row for Row in Rows if Row.kind == SCORED and Row.status == VOID and str(Row.void_reason or "").startswith("Reset:")]
+    return Reset[-1].id if Reset else None
+
+
 def _Open(Rows: list[BrainSmartAttempt], Kind: str) -> BrainSmartAttempt | None:
     return next((Row for Row in reversed(Rows) if Row.kind == Kind and Row.status == IN_PROGRESS), None)
 
@@ -292,6 +298,8 @@ def ActivityPayload(Db: Session, StudentItem: Student, AssignmentId: str) -> dic
         "dpsNumber": Assignment.dps_number,
         **Intro(Assignment),
         **RoundState(Assignment, Rows, Enabled, At),
+        # Reset by the teacher and not played again yet: the page says so.
+        "resetByTeacher": not _Scored(Rows) and _LastReset(Rows) is not None,
         "practice": [
             {"attemptId": Row.id, "points": Row.points, "finishedAt": _Iso(Row.finished_at)}
             for Row in Rows if Row.kind == PRACTICE and Row.status == MARKED
@@ -354,7 +362,8 @@ def Start(Db: Session, StudentItem: Student, AssignmentId: str, Kind: str = SCOR
         Db.commit()
         api_error(409, "BRAIN_SMART_PAUSED", "Brain Smart is paused for this level.")
     Open = _Open(Rows, SCORED)
-    Replaces = None
+    # After a teacher reset, the new try is linked to the attempt it replaces.
+    Replaces = None if _Scored(Rows) else _LastReset(Rows)
     if Open is not None:
         # Start again while a round is open: the page was closed or the
         # connection dropped before marking (C3).
