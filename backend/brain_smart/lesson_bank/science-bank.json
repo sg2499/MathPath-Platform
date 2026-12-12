@@ -1,0 +1,6114 @@
+{
+ "pack_version": "bs4-2026-12-11",
+ "facts_as_of": "2026-12-11",
+ "strands": {
+  "PL-4": "Everyday science",
+  "IM-1": "Physics",
+  "IM-2": "Chemistry",
+  "IM-3": "Biology",
+  "IM-4": "Earth and space",
+  "MM-1": "Applied science and evidence",
+  "MM-2": "Applied science and evidence"
+ },
+ "questions": [
+  {
+   "id": "sci1:PL-4:001",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "What happens to ice when it is left in a warm room?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It grows"
+    },
+    {
+     "id": "B",
+     "label": "It freezes more"
+    },
+    {
+     "id": "C",
+     "label": "It turns to sand"
+    },
+    {
+     "id": "D",
+     "label": "It melts"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Think about an ice lolly on a hot day.",
+   "explanation": "In a warm room, it melts into water.",
+   "topic": "Heat",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:002",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "What do we call water when it turns into a gas?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "water vapour",
+    "vapour",
+    "water vapor",
+    "vapor",
+    "steam"
+   ],
+   "display_letter": false,
+   "hint": "You see it rising from a boiling pot.",
+   "explanation": "Water that turns into a gas is called water vapour.",
+   "topic": "Water",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "♨️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 15500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:003",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these materials lets light pass through clearly?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Glass"
+    },
+    {
+     "id": "B",
+     "label": "Wood"
+    },
+    {
+     "id": "C",
+     "label": "Brick"
+    },
+    {
+     "id": "D",
+     "label": "Cardboard"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Windows are made of it.",
+   "explanation": "Glass lets light pass through clearly.",
+   "topic": "Materials",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🪟",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:004",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these is a magnet most likely to pick up?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A plastic spoon"
+    },
+    {
+     "id": "B",
+     "label": "A wooden pencil"
+    },
+    {
+     "id": "C",
+     "label": "An iron nail"
+    },
+    {
+     "id": "D",
+     "label": "A rubber band"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Magnets attract some metals.",
+   "explanation": "A magnet picks up an iron nail.",
+   "topic": "Magnets",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧲",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:005",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "What do plants need from the Sun to make their food?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "light",
+    "sunlight"
+   ],
+   "display_letter": false,
+   "hint": "Without it, plants turn pale and weak.",
+   "explanation": "Plants need light from the Sun to make food.",
+   "topic": "Plants",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌱",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 15500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:006",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Why do we wear woollen clothes in winter?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "They make us cold"
+    },
+    {
+     "id": "B",
+     "label": "They keep body heat in"
+    },
+    {
+     "id": "C",
+     "label": "They are always cheap"
+    },
+    {
+     "id": "D",
+     "label": "They make rain stop"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Wool traps air close to your body.",
+   "explanation": "Wool traps warm air, so they keep body heat in.",
+   "topic": "Heat",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧶",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:007",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "How many legs does every insect have?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 20,
+   "accepted_answers": 6,
+   "display_letter": false,
+   "hint": "An insect's legs all grow from the middle part of its body.",
+   "explanation": "Every insect has 6 legs.",
+   "topic": "Living things",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🐜",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 12500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:008",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these is a liquid at room temperature?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Stone"
+    },
+    {
+     "id": "B",
+     "label": "Milk"
+    },
+    {
+     "id": "C",
+     "label": "Air"
+    },
+    {
+     "id": "D",
+     "label": "Wood"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "You can pour it into a glass.",
+   "explanation": "Milk is a liquid.",
+   "topic": "Matter",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🥛",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:009",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "What makes a shadow?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Wind blowing"
+    },
+    {
+     "id": "B",
+     "label": "Water falling"
+    },
+    {
+     "id": "C",
+     "label": "An object blocking light"
+    },
+    {
+     "id": "D",
+     "label": "Sound echoing"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Stand in the sunshine and look at the ground.",
+   "explanation": "A shadow is made by an object blocking light.",
+   "topic": "Light",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌤️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:010",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which part of the body helps us see?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "eyes",
+    "eye"
+   ],
+   "display_letter": false,
+   "hint": "You close them to sleep.",
+   "explanation": "Our eyes help us see.",
+   "topic": "My body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "👀",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 15500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:011",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these needs electricity to work?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A fan"
+    },
+    {
+     "id": "B",
+     "label": "A spoon"
+    },
+    {
+     "id": "C",
+     "label": "A pillow"
+    },
+    {
+     "id": "D",
+     "label": "A book"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It has a switch and a plug.",
+   "explanation": "A fan needs electricity.",
+   "topic": "Electricity",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🔌",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:012",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these saves water at home?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Closing the tap"
+    },
+    {
+     "id": "B",
+     "label": "Leaving taps running"
+    },
+    {
+     "id": "C",
+     "label": "Washing the car daily"
+    },
+    {
+     "id": "D",
+     "label": "Very long showers"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Every drop you do not waste is saved.",
+   "explanation": "Closing the tap while you brush your teeth saves water.",
+   "topic": "Water",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🚰",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:013",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Where does rain come from?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Rivers"
+    },
+    {
+     "id": "B",
+     "label": "Clouds"
+    },
+    {
+     "id": "C",
+     "label": "Trees"
+    },
+    {
+     "id": "D",
+     "label": "Mountains"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Look up when it is grey and wet outside.",
+   "explanation": "Rain falls from clouds.",
+   "topic": "Weather",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌧️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:014",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "What do we call the force that pulls a ball back down when you throw it up?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "Gravity"
+   ],
+   "display_letter": false,
+   "hint": "It also keeps your feet on the ground.",
+   "explanation": "Gravity pulls the ball back down.",
+   "topic": "Forces",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "⚽",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5750,
+    "answer_ms": 15500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:015",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which food gives us the most protein?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Sugar"
+    },
+    {
+     "id": "B",
+     "label": "Butter"
+    },
+    {
+     "id": "C",
+     "label": "Rice"
+    },
+    {
+     "id": "D",
+     "label": "Dal"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It is made from lentils.",
+   "explanation": "Dal is rich in protein.",
+   "topic": "Food and health",
+   "skill": "Science knowledge",
+   "region": "India",
+   "image": {
+    "emoji": "🍲",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:016",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "What should you do before eating?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Run outside"
+    },
+    {
+     "id": "B",
+     "label": "Watch TV"
+    },
+    {
+     "id": "C",
+     "label": "Wash your hands"
+    },
+    {
+     "id": "D",
+     "label": "Sleep"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Germs on your hands can make you ill.",
+   "explanation": "Wash your hands before eating.",
+   "topic": "Food and health",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧼",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:017",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "At what temperature in degrees Celsius does water boil at sea level?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 1000,
+   "accepted_answers": 100,
+   "display_letter": false,
+   "hint": "It is a round number, much hotter than a hot day.",
+   "explanation": "Water boils at 100 degrees Celsius at sea level.",
+   "topic": "Heat",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "♨️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5500,
+    "answer_ms": 12500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:018",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these can we recycle?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Paper"
+    },
+    {
+     "id": "B",
+     "label": "Leftover food"
+    },
+    {
+     "id": "C",
+     "label": "Used tissues"
+    },
+    {
+     "id": "D",
+     "label": "Broken glass bulbs"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Old newspapers can be made into new ones.",
+   "explanation": "Paper can be recycled.",
+   "topic": "Environment",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "♻️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:019",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which of these is a source of light?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A mirror"
+    },
+    {
+     "id": "B",
+     "label": "The Moon"
+    },
+    {
+     "id": "C",
+     "label": "A white wall"
+    },
+    {
+     "id": "D",
+     "label": "A candle flame"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It makes its own light.",
+   "explanation": "A candle flame makes its own light.",
+   "topic": "Light",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🕯️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:PL-4:020",
+   "level": "PL-4",
+   "strand": "Everyday science",
+   "letter": null,
+   "prompt": "Which gas do we breathe in that our body needs?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "oxygen"
+   ],
+   "display_letter": false,
+   "hint": "Plants give it out during the day.",
+   "explanation": "Our body needs oxygen.",
+   "topic": "My body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌳",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 15500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:001",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "A ball rolls more slowly on grass than on a smooth floor. Which force causes this?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Friction"
+    },
+    {
+     "id": "B",
+     "label": "Magnetism"
+    },
+    {
+     "id": "C",
+     "label": "Electricity"
+    },
+    {
+     "id": "D",
+     "label": "Buoyancy"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It acts where two surfaces rub together.",
+   "explanation": "Friction slows the ball more on rough grass.",
+   "topic": "Forces",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "⚽",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5750,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:002",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What do we call a push or a pull?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "force",
+    "forces"
+   ],
+   "display_letter": false,
+   "hint": "It can start, stop or change how something moves.",
+   "explanation": "A push or a pull is a force.",
+   "topic": "Forces",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 15000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:003",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Which of these materials conducts electricity best?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Plastic"
+    },
+    {
+     "id": "B",
+     "label": "Rubber"
+    },
+    {
+     "id": "C",
+     "label": "Wood"
+    },
+    {
+     "id": "D",
+     "label": "Copper"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Electric wires are made of it inside their covering.",
+   "explanation": "Copper conducts electricity well.",
+   "topic": "Electricity",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🔌",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:004",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What does a switch do in a circuit?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Opens or closes it"
+    },
+    {
+     "id": "B",
+     "label": "Makes more electricity"
+    },
+    {
+     "id": "C",
+     "label": "Stores light"
+    },
+    {
+     "id": "D",
+     "label": "Cools the wires"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Think about turning a lamp on and off.",
+   "explanation": "In a circuit, a switch opens or closes it.",
+   "topic": "Electricity",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "💡",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:005",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Two magnets have their north poles facing. What happens?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "They pull together"
+    },
+    {
+     "id": "B",
+     "label": "They push apart"
+    },
+    {
+     "id": "C",
+     "label": "Nothing at all"
+    },
+    {
+     "id": "D",
+     "label": "They melt"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Like poles behave the same way every time.",
+   "explanation": "Two north poles repel, so they push apart.",
+   "topic": "Magnets",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧲",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:006",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Through which part of the eye does light enter?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "pupil",
+    "pupils"
+   ],
+   "display_letter": false,
+   "hint": "It is the small black circle in the middle of your eye.",
+   "explanation": "Light enters the eye through the pupil.",
+   "topic": "Light",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "👁️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 15000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:007",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Which travels faster?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Sound"
+    },
+    {
+     "id": "B",
+     "label": "Light"
+    },
+    {
+     "id": "C",
+     "label": "A car"
+    },
+    {
+     "id": "D",
+     "label": "A cheetah"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "This is why you see lightning before you hear thunder.",
+   "explanation": "Light travels much faster than sound.",
+   "topic": "Speed",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "⚡",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:008",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Sound cannot travel through which of these?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Empty space"
+    },
+    {
+     "id": "B",
+     "label": "Water"
+    },
+    {
+     "id": "C",
+     "label": "Air"
+    },
+    {
+     "id": "D",
+     "label": "Wood"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Sound needs something to travel through.",
+   "explanation": "Sound cannot travel through empty space.",
+   "topic": "Sound",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:009",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What do we call sound bouncing back off a wall?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "echo",
+    "echoes"
+   ],
+   "display_letter": false,
+   "hint": "You may hear it in a big empty hall.",
+   "explanation": "Sound bouncing back is an echo.",
+   "topic": "Sound",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🗣️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 15000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:010",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What shape is the shadow of a ball?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A circle"
+    },
+    {
+     "id": "B",
+     "label": "A square"
+    },
+    {
+     "id": "C",
+     "label": "A triangle"
+    },
+    {
+     "id": "D",
+     "label": "A star"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "A ball is round from every side.",
+   "explanation": "The shadow of a ball is a circle.",
+   "topic": "Light",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "⚽",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:011",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What happens to most metals when they are heated?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "They shrink"
+    },
+    {
+     "id": "B",
+     "label": "They turn to gas at once"
+    },
+    {
+     "id": "C",
+     "label": "They lose weight"
+    },
+    {
+     "id": "D",
+     "label": "They expand"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Railway tracks have small gaps for this reason.",
+   "explanation": "When heated, they expand: most metals get slightly bigger.",
+   "topic": "Heat",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🛤️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:012",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "How many colours of the rainbow are there?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 20,
+   "accepted_answers": 7,
+   "display_letter": false,
+   "hint": "Name them from red to violet and count.",
+   "explanation": "A rainbow has 7 colours.",
+   "topic": "Light",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌈",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:013",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Which type of energy does a moving car have?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Sound energy only"
+    },
+    {
+     "id": "B",
+     "label": "Nuclear energy"
+    },
+    {
+     "id": "C",
+     "label": "Kinetic energy"
+    },
+    {
+     "id": "D",
+     "label": "No energy"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It is the energy of motion.",
+   "explanation": "A moving car has kinetic energy.",
+   "topic": "Energy",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🚗",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:014",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Which of these turns electrical energy into light?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A battery"
+    },
+    {
+     "id": "B",
+     "label": "A bulb"
+    },
+    {
+     "id": "C",
+     "label": "A spoon"
+    },
+    {
+     "id": "D",
+     "label": "A rubber band"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "It glows when you switch it on.",
+   "explanation": "A bulb turns electrical energy into light.",
+   "topic": "Energy",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:015",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What do we call a material that does not let electricity flow, like rubber?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "insulator",
+    "insulators"
+   ],
+   "display_letter": false,
+   "hint": "Electric wires are covered with it for safety.",
+   "explanation": "A material that blocks electricity is an insulator.",
+   "topic": "Electricity",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5500,
+    "answer_ms": 15000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:016",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Why does a boat float?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It is very heavy"
+    },
+    {
+     "id": "B",
+     "label": "The wind holds it"
+    },
+    {
+     "id": "C",
+     "label": "Water pushes it up"
+    },
+    {
+     "id": "D",
+     "label": "It is magnetic"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "The water under it gives an upward push.",
+   "explanation": "A boat floats because water pushes it up.",
+   "topic": "Forces",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "⛵",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:017",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Which mirror is used in a car to see a wide view of traffic behind?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Plane mirror"
+    },
+    {
+     "id": "B",
+     "label": "Concave mirror"
+    },
+    {
+     "id": "C",
+     "label": "No mirror"
+    },
+    {
+     "id": "D",
+     "label": "Convex mirror"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Its surface bulges outwards.",
+   "explanation": "A convex mirror gives a wide view.",
+   "topic": "Light",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🚗",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:018",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "A car travels 60 kilometres in 1 hour. How far does it go in 3 hours at the same speed?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 1000,
+   "accepted_answers": 180,
+   "display_letter": false,
+   "hint": "Multiply the distance in one hour by the hours.",
+   "explanation": "60 km each hour for 3 hours is 180 kilometres.",
+   "topic": "Motion",
+   "skill": "Problem solving",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 6000,
+    "answer_ms": 12000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:019",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "What is the unit of force?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Litre"
+    },
+    {
+     "id": "B",
+     "label": "Newton"
+    },
+    {
+     "id": "C",
+     "label": "Metre"
+    },
+    {
+     "id": "D",
+     "label": "Kilogram"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "It is named after the scientist who wrote the laws of motion.",
+   "explanation": "The unit of force is the newton.",
+   "topic": "Forces",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-1:020",
+   "level": "IM-1",
+   "strand": "Physics",
+   "letter": null,
+   "prompt": "Which of these is a renewable source of energy?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Coal"
+    },
+    {
+     "id": "B",
+     "label": "Petrol"
+    },
+    {
+     "id": "C",
+     "label": "Sunlight"
+    },
+    {
+     "id": "D",
+     "label": "Natural gas"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It will not run out for billions of years.",
+   "explanation": "Sunlight is a renewable source of energy.",
+   "topic": "Energy",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "☀️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:001",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which of these is a chemical change?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Melting ice"
+    },
+    {
+     "id": "B",
+     "label": "Cutting paper"
+    },
+    {
+     "id": "C",
+     "label": "Folding cloth"
+    },
+    {
+     "id": "D",
+     "label": "Burning paper"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "A chemical change makes a new substance that is hard to undo.",
+   "explanation": "Burning paper is a chemical change: it makes ash and smoke.",
+   "topic": "Changes",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🔥",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:002",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which of these is a physical change?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Melting butter"
+    },
+    {
+     "id": "B",
+     "label": "Cooking an egg"
+    },
+    {
+     "id": "C",
+     "label": "Rusting iron"
+    },
+    {
+     "id": "D",
+     "label": "Burning wood"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It can be reversed by cooling.",
+   "explanation": "Melting butter is a physical change.",
+   "topic": "Changes",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧈",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:003",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "What is the chemical formula for water?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "H2O"
+   ],
+   "display_letter": false,
+   "hint": "Two hydrogen atoms and one oxygen atom.",
+   "explanation": "The formula for water is H2O.",
+   "topic": "Substances",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "💧",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:004",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "How can you separate sand from water?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Magnetising"
+    },
+    {
+     "id": "B",
+     "label": "Filtering"
+    },
+    {
+     "id": "C",
+     "label": "Shaking"
+    },
+    {
+     "id": "D",
+     "label": "Freezing the sand"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Pour the mixture through filter paper.",
+   "explanation": "Filtering separates sand from water.",
+   "topic": "Mixtures",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🏖️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:005",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "How do we get salt from sea water?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Filtering"
+    },
+    {
+     "id": "B",
+     "label": "Using a magnet"
+    },
+    {
+     "id": "C",
+     "label": "Evaporation"
+    },
+    {
+     "id": "D",
+     "label": "Stirring"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Salt pans in Gujarat use the heat of the Sun.",
+   "explanation": "Evaporation leaves the salt behind.",
+   "topic": "Mixtures",
+   "skill": "Science knowledge",
+   "region": "India",
+   "image": {
+    "emoji": "🧂",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:006",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Lemon juice turns blue litmus paper red. What does that show?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It is a base"
+    },
+    {
+     "id": "B",
+     "label": "It is an acid"
+    },
+    {
+     "id": "C",
+     "label": "It is neutral"
+    },
+    {
+     "id": "D",
+     "label": "It is a metal"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Sour foods often contain this kind of substance.",
+   "explanation": "Turning blue litmus red shows it is an acid.",
+   "topic": "Acids and bases",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🍋",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:007",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which of these is a base?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Vinegar"
+    },
+    {
+     "id": "B",
+     "label": "Lemon juice"
+    },
+    {
+     "id": "C",
+     "label": "Curd"
+    },
+    {
+     "id": "D",
+     "label": "Soap solution"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It feels slippery.",
+   "explanation": "Soap solution is a base.",
+   "topic": "Acids and bases",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧼",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:008",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "What gas do we produce when we mix baking soda and vinegar?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "carbon dioxide",
+    "co2"
+   ],
+   "display_letter": false,
+   "hint": "It is the same gas that makes soft drinks fizzy.",
+   "explanation": "Baking soda and vinegar make carbon dioxide.",
+   "topic": "Reactions",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:009",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "What does iron need to rust?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Water and oxygen"
+    },
+    {
+     "id": "B",
+     "label": "Only heat"
+    },
+    {
+     "id": "C",
+     "label": "Only light"
+    },
+    {
+     "id": "D",
+     "label": "Only sand"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Iron gates rust faster in the rainy season.",
+   "explanation": "Iron rusts when it meets water and oxygen.",
+   "topic": "Reactions",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:010",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which of these is a mixture?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Gold"
+    },
+    {
+     "id": "B",
+     "label": "Air"
+    },
+    {
+     "id": "C",
+     "label": "Oxygen"
+    },
+    {
+     "id": "D",
+     "label": "Pure water"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "It is made of several gases mixed together.",
+   "explanation": "Air is a mixture of gases.",
+   "topic": "Mixtures",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "💨",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:011",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which metal is liquid at room temperature?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Mercury"
+    },
+    {
+     "id": "B",
+     "label": "Iron"
+    },
+    {
+     "id": "C",
+     "label": "Gold"
+    },
+    {
+     "id": "D",
+     "label": "Aluminium"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It was used in old thermometers.",
+   "explanation": "Mercury is a liquid metal at room temperature.",
+   "topic": "Substances",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:012",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "What do we call the smallest particle of an element?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "atom",
+    "atoms"
+   ],
+   "display_letter": false,
+   "hint": "It has a nucleus with electrons around it.",
+   "explanation": "The smallest particle of an element is an atom.",
+   "topic": "Substances",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "⚛️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:013",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which of these dissolves in water?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Sand"
+    },
+    {
+     "id": "B",
+     "label": "Oil"
+    },
+    {
+     "id": "C",
+     "label": "Sugar"
+    },
+    {
+     "id": "D",
+     "label": "Chalk"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It disappears when you stir it into tea.",
+   "explanation": "Sugar dissolves in water.",
+   "topic": "Mixtures",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "☕",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:014",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "What happens to the particles in a solid when it is heated?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "They move faster"
+    },
+    {
+     "id": "B",
+     "label": "They stop moving"
+    },
+    {
+     "id": "C",
+     "label": "They disappear"
+    },
+    {
+     "id": "D",
+     "label": "They get smaller"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Heat gives the particles more energy.",
+   "explanation": "When heated, they move faster.",
+   "topic": "Matter",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:015",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Water boils at 100 degrees Celsius. At how many degrees Celsius does it freeze?",
+   "answer_type": "integer",
+   "min": -100,
+   "max": 200,
+   "accepted_answers": 0,
+   "display_letter": false,
+   "hint": "It is 100 degrees colder than its boiling point.",
+   "explanation": "Water freezes at 0 degrees Celsius.",
+   "topic": "Matter",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5500,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:016",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which gas do fire extinguishers often use to put out fires?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Oxygen"
+    },
+    {
+     "id": "B",
+     "label": "Hydrogen"
+    },
+    {
+     "id": "C",
+     "label": "Carbon dioxide"
+    },
+    {
+     "id": "D",
+     "label": "Helium"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It is heavier than air and smothers the flame.",
+   "explanation": "Many fire extinguishers use carbon dioxide.",
+   "topic": "Reactions",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧯",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:017",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "What does a fire need to keep burning?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Only water"
+    },
+    {
+     "id": "B",
+     "label": "Only sand"
+    },
+    {
+     "id": "C",
+     "label": "Fuel, heat and oxygen"
+    },
+    {
+     "id": "D",
+     "label": "Only wind"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Take away one side of the fire triangle and it goes out.",
+   "explanation": "A fire needs fuel, heat and oxygen.",
+   "topic": "Reactions",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🔥",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:018",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Turmeric paper turns red in soap water. What does this show?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Soap water is an acid"
+    },
+    {
+     "id": "B",
+     "label": "Soap water is pure"
+    },
+    {
+     "id": "C",
+     "label": "Nothing"
+    },
+    {
+     "id": "D",
+     "label": "Soap water is a base"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Turmeric is a natural indicator.",
+   "explanation": "Turmeric turns red in a base, so soap water is a base.",
+   "topic": "Acids and bases",
+   "skill": "Science knowledge",
+   "region": "India",
+   "image": {
+    "emoji": "🧪",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:019",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which metal is used to make the filaments of old light bulbs?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "tungsten"
+   ],
+   "display_letter": false,
+   "hint": "It has a very high melting point.",
+   "explanation": "Old bulb filaments are made of tungsten.",
+   "topic": "Substances",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "💡",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-2:020",
+   "level": "IM-2",
+   "strand": "Chemistry",
+   "letter": null,
+   "prompt": "Which process turns liquid water into ice?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Melting"
+    },
+    {
+     "id": "B",
+     "label": "Freezing"
+    },
+    {
+     "id": "C",
+     "label": "Boiling"
+    },
+    {
+     "id": "D",
+     "label": "Condensation"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "It happens inside a freezer.",
+   "explanation": "Freezing turns liquid water into ice.",
+   "topic": "Matter",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:001",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which part of a plant cell makes food using sunlight?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Cell wall"
+    },
+    {
+     "id": "B",
+     "label": "Nucleus"
+    },
+    {
+     "id": "C",
+     "label": "Vacuole"
+    },
+    {
+     "id": "D",
+     "label": "Chloroplast"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It contains the green pigment chlorophyll.",
+   "explanation": "The chloroplast makes food using sunlight.",
+   "topic": "Cells",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌿",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:002",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which part of the cell controls what the cell does?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Cell membrane"
+    },
+    {
+     "id": "B",
+     "label": "Cytoplasm"
+    },
+    {
+     "id": "C",
+     "label": "Nucleus"
+    },
+    {
+     "id": "D",
+     "label": "Cell wall"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It holds the cell's DNA.",
+   "explanation": "The nucleus controls the cell.",
+   "topic": "Cells",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🔬",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:003",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "How many chambers does the human heart have?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 10,
+   "accepted_answers": 4,
+   "display_letter": false,
+   "hint": "Two on top and two below.",
+   "explanation": "The human heart has 4 chambers.",
+   "topic": "Human body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "❤️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:004",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which blood cells carry oxygen around the body?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "White blood cells"
+    },
+    {
+     "id": "B",
+     "label": "Red blood cells"
+    },
+    {
+     "id": "C",
+     "label": "Platelets"
+    },
+    {
+     "id": "D",
+     "label": "Nerve cells"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "They get their colour from haemoglobin.",
+   "explanation": "Red blood cells carry oxygen.",
+   "topic": "Human body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🩸",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:005",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which organ in the body digests food with acid?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "stomach"
+   ],
+   "display_letter": false,
+   "hint": "Food goes there after it travels down the food pipe.",
+   "explanation": "The stomach digests food with acid.",
+   "topic": "Human body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:006",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "In a food chain, grass is eaten by a deer, and the deer by a tiger. What is the grass?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A consumer"
+    },
+    {
+     "id": "B",
+     "label": "A producer"
+    },
+    {
+     "id": "C",
+     "label": "A predator"
+    },
+    {
+     "id": "D",
+     "label": "A decomposer"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "It makes its own food from sunlight.",
+   "explanation": "Grass is a producer: it makes its own food.",
+   "topic": "Ecosystems",
+   "skill": "Science knowledge",
+   "region": "India",
+   "image": {
+    "emoji": "🐅",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5500,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:007",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which of these breaks down dead plants and animals?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Tigers"
+    },
+    {
+     "id": "B",
+     "label": "Grass"
+    },
+    {
+     "id": "C",
+     "label": "Fungi"
+    },
+    {
+     "id": "D",
+     "label": "Eagles"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Mushrooms belong to this group.",
+   "explanation": "Fungi break down dead plants and animals.",
+   "topic": "Ecosystems",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🍄",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:008",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which vitamin does our skin make in sunlight?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Vitamin A"
+    },
+    {
+     "id": "B",
+     "label": "Vitamin C"
+    },
+    {
+     "id": "C",
+     "label": "Vitamin D"
+    },
+    {
+     "id": "D",
+     "label": "Vitamin B12"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It helps make our bones strong.",
+   "explanation": "Our skin makes vitamin D in sunlight.",
+   "topic": "Health",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "☀️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:009",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which disease is caused by a lack of vitamin C?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Scurvy"
+    },
+    {
+     "id": "B",
+     "label": "Rickets"
+    },
+    {
+     "id": "C",
+     "label": "Night blindness"
+    },
+    {
+     "id": "D",
+     "label": "Goitre"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Sailors once got it on long voyages without fresh fruit.",
+   "explanation": "A lack of vitamin C causes scurvy.",
+   "topic": "Health",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🍊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:010",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "What do we call the tiny holes on a leaf through which gases pass?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "stomata",
+    "stoma",
+    "stomatas"
+   ],
+   "display_letter": false,
+   "hint": "They are mostly on the underside of the leaf.",
+   "explanation": "Gases pass through tiny holes called stomata.",
+   "topic": "Plants",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🍃",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:011",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which part of a flower makes pollen?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Stamen"
+    },
+    {
+     "id": "B",
+     "label": "Petal"
+    },
+    {
+     "id": "C",
+     "label": "Sepal"
+    },
+    {
+     "id": "D",
+     "label": "Ovary"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It is the male part of the flower.",
+   "explanation": "The stamen makes pollen.",
+   "topic": "Plants",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌸",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:012",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which animal group breathes through gills?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Birds"
+    },
+    {
+     "id": "B",
+     "label": "Mammals"
+    },
+    {
+     "id": "C",
+     "label": "Fish"
+    },
+    {
+     "id": "D",
+     "label": "Reptiles"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "They live in water all their lives.",
+   "explanation": "Fish breathe through gills.",
+   "topic": "Animals",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🐟",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:013",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which of these animals is a mammal?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Bat"
+    },
+    {
+     "id": "B",
+     "label": "Penguin"
+    },
+    {
+     "id": "C",
+     "label": "Crocodile"
+    },
+    {
+     "id": "D",
+     "label": "Frog"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It feeds its babies on milk and can fly.",
+   "explanation": "A bat is a mammal.",
+   "topic": "Animals",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🦇",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:014",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "How many bones does an adult human have?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 1000,
+   "accepted_answers": 206,
+   "display_letter": false,
+   "hint": "It is a little over 200.",
+   "explanation": "An adult human has 206 bones.",
+   "topic": "Human body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🦴",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:015",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "What do we call an animal that hunts other animals for food?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "predator",
+    "predators"
+   ],
+   "display_letter": false,
+   "hint": "The animal it hunts is called its prey.",
+   "explanation": "An animal that hunts others is a predator.",
+   "topic": "Ecosystems",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🦅",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 14500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:016",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "What does a tadpole grow into?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A fish"
+    },
+    {
+     "id": "B",
+     "label": "A snake"
+    },
+    {
+     "id": "C",
+     "label": "A lizard"
+    },
+    {
+     "id": "D",
+     "label": "A frog"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It grows legs and loses its tail.",
+   "explanation": "A tadpole grows into a frog.",
+   "topic": "Life cycles",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🐸",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:017",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which organ removes waste from the blood?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Kidney"
+    },
+    {
+     "id": "B",
+     "label": "Heart"
+    },
+    {
+     "id": "C",
+     "label": "Lung"
+    },
+    {
+     "id": "D",
+     "label": "Stomach"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "We have two, each shaped like a bean.",
+   "explanation": "The kidney removes waste from the blood.",
+   "topic": "Human body",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:018",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which of these is a good source of calcium?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Sugar"
+    },
+    {
+     "id": "B",
+     "label": "Milk"
+    },
+    {
+     "id": "C",
+     "label": "Oil"
+    },
+    {
+     "id": "D",
+     "label": "Rice"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "It helps build strong bones and teeth.",
+   "explanation": "Milk is a good source of calcium.",
+   "topic": "Health",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🥛",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:019",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Why should we finish a full course of medicine a doctor gives us?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "To make it taste better"
+    },
+    {
+     "id": "B",
+     "label": "To kill all the germs"
+    },
+    {
+     "id": "C",
+     "label": "To grow taller"
+    },
+    {
+     "id": "D",
+     "label": "It does not matter"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Stopping early can leave some germs alive.",
+   "explanation": "Finishing the course helps to kill all the germs.",
+   "topic": "Health",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "💊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-3:020",
+   "level": "IM-3",
+   "strand": "Biology",
+   "letter": null,
+   "prompt": "Which gas do plants give out during photosynthesis?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Carbon dioxide"
+    },
+    {
+     "id": "B",
+     "label": "Nitrogen"
+    },
+    {
+     "id": "C",
+     "label": "Hydrogen"
+    },
+    {
+     "id": "D",
+     "label": "Oxygen"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It is the gas we need to breathe.",
+   "explanation": "Plants give out oxygen during photosynthesis.",
+   "topic": "Plants",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌳",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:001",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Why do we have day and night?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The Sun moves round us"
+    },
+    {
+     "id": "B",
+     "label": "The Earth spins"
+    },
+    {
+     "id": "C",
+     "label": "Clouds block the Sun"
+    },
+    {
+     "id": "D",
+     "label": "The Moon covers the Sun"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "One full spin takes about 24 hours.",
+   "explanation": "Day and night happen because the Earth spins on its axis.",
+   "topic": "Earth and Sun",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:002",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Why do we have seasons?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The Sun gets hotter"
+    },
+    {
+     "id": "B",
+     "label": "Earth's axis is tilted"
+    },
+    {
+     "id": "C",
+     "label": "The Moon moves closer"
+    },
+    {
+     "id": "D",
+     "label": "The Earth stops spinning"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Different halves lean towards the Sun at different times of year.",
+   "explanation": "We have seasons because the Earth's axis is tilted.",
+   "topic": "Earth and Sun",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 3500,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:003",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "About how long does the Moon take to go once around the Earth?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "About a month"
+    },
+    {
+     "id": "B",
+     "label": "About a day"
+    },
+    {
+     "id": "C",
+     "label": "About a week"
+    },
+    {
+     "id": "D",
+     "label": "About a year"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Watch its shape change from one full moon to the next.",
+   "explanation": "The Moon takes about a month (about 27 days) to go around the Earth.",
+   "topic": "The Moon",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌙",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:004",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Which layer of the Earth is the hottest?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The crust"
+    },
+    {
+     "id": "B",
+     "label": "The mantle"
+    },
+    {
+     "id": "C",
+     "label": "The ocean floor"
+    },
+    {
+     "id": "D",
+     "label": "The inner core"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It is at the very centre of the Earth.",
+   "explanation": "The inner core is the hottest layer.",
+   "topic": "Inside the Earth",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌍",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:005",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What causes most earthquakes?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Strong winds"
+    },
+    {
+     "id": "B",
+     "label": "Moving tectonic plates"
+    },
+    {
+     "id": "C",
+     "label": "Heavy rain"
+    },
+    {
+     "id": "D",
+     "label": "The Moon's light"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "The Earth's crust is broken into giant pieces.",
+   "explanation": "Most earthquakes are caused by moving tectonic plates.",
+   "topic": "Inside the Earth",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:006",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What do we call the brightest object in the night sky after the Moon?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "Venus"
+   ],
+   "display_letter": false,
+   "hint": "It is a planet, often seen near sunrise or sunset.",
+   "explanation": "After the Moon, Venus is the brightest object in the night sky.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "✨",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 14000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:007",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What is a shooting star really?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A falling star"
+    },
+    {
+     "id": "B",
+     "label": "A planet moving"
+    },
+    {
+     "id": "C",
+     "label": "A meteor burning up"
+    },
+    {
+     "id": "D",
+     "label": "A satellite landing"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It is a small piece of space rock entering our air.",
+   "explanation": "A shooting star is a meteor burning up in the atmosphere.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌠",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:008",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Which of these is a gas giant planet?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Mars"
+    },
+    {
+     "id": "B",
+     "label": "Earth"
+    },
+    {
+     "id": "C",
+     "label": "Mercury"
+    },
+    {
+     "id": "D",
+     "label": "Saturn"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It is famous for its rings.",
+   "explanation": "Saturn is a gas giant.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🪐",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:009",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What is the Milky Way?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A planet"
+    },
+    {
+     "id": "B",
+     "label": "A comet"
+    },
+    {
+     "id": "C",
+     "label": "Our galaxy"
+    },
+    {
+     "id": "D",
+     "label": "A cloud on Earth"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It holds the Sun and billions of other stars.",
+   "explanation": "The Milky Way is our galaxy.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌌",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3500,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:010",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Which kind of rock forms when lava cools?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Sedimentary rock"
+    },
+    {
+     "id": "B",
+     "label": "Chalk"
+    },
+    {
+     "id": "C",
+     "label": "Sandstone"
+    },
+    {
+     "id": "D",
+     "label": "Igneous rock"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Its name comes from the Latin word for fire.",
+   "explanation": "Lava cools to form igneous rock.",
+   "topic": "Rocks",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌋",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:011",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Which monsoon brings most of India's rain?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "South-west monsoon"
+    },
+    {
+     "id": "B",
+     "label": "North-east monsoon"
+    },
+    {
+     "id": "C",
+     "label": "Winter winds"
+    },
+    {
+     "id": "D",
+     "label": "Desert winds"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It arrives in Kerala around the start of June.",
+   "explanation": "The south-west monsoon brings most of India's rain.",
+   "topic": "Weather",
+   "skill": "Science knowledge",
+   "region": "India",
+   "image": {
+    "emoji": "🌧️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:012",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What instrument measures air pressure?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Barometer"
+    },
+    {
+     "id": "B",
+     "label": "Thermometer"
+    },
+    {
+     "id": "C",
+     "label": "Rain gauge"
+    },
+    {
+     "id": "D",
+     "label": "Compass"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Weather forecasters use it to predict storms.",
+   "explanation": "A barometer measures air pressure.",
+   "topic": "Weather",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:013",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Which way does a compass needle point?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "East"
+    },
+    {
+     "id": "B",
+     "label": "Up"
+    },
+    {
+     "id": "C",
+     "label": "Towards the Sun"
+    },
+    {
+     "id": "D",
+     "label": "North"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "It lines up with the Earth's magnetic field.",
+   "explanation": "A compass needle points north.",
+   "topic": "Earth and Sun",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🧭",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:014",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "How many minutes does sunlight take to reach the Earth, to the nearest whole minute?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 100,
+   "accepted_answers": 8,
+   "display_letter": false,
+   "hint": "It is less than ten minutes.",
+   "explanation": "Sunlight takes about 8 minutes to reach the Earth.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "☀️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 11000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:015",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What is the name of India's first Mars mission?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Mangalyaan"
+    },
+    {
+     "id": "B",
+     "label": "Chandrayaan"
+    },
+    {
+     "id": "C",
+     "label": "Aryabhata"
+    },
+    {
+     "id": "D",
+     "label": "Gaganyaan"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It reached Mars orbit in 2014 on its first try.",
+   "explanation": "Mangalyaan was India's first Mars mission.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "India",
+   "image": {
+    "emoji": "🔴",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:016",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What is the main cause of ocean tides?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The Moon's gravity"
+    },
+    {
+     "id": "B",
+     "label": "Wind"
+    },
+    {
+     "id": "C",
+     "label": "Fish swimming"
+    },
+    {
+     "id": "D",
+     "label": "Ships"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It pulls on the oceans as it orbits.",
+   "explanation": "The Moon's gravity is the main cause of tides.",
+   "topic": "The Moon",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:017",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What do we call the hot, molten rock under the Earth's surface?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "magma"
+   ],
+   "display_letter": false,
+   "hint": "When it comes out of a volcano it is called lava.",
+   "explanation": "Hot molten rock underground is called magma.",
+   "topic": "Inside the Earth",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "🌋",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 14000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:018",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "What is the water cycle step where water vapour turns into clouds?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Evaporation"
+    },
+    {
+     "id": "B",
+     "label": "Melting"
+    },
+    {
+     "id": "C",
+     "label": "Condensation"
+    },
+    {
+     "id": "D",
+     "label": "Freezing"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Drops form on a cold glass the same way.",
+   "explanation": "Water vapour turns into clouds by condensation.",
+   "topic": "Weather",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": {
+    "emoji": "☁️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:019",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Why is the sky blue on a clear day?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The sea reflects on it"
+    },
+    {
+     "id": "B",
+     "label": "Air scatters blue light"
+    },
+    {
+     "id": "C",
+     "label": "Space is blue"
+    },
+    {
+     "id": "D",
+     "label": "Clouds are blue"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Sunlight is a mix of colours, and blue bounces around the most.",
+   "explanation": "The sky looks blue because air scatters blue light most.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:IM-4:020",
+   "level": "IM-4",
+   "strand": "Earth and space",
+   "letter": null,
+   "prompt": "Which is the closest planet to the Sun?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Venus"
+    },
+    {
+     "id": "B",
+     "label": "Earth"
+    },
+    {
+     "id": "C",
+     "label": "Mercury"
+    },
+    {
+     "id": "D",
+     "label": "Mars"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It is also the smallest planet.",
+   "explanation": "Mercury is the closest planet to the Sun.",
+   "topic": "Sky and space",
+   "skill": "Science knowledge",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:001",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Riya tests which paper towel soaks up most water. What must she keep the same?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The towel brand"
+    },
+    {
+     "id": "B",
+     "label": "The result"
+    },
+    {
+     "id": "C",
+     "label": "The amount of water"
+    },
+    {
+     "id": "D",
+     "label": "Her guess"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Only the thing being tested should change.",
+   "explanation": "For a fair test she keeps the amount of water the same.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🧻",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:002",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "In an experiment, what do we call the one thing you change on purpose?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "independent variable",
+    "variable",
+    "independent"
+   ],
+   "display_letter": false,
+   "hint": "The thing you measure is the dependent one.",
+   "explanation": "The thing you change on purpose is the independent variable.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 13500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:003",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A plant in a dark cupboard grows pale and weak. A plant on a sunny window grows well. What does this suggest?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Plants need light"
+    },
+    {
+     "id": "B",
+     "label": "Plants need dark"
+    },
+    {
+     "id": "C",
+     "label": "Cupboards are cold"
+    },
+    {
+     "id": "D",
+     "label": "Windows are wet"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Compare the one thing that was different.",
+   "explanation": "The result suggests plants need light to grow well.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🪴",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:004",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why should an experiment be repeated several times?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "To check results are reliable"
+    },
+    {
+     "id": "B",
+     "label": "To use more equipment"
+    },
+    {
+     "id": "C",
+     "label": "To make it longer"
+    },
+    {
+     "id": "D",
+     "label": "To change the answer"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "One result could be a fluke.",
+   "explanation": "Repeating an experiment helps to check results are reliable.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:005",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Three readings of a temperature are 20, 22 and 24 degrees. What is their mean?",
+   "answer_type": "integer",
+   "min": -100,
+   "max": 200,
+   "accepted_answers": 22,
+   "display_letter": false,
+   "hint": "Add them up and divide by how many there are.",
+   "explanation": "The mean of 20, 22 and 24 is 22.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:006",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Which graph best shows how a plant's height changes day by day?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A pie chart"
+    },
+    {
+     "id": "B",
+     "label": "A pictogram of fruit"
+    },
+    {
+     "id": "C",
+     "label": "A line graph"
+    },
+    {
+     "id": "D",
+     "label": "A map"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It joins points to show change over time.",
+   "explanation": "A line graph shows change over time best.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "📈",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:007",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A claim says a drink makes you run faster. What is the best evidence to test it?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "An advert"
+    },
+    {
+     "id": "B",
+     "label": "One friend's opinion"
+    },
+    {
+     "id": "C",
+     "label": "The drink's colour"
+    },
+    {
+     "id": "D",
+     "label": "A fair test with many runners"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Good evidence comes from careful testing, not opinions.",
+   "explanation": "A fair test with many runners is the best evidence.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🏃",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:008",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Ice cubes melt faster in a metal tray than a plastic one. What does this show about metal?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It is always cold"
+    },
+    {
+     "id": "B",
+     "label": "It conducts heat well"
+    },
+    {
+     "id": "C",
+     "label": "It is magnetic"
+    },
+    {
+     "id": "D",
+     "label": "It is waterproof"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Heat from the room reaches the ice faster through it.",
+   "explanation": "Metal is a good conductor: it conducts heat well.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🧊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:009",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why do pressure cookers cook food faster?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "They use less food"
+    },
+    {
+     "id": "B",
+     "label": "Water boils hotter inside"
+    },
+    {
+     "id": "C",
+     "label": "They are made of steel"
+    },
+    {
+     "id": "D",
+     "label": "They spin the food"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Higher pressure raises the boiling point of water.",
+   "explanation": "In a pressure cooker, water boils hotter inside, so food cooks faster.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "India",
+   "image": {
+    "emoji": "🍲",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:010",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why are cooking pans often made of metal with plastic or wooden handles?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Handles look nicer"
+    },
+    {
+     "id": "B",
+     "label": "It makes pans lighter"
+    },
+    {
+     "id": "C",
+     "label": "Handles stay cool"
+    },
+    {
+     "id": "D",
+     "label": "Metal is cheaper"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Plastic and wood are poor conductors of heat.",
+   "explanation": "Plastic or wooden handles stay cool to hold.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🍳",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:011",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why does a steel spoon feel colder than a wooden one at the same temperature?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Steel is colder"
+    },
+    {
+     "id": "B",
+     "label": "Wood is warmer"
+    },
+    {
+     "id": "C",
+     "label": "Steel takes heat from your hand faster"
+    },
+    {
+     "id": "D",
+     "label": "Steel is heavier"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Both are at room temperature.",
+   "explanation": "Steel takes heat from your hand faster, so it feels colder.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:012",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A student measures a ruler's length as 30 cm, 30 cm and 35 cm. What should she do?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Ignore all three"
+    },
+    {
+     "id": "B",
+     "label": "Pick 35 cm"
+    },
+    {
+     "id": "C",
+     "label": "Stop measuring"
+    },
+    {
+     "id": "D",
+     "label": "Check the odd result"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "One reading is very different from the others.",
+   "explanation": "She should check the odd result, 35 cm, by measuring again.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "📏",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:013",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Which is a prediction?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The seed is brown"
+    },
+    {
+     "id": "B",
+     "label": "Seeds in warm soil will sprout sooner"
+    },
+    {
+     "id": "C",
+     "label": "I planted five seeds"
+    },
+    {
+     "id": "D",
+     "label": "The soil is wet now"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "A prediction says what you think will happen.",
+   "explanation": "Saying seeds in warm soil will sprout sooner is a prediction.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🌱",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:014",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "What do we call the group in an experiment that gets no treatment, used for comparison?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "control",
+    "control group"
+   ],
+   "display_letter": false,
+   "hint": "It shows what happens without the change being tested.",
+   "explanation": "The group with no treatment is the control group.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 13500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:015",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why is it unsafe to look straight at the Sun, even during an eclipse?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It makes you sneeze"
+    },
+    {
+     "id": "B",
+     "label": "It is too far away"
+    },
+    {
+     "id": "C",
+     "label": "It changes colour"
+    },
+    {
+     "id": "D",
+     "label": "It can damage your eyes"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Use special eclipse glasses or a pinhole viewer.",
+   "explanation": "It can damage your eyes, so never look straight at the Sun.",
+   "topic": "Safety",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🕶️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:016",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A spring stretches 2 cm for each 100 g hung on it. How many cm will it stretch with 300 g?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 100,
+   "accepted_answers": 6,
+   "display_letter": false,
+   "hint": "How many lots of 100 g are in 300 g?",
+   "explanation": "Three lots of 100 g stretch it 6 cm.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:017",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why do we keep milk in the fridge?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Cold slows germ growth"
+    },
+    {
+     "id": "B",
+     "label": "Cold makes it sweeter"
+    },
+    {
+     "id": "C",
+     "label": "It looks nicer"
+    },
+    {
+     "id": "D",
+     "label": "It stops it being white"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Germs grow fastest when it is warm.",
+   "explanation": "Cold slows germ growth, so milk lasts longer.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🥛",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:018",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Two identical shirts dry, one in the sun and one in the shade. What variable is being tested?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Shirt size"
+    },
+    {
+     "id": "B",
+     "label": "Sunlight"
+    },
+    {
+     "id": "C",
+     "label": "Shirt colour"
+    },
+    {
+     "id": "D",
+     "label": "Washing powder"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Look for the only thing that is different.",
+   "explanation": "Only sunlight is different, so sunlight is being tested.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "👕",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:019",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why does a bicycle tyre get warm after a long ride?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The Sun only"
+    },
+    {
+     "id": "B",
+     "label": "Air leaks out"
+    },
+    {
+     "id": "C",
+     "label": "The rubber melts"
+    },
+    {
+     "id": "D",
+     "label": "Friction with the road"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Rubbing surfaces turn some movement energy into heat.",
+   "explanation": "Friction with the road warms the tyre.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🚲",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-1:020",
+   "level": "MM-1",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Which unit should you use to measure the mass of a pencil?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Grams"
+    },
+    {
+     "id": "B",
+     "label": "Litres"
+    },
+    {
+     "id": "C",
+     "label": "Kilometres"
+    },
+    {
+     "id": "D",
+     "label": "Seconds"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "A pencil is very light.",
+   "explanation": "The mass of a pencil is measured in grams.",
+   "topic": "Measurement",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "✏️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:001",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A study finds that people who carry umbrellas get wet less often. Does carrying an umbrella stop rain?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Yes, always"
+    },
+    {
+     "id": "B",
+     "label": "No: it is a link, not a cause"
+    },
+    {
+     "id": "C",
+     "label": "Yes, it stops clouds"
+    },
+    {
+     "id": "D",
+     "label": "No, umbrellas make rain"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Two things happening together does not mean one causes the other.",
+   "explanation": "No: it is a link, not a cause. Umbrellas keep you dry but do not stop rain.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "☂️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 5500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:002",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why do scientists test a new medicine on many people, not just one?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "One person is too heavy"
+    },
+    {
+     "id": "B",
+     "label": "It saves medicine"
+    },
+    {
+     "id": "C",
+     "label": "It is quicker"
+    },
+    {
+     "id": "D",
+     "label": "One result could be chance"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "A bigger sample gives more trustworthy results.",
+   "explanation": "One result could be chance, so many people are tested.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "💊",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:003",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "In a blind test, tasters do not know which drink is which. Why?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "So they drink faster"
+    },
+    {
+     "id": "B",
+     "label": "So their guesses are not biased"
+    },
+    {
+     "id": "C",
+     "label": "So the drinks stay cold"
+    },
+    {
+     "id": "D",
+     "label": "So they cannot see colours"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Knowing can change what people expect to taste.",
+   "explanation": "It is done so their guesses are not biased by what they expect.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:004",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A car travels 150 km in 3 hours. What is its average speed in km per hour?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 1000,
+   "accepted_answers": 50,
+   "display_letter": false,
+   "hint": "Speed is distance divided by time.",
+   "explanation": "150 km in 3 hours is an average speed of 50 km per hour.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:005",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A graph line rises steadily as time goes on. What does it show?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The value is falling"
+    },
+    {
+     "id": "B",
+     "label": "Nothing changes"
+    },
+    {
+     "id": "C",
+     "label": "The data is wrong"
+    },
+    {
+     "id": "D",
+     "label": "The value is increasing"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Read it from left to right.",
+   "explanation": "A rising line shows the value is increasing.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "📈",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:006",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Which energy change happens in a solar panel?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Electrical to light"
+    },
+    {
+     "id": "B",
+     "label": "Sound to heat"
+    },
+    {
+     "id": "C",
+     "label": "Light to electrical"
+    },
+    {
+     "id": "D",
+     "label": "Heat to sound"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "It powers homes using sunshine.",
+   "explanation": "A solar panel changes light to electrical energy.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "☀️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:007",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why are LED bulbs better than old filament bulbs?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "They are always brighter"
+    },
+    {
+     "id": "B",
+     "label": "They never break"
+    },
+    {
+     "id": "C",
+     "label": "They need no electricity"
+    },
+    {
+     "id": "D",
+     "label": "They waste less energy as heat"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Touch an old bulb and you will feel why.",
+   "explanation": "They waste less energy as heat, so LED bulbs use less electricity.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "💡",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:008",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why do engineers leave gaps in concrete roads?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "To let grass grow"
+    },
+    {
+     "id": "B",
+     "label": "Room to expand in heat"
+    },
+    {
+     "id": "C",
+     "label": "To save concrete"
+    },
+    {
+     "id": "D",
+     "label": "To make noise"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Materials get slightly bigger when warm.",
+   "explanation": "The gaps give the concrete room to expand in heat.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🛣️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:009",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A tank holds 120 litres and fills at 20 litres a minute. How many minutes does it take to fill?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 1000,
+   "accepted_answers": 6,
+   "display_letter": false,
+   "hint": "How many 20s make 120?",
+   "explanation": "120 litres at 20 litres a minute takes 6 minutes.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:010",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A scientist's results do not match her hypothesis. What should she do?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Hide the results"
+    },
+    {
+     "id": "B",
+     "label": "Change the numbers"
+    },
+    {
+     "id": "C",
+     "label": "Give up science"
+    },
+    {
+     "id": "D",
+     "label": "Report them and rethink"
+    }
+   ],
+   "accepted_answers": "D",
+   "display_letter": false,
+   "hint": "Honest results are useful even when they surprise you.",
+   "explanation": "She should report them and rethink her hypothesis.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:011",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "What do we call a testable idea that explains something, before it is tested?",
+   "answer_type": "short_text",
+   "accepted_answers": [
+    "hypothesis",
+    "hypotheses"
+   ],
+   "display_letter": false,
+   "hint": "Scientists write one before they test it.",
+   "explanation": "A testable idea is a hypothesis.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4750,
+    "answer_ms": 13500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:012",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Which source is most trustworthy for a science fact?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "A peer-reviewed study"
+    },
+    {
+     "id": "B",
+     "label": "An anonymous post"
+    },
+    {
+     "id": "C",
+     "label": "A rumour"
+    },
+    {
+     "id": "D",
+     "label": "An advert"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Other experts have checked it.",
+   "explanation": "A peer-reviewed study is the most trustworthy source.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "📚",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:013",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why does salt help ice on a road melt?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It lowers the freezing point"
+    },
+    {
+     "id": "B",
+     "label": "It heats the road"
+    },
+    {
+     "id": "C",
+     "label": "It adds sunlight"
+    },
+    {
+     "id": "D",
+     "label": "It makes ice heavier"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "Salty water freezes at a lower temperature than pure water.",
+   "explanation": "It lowers the freezing point of water, so the ice melts.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🧂",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:014",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "In a test of fertiliser on plants, what is the dependent variable?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Plant growth"
+    },
+    {
+     "id": "B",
+     "label": "Amount of fertiliser"
+    },
+    {
+     "id": "C",
+     "label": "Type of pot"
+    },
+    {
+     "id": "D",
+     "label": "The gardener"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "It is what you measure to see the effect.",
+   "explanation": "Plant growth is the dependent variable.",
+   "topic": "Fair tests",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🌱",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4500,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:015",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why should a thermometer reading be taken at eye level?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "To make it warmer"
+    },
+    {
+     "id": "B",
+     "label": "To use less mercury"
+    },
+    {
+     "id": "C",
+     "label": "To avoid a reading error"
+    },
+    {
+     "id": "D",
+     "label": "It does not matter"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Looking from above or below can shift where the line seems to be.",
+   "explanation": "Reading at eye level helps to avoid a reading error.",
+   "topic": "Measurement",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🌡️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:016",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "A ball is dropped five times and bounces 40, 42, 38, 41 and 39 cm. What is the mean bounce in cm?",
+   "answer_type": "integer",
+   "min": 0,
+   "max": 1000,
+   "accepted_answers": 40,
+   "display_letter": false,
+   "hint": "Add the five heights and divide by 5.",
+   "explanation": "The mean bounce is 40 cm.",
+   "topic": "Data",
+   "skill": "Data reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 5250,
+    "answer_ms": 10500
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:017",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why do satellites not fall straight down to Earth?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "Gravity stops in space"
+    },
+    {
+     "id": "B",
+     "label": "They are very light"
+    },
+    {
+     "id": "C",
+     "label": "They move sideways very fast"
+    },
+    {
+     "id": "D",
+     "label": "They float on air"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "They keep falling around the Earth instead of into it.",
+   "explanation": "They move sideways very fast, so they keep falling around the Earth.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "🛰️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:018",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why is it better to boil drinking water from a doubtful source?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "It adds minerals"
+    },
+    {
+     "id": "B",
+     "label": "Boiling kills germs"
+    },
+    {
+     "id": "C",
+     "label": "It makes it colder"
+    },
+    {
+     "id": "D",
+     "label": "It removes all salt"
+    }
+   ],
+   "accepted_answers": "B",
+   "display_letter": false,
+   "hint": "Many germs cannot survive high heat.",
+   "explanation": "Boiling kills germs in the water.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "India",
+   "image": {
+    "emoji": "♨️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 4250,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:019",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Which of these is an observation, not an opinion?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "The water is 30 degrees"
+    },
+    {
+     "id": "B",
+     "label": "Blue is the best colour"
+    },
+    {
+     "id": "C",
+     "label": "Maths is boring"
+    },
+    {
+     "id": "D",
+     "label": "This song is lovely"
+    }
+   ],
+   "accepted_answers": "A",
+   "display_letter": false,
+   "hint": "An observation can be measured or checked.",
+   "explanation": "'The water is 30 degrees' is an observation you can check.",
+   "topic": "Evidence",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": null,
+   "timing_ms": {
+    "read_ms": 4000,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  },
+  {
+   "id": "sci1:MM-2:020",
+   "level": "MM-2",
+   "strand": "Applied science and evidence",
+   "letter": null,
+   "prompt": "Why do aeroplane wings have a curved shape?",
+   "answer_type": "single_choice",
+   "options": [
+    {
+     "id": "A",
+     "label": "To look nice"
+    },
+    {
+     "id": "B",
+     "label": "To store fuel only"
+    },
+    {
+     "id": "C",
+     "label": "To help create lift"
+    },
+    {
+     "id": "D",
+     "label": "To slow the plane"
+    }
+   ],
+   "accepted_answers": "C",
+   "display_letter": false,
+   "hint": "Air flowing over the wing pushes it upwards.",
+   "explanation": "The curve is there to help create lift as air flows over the wing.",
+   "topic": "Applied science",
+   "skill": "Scientific reasoning",
+   "region": "World",
+   "image": {
+    "emoji": "✈️",
+    "source": "Unicode emoji drawn with the device's own emoji font; no image file"
+   },
+   "timing_ms": {
+    "read_ms": 3750,
+    "answer_ms": 10000
+   },
+   "max_points": 1,
+   "facts_as_of": "2026-12-11",
+   "review": {
+    "reviewer": null,
+    "date": null,
+    "status": "pending"
+   }
+  }
+ ]
+}

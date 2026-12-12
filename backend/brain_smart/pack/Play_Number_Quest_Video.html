@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>MathPath Brain Smart | Number Quest</title>
+<style>
+:root{font-family:Inter,system-ui,sans-serif;color:#f5f6ff;background:#10162a;line-height:1.5;--blue:#72daff;--mint:#93f6c3;--muted:#b7c2e2;--line:#405275;--field:#101a31}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 9% 0,#233e63 0,transparent 50%),radial-gradient(ellipse at 100% 70%,#362750 0,transparent 50%),#10162a}
+[hidden]{display:none!important}
+header{max-width:1016px;margin:auto;padding:27px 28px 14px;display:flex;align-items:center;gap:15px}
+header img{width:105px;padding:7px 8px;background:white;border-radius:10px}
+header h1{font-size:clamp(1.2rem,3vw,1.7rem);font-weight:820;margin:0;letter-spacing:-.025em}
+main{max-width:1016px;margin:auto;padding:10px 28px 30px}
+.pickers{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-bottom:20px}
+label,.field-name{font-weight:670;color:#dce6ff;font-size:.91rem}
+select,input[type=number]{display:block;width:100%;margin-top:5px;padding:11px 12px;background:var(--field);border:1px solid var(--line);border-radius:10px;color:#fff;font:inherit}
+.layout{display:grid;grid-template-columns:minmax(240px,360px) minmax(285px,1fr);align-items:start;gap:22px}
+.screen{position:relative;width:100%;overflow:hidden;background:#131c34;border:1px solid var(--line);border-radius:18px;box-shadow:0 15px 45px #080e23aa}
+video{display:block;width:100%;aspect-ratio:9/16;object-fit:contain;touch-action:manipulation}
+video.hunting{cursor:crosshair}
+#play{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);white-space:nowrap;box-shadow:0 5px 20px #080e23}
+.panel{background:#18233cee;border:1px solid var(--line);border-radius:18px;padding:24px;min-height:310px}
+h2{font-size:clamp(1.38rem,3.9vw,2rem);line-height:1.13;letter-spacing:-.025em;margin:0 0 8px}
+p{margin:0 0 12px}
+.intro{color:var(--muted);max-width:43ch}
+.phase{display:flex;justify-content:space-between;gap:8px;padding:11px 13px;margin:17px 0;background:var(--field);border:1px solid #35486b;border-radius:10px;color:var(--blue);font-weight:750}
+#countdown{color:#fff;font-variant-numeric:tabular-nums}
+button{appearance:none;border:1px solid transparent;border-radius:9px;padding:10px 14px;font:inherit;font-weight:760;color:#101a31;background:var(--blue);cursor:pointer}
+button:hover{filter:brightness(1.13)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffd87e;outline-offset:3px}
+button:disabled{opacity:.4;cursor:default;filter:none}
+.secondary,.token{color:#eef3ff;background:#263756;border-color:#51678e}
+fieldset{margin:0 0 16px;padding:0;border:0;min-width:0}
+legend{padding:0;margin-bottom:8px}
+input[type=number]{max-width:180px}
+.option-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.option{display:flex;align-items:center;gap:7px;background:#23324f;border:1px solid #4a5d83;border-radius:8px;padding:8px;cursor:pointer}
+.option input{accent-color:var(--blue)}
+.tokens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.token{padding:8px 4px;font-size:.84rem;min-height:44px}
+.token-icon{font-size:1rem;margin-right:.25em}
+.slots{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 9px;min-height:39px}
+.slot{min-width:37px;min-height:34px;display:grid;place-items:center;padding:4px 6px;border:1px dashed #586e94;border-radius:7px;font-size:.83rem;color:var(--muted)}
+.slot.filled{background:#334667;border-style:solid;color:white}
+.undo{margin:8px 0 0;padding:5px 9px;font-size:.8rem}
+#form-error,#notice{color:#ffd889}
+#hunt-note,#waiting{color:var(--muted)}
+#progress{font-size:1.25rem;color:var(--mint);font-weight:800;font-variant-numeric:tabular-nums;margin-bottom:5px}
+#result{padding:13px 15px;border:1px solid #4b887c;border-radius:10px;background:#122c33}
+#result h3{color:var(--mint);margin:0 0 5px;font-size:1.17rem}
+#result p{margin:0;color:#d2e7ed}
+@media (max-width:690px){header{padding:18px 16px 8px}main{padding:8px 16px 24px}.pickers{grid-template-columns:1fr 1.1fr;gap:9px;margin-bottom:12px}.layout{grid-template-columns:1fr;gap:12px}.screen{max-width:335px;margin:0 auto}.panel{min-height:0;padding:16px}.tokens{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:350px){.pickers{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <img alt="MathPath" src="data:image/jpeg;base64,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">
+  <h1>Number Quest</h1>
+</header>
+<main>
+  <div class="pickers">
+    <label>Course level <select id="level"></select></label>
+    <label>Challenge <select id="challenge"></select></label>
+  </div>
+  <div class="layout">
+    <div class="screen">
+      <video id="video" muted playsinline preload="auto" aria-label="Challenge video"></video>
+      <button id="play" type="button">Start challenge</button>
+    </div>
+    <section class="panel" aria-labelledby="title">
+      <h2 id="title"></h2>
+      <p class="intro" id="intro"></p>
+      <div class="phase"><span id="phase" aria-live="polite">Ready to start</span><span id="countdown"></span></div>
+      <p id="waiting">Your answer area opens when the video asks for your response.</p>
+      <p id="notice" role="alert" hidden></p>
+      <form id="response" hidden>
+        <div id="fields"></div>
+        <p id="form-error" role="alert" hidden>Complete each answer before submitting.</p>
+        <button type="submit">Submit answer</button>
+      </form>
+      <div id="hunt" hidden>
+        <p id="progress">0 / 50 found</p>
+        <p id="hunt-note">Tap 1 on the board, then continue in order.</p>
+      </div>
+      <div id="result" hidden aria-live="polite">
+        <h3 id="score"></h3>
+        <p id="explanation"></p>
+      </div>
+    </section>
+  </div>
+</main>
+<script id="catalog-data" type="application/json">{"schema_version":1,"program":"MathPath Brain Smart","level_order":[{"code":"MM-2","name":"Master 2"}],"challenges":[{"id":"bs18-number-quest","difficulty_rank":18,"recommended_level":"MM-2","title":"Number Quest","instruction":"Find 1 to 50 in order on the turning board. You have one full minute.","skill":"Search a gently rotating field for 50 numbers in exactly 60 seconds.","video":{"path":"videos/18_MM-2_number_quest.mp4","width":720,"height":1280,"fps":24,"duration_ms":66000},"phases":[{"name":"ready","label":"Get ready","start_ms":0,"end_ms":4000},{"name":"hunt","label":"Find in order","start_ms":4000,"end_ms":64000},{"name":"done","label":"Time’s up","start_ms":64000,"end_ms":66000}],"response":{"mode":"tap_sequence","start_ms":4000,"end_ms":64000,"prompt":"Find 1 to 50 in order.","layout":{"center_x":360,"center_y":653,"hit_radius_px":23,"angular_velocity_deg_per_second":2.25,"first_number":1,"last_number":50,"coordinate_system":"video_intrinsic_pixels","angle_convention":"clockwise_from_right","cells":[{"number":19,"radius_px":0,"angle_deg":0.0},{"number":46,"radius_px":64,"angle_deg":-90.0},{"number":10,"radius_px":64,"angle_deg":-30.0},{"number":27,"radius_px":64,"angle_deg":30.0},{"number":4,"radius_px":64,"angle_deg":90.0},{"number":35,"radius_px":64,"angle_deg":150.0},{"number":9,"radius_px":64,"angle_deg":210.0},{"number":6,"radius_px":126,"angle_deg":-70.0},{"number":2,"radius_px":126,"angle_deg":-37.27272727},{"number":49,"radius_px":126,"angle_deg":-4.54545455},{"number":1,"radius_px":126,"angle_deg":28.18181818},{"number":23,"radius_px":126,"angle_deg":60.90909091},{"number":28,"radius_px":126,"angle_deg":93.63636364},{"number":21,"radius_px":126,"angle_deg":126.36363636},{"number":13,"radius_px":126,"angle_deg":159.09090909},{"number":18,"radius_px":126,"angle_deg":191.81818182},{"number":47,"radius_px":126,"angle_deg":224.54545455},{"number":8,"radius_px":126,"angle_deg":257.27272727},{"number":50,"radius_px":189,"angle_deg":-80.0},{"number":45,"radius_px":189,"angle_deg":-54.28571429},{"number":24,"radius_px":189,"angle_deg":-28.57142857},{"number":3,"radius_px":189,"angle_deg":-2.85714286},{"number":5,"radius_px":189,"angle_deg":22.85714286},{"number":42,"radius_px":189,"angle_deg":48.57142857},{"number":29,"radius_px":189,"angle_deg":74.28571429},{"number":44,"radius_px":189,"angle_deg":100.0},{"number":14,"radius_px":189,"angle_deg":125.71428571},{"number":48,"radius_px":189,"angle_deg":151.42857143},{"number":16,"radius_px":189,"angle_deg":177.14285714},{"number":22,"radius_px":189,"angle_deg":202.85714286},{"number":37,"radius_px":189,"angle_deg":228.57142857},{"number":41,"radius_px":189,"angle_deg":254.28571429},{"number":32,"radius_px":252,"angle_deg":-85.0},{"number":36,"radius_px":252,"angle_deg":-65.0},{"number":11,"radius_px":252,"angle_deg":-45.0},{"number":33,"radius_px":252,"angle_deg":-25.0},{"number":25,"radius_px":252,"angle_deg":-5.0},{"number":12,"radius_px":252,"angle_deg":15.0},{"number":34,"radius_px":252,"angle_deg":35.0},{"number":7,"radius_px":252,"angle_deg":55.0},{"number":43,"radius_px":252,"angle_deg":75.0},{"number":20,"radius_px":252,"angle_deg":95.0},{"number":26,"radius_px":252,"angle_deg":115.0},{"number":31,"radius_px":252,"angle_deg":135.0},{"number":17,"radius_px":252,"angle_deg":155.0},{"number":30,"radius_px":252,"angle_deg":175.0},{"number":15,"radius_px":252,"angle_deg":195.0},{"number":38,"radius_px":252,"angle_deg":215.0},{"number":40,"radius_px":252,"angle_deg":235.0},{"number":39,"radius_px":252,"angle_deg":255.0}]}}}]}</script>
+<script id="key-data" type="application/json">{"schema_version":1,"challenges":{"bs18-number-quest":{"grading":"ordered_progress","fields":{},"max_points":50,"explanation":"Your score is the number you reached by tapping from 1 in order."}}}</script>
+<script>
+"use strict";
+const get = (id) => document.getElementById(id);
+const catalog = JSON.parse(get("catalog-data").textContent);
+const keys = JSON.parse(get("key-data").textContent).challenges;
+const video = get("video");
+const level = get("level");
+const challenge = get("challenge");
+const form = get("response");
+const play = get("play");
+const tokenArt = {
+  star: ["★", "#FFDC7C"], circle: ["●", "#FF8DC7"], triangle: ["▲", "#7CF4B6"], diamond: ["◆", "#69DAFF"],
+  blue: ["●", "#69DAFF"], pink: ["●", "#FF8DC7"], gold: ["●", "#FFDC7C"], green: ["●", "#7CF4B6"]
+};
+let round;
+let attempt;
+let fields;
+let tick;
+function node(tag, contents, className) {
+  const element = document.createElement(tag);
+  if (contents) element.textContent = contents;
+  if (className) element.className = className;
+  return element;
+}
+function show(id, visible) {
+  get(id).hidden = !visible;
+}
+function fieldEditor(field) {
+  const group = node("fieldset");
+  group.append(node("legend", field.prompt, "field-name"));
+  if (field.type === "integer") {
+    const input = node("input");
+    Object.assign(input, {type: "number", name: field.id, step: "1", min: field.min, max: field.max, inputMode: "numeric"});
+    input.setAttribute("aria-label", field.prompt);
+    group.append(input);
+    return {group, read: () => {
+      const n = input.valueAsNumber;
+      return Number.isInteger(n) && n >= field.min && n <= field.max ? n : null;
+    }};
+  }
+  if (field.type === "single_choice") {
+    const list = node("div", "", "option-list");
+    const inputs = [];
+    for (const option of field.options) {
+      const input = node("input");
+      Object.assign(input, {type: "radio", name: field.id, value: option.id});
+      const label = node("label", "", "option");
+      label.append(input, document.createTextNode(option.label));
+      list.append(label);
+      inputs.push(input);
+    }
+    group.append(list);
+    return {group, read: () => inputs.find((input) => input.checked)?.value ?? null};
+  }
+  const picked = [];
+  const slots = node("div", "", "slots");
+  slots.setAttribute("aria-label", "Selected order");
+  const palette = node("div", "", "tokens");
+  const undo = node("button", "Undo last", "secondary undo");
+  undo.type = "button";
+  const buttons = [];
+  function update() {
+    slots.replaceChildren(...Array.from({length: field.length}, (_, i) =>
+      node("span", picked[i]?.label || String(i + 1), picked[i] ? "slot filled" : "slot")
+    ));
+    undo.disabled = picked.length === 0;
+    buttons.forEach((button) => { button.disabled = picked.length === field.length; });
+  }
+  for (const token of field.tokens) {
+    const button = node("button", "", "token");
+    const [symbol, colour] = tokenArt[token.id];
+    const icon = node("span", symbol, "token-icon");
+    icon.style.color = colour;
+    icon.setAttribute("aria-hidden", "true");
+    button.type = "button";
+    button.append(icon, document.createTextNode(token.label));
+    button.addEventListener("click", () => {
+      if (picked.length < field.length) picked.push(token);
+      update();
+    });
+    buttons.push(button);
+    palette.append(button);
+  }
+  undo.addEventListener("click", () => { picked.pop(); update(); });
+  group.append(slots, palette, undo);
+  update();
+  return {group, read: () => picked.length === field.length ? picked.map((token) => token.id) : null};
+}
+function loadFields() {
+  fields = (round.response.fields || []).map((field) => ({...fieldEditor(field), id: field.id}));
+  get("fields").replaceChildren(...fields.map((field) => field.group));
+}
+function loadRound() {
+  cancelAnimationFrame(tick);
+  attempt = null;
+  video.pause();
+  video.classList.remove("hunting");
+  round = catalog.challenges.find((item) => item.id === challenge.value);
+  video.src = round.video.path;
+  video.load();
+  get("title").textContent = round.title;
+  get("intro").textContent = round.instruction;
+  get("phase").textContent = "Ready to start";
+  get("countdown").textContent = "";
+  get("waiting").textContent = round.response.mode === "tap_sequence"
+    ? "The board accepts taps during the one-minute hunt."
+    : "Your answer area opens when the video asks for your response.";
+  play.textContent = "Start challenge";
+  play.hidden = false;
+  play.disabled = false;
+  show("waiting", true);
+  for (const id of ["response","hunt","result","notice","form-error"]) show(id, false);
+  loadFields();
+}
+function loadLevel() {
+  challenge.replaceChildren(...catalog.challenges.filter((item) => item.recommended_level === level.value)
+    .map((item) => new Option(item.title, item.id)));
+  loadRound();
+}
+function inWindow(ms) {
+  return ms >= round.response.start_ms && ms < round.response.end_ms;
+}
+function finish(values) {
+  if (!attempt || attempt.finished) return;
+  attempt.finished = true;
+  show("response", false);
+  show("waiting", false);
+  show("hunt", false);
+  video.classList.remove("hunting");
+  const key = keys[round.id];
+  const points = round.response.mode === "tap_sequence" ? attempt.nextNumber - 1
+    : Object.entries(key.fields).reduce((sum,[id,correct]) => sum + Number(JSON.stringify(correct) === JSON.stringify(values[id])), 0);
+  get("score").textContent = round.response.mode === "tap_sequence"
+    ? points + " / 50 numbers found" : points + " / " + key.max_points + " correct";
+  get("explanation").textContent = key.explanation;
+  show("result", true);
+}
+function phaseAt(ms) {
+  return round.phases.find((phase) => ms >= phase.start_ms && ms < phase.end_ms);
+}
+function readFields() {
+  return Object.fromEntries(fields.map((field) => [field.id, field.read()]));
+}
+function update() {
+  if (!attempt) return;
+  const ms = Math.floor(video.currentTime * 1000);
+  const phase = phaseAt(ms);
+  const remaining = phase?.name === "done" ? 0 : Math.max(0, Math.ceil(((phase?.end_ms || ms) - ms) / 1000));
+  const timer = String(Math.floor(remaining / 60)).padStart(2,"0") + ":" + String(remaining % 60).padStart(2,"0");
+  if (get("countdown").textContent !== timer) get("countdown").textContent = timer;
+  const label = phase?.label || "Time’s up";
+  if (get("phase").textContent !== label) get("phase").textContent = label;
+  if (!attempt.finished) {
+    if (ms >= round.response.end_ms || video.ended) {
+      finish(readFields());
+    } else if (inWindow(ms)) {
+      show("waiting", false);
+      show("hunt", round.response.mode === "tap_sequence");
+      video.classList.toggle("hunting", round.response.mode === "tap_sequence");
+      show("response", round.response.mode === "fields");
+    }
+  }
+  if (!video.ended) tick = requestAnimationFrame(update);
+}
+async function start() {
+  cancelAnimationFrame(tick);
+  const thisAttempt = {finished: false, nextNumber: 1};
+  attempt = thisAttempt;
+  loadFields();
+  for (const id of ["response","hunt","result","notice","form-error"]) show(id, false);
+  show("waiting", true);
+  get("progress").textContent = "0 / 50 found";
+  get("hunt-note").textContent = "Tap 1 on the board, then continue in order.";
+  play.disabled = true;
+  try {
+    video.currentTime = 0;
+    await video.play();
+    if (attempt !== thisAttempt) return;
+    play.hidden = true;
+    update();
+  } catch {
+    if (attempt !== thisAttempt) return;
+    play.disabled = false;
+    get("notice").textContent = "The video could not start. Extract the entire ZIP and open this page from the extracted folder.";
+    show("notice", true);
+  }
+}
+function huntTap(event) {
+  if (!attempt || attempt.finished || video.paused || round.response.mode !== "tap_sequence") return;
+  const ms = video.currentTime * 1000;
+  if (!inWindow(ms)) return;
+  const layout = round.response.layout;
+  const box = video.getBoundingClientRect();
+  const x = (event.clientX - box.left) * round.video.width / box.width;
+  const y = (event.clientY - box.top) * round.video.height / box.height;
+  const elapsed = (ms - round.response.start_ms) / 1000;
+  const target = layout.cells.find((cell) => cell.number === attempt.nextNumber);
+  const a = (target.angle_deg + elapsed * layout.angular_velocity_deg_per_second) * Math.PI / 180;
+  const px = layout.center_x + target.radius_px * Math.cos(a);
+  const py = layout.center_y + target.radius_px * Math.sin(a);
+  if (Math.hypot(x - px, y - py) > layout.hit_radius_px) return;
+  attempt.nextNumber += 1;
+  get("progress").textContent = (attempt.nextNumber - 1) + " / 50 found";
+  get("hunt-note").textContent = "Find " + attempt.nextNumber + " next.";
+  if (attempt.nextNumber > layout.last_number) finish({});
+}
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!attempt || attempt.finished || !inWindow(video.currentTime * 1000)) return;
+  const values = readFields();
+  if (Object.values(values).some((value) => value === null)) {
+    show("form-error", true);
+    return;
+  }
+  finish(values);
+});
+video.addEventListener("click", huntTap);
+video.addEventListener("ended", () => {
+  cancelAnimationFrame(tick);
+  update();
+  play.textContent = "Play again";
+  play.hidden = false;
+  play.disabled = false;
+});
+video.addEventListener("error", () => {
+  get("notice").textContent = "This video is unavailable. Extract the full ZIP before opening the player.";
+  show("notice", true);
+});
+level.addEventListener("change", loadLevel);
+challenge.addEventListener("change", loadRound);
+play.addEventListener("click", start);
+level.replaceChildren(...catalog.level_order.map((item) => new Option(item.name + " (" + item.code + ")", item.code)));
+loadLevel();
+</script>
+</body>
+</html>

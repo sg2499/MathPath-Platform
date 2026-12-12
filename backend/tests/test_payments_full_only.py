@@ -108,11 +108,25 @@ def test_an_invoice_cancelled_before_its_message_goes_tells_the_parent_nothing(_
     assert _messages(db, "invoice_cancelled") == []
 
 
+def _AwakeLater(Minutes: int = 11) -> datetime:
+    """Now + Minutes, moved to 08:00 India time if that falls in the default
+    WhatsApp quiet hours (21:30-07:30), when messages are rightly held. The
+    test then passes whatever time of day CI runs it."""
+    India = timezone(timedelta(hours=5, minutes=30))
+    Local = (datetime.now(timezone.utc) + timedelta(minutes=Minutes)).astimezone(India)
+    Clock = Local.hour * 60 + Local.minute
+    if Clock >= 21 * 60 + 30:
+        Local = (Local + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
+    elif Clock < 7 * 60 + 30:
+        Local = Local.replace(hour=8, minute=0, second=0, microsecond=0)
+    return Local.astimezone(timezone.utc)
+
+
 def test_an_invoice_paid_before_its_message_goes_gets_only_the_receipt(_wa):
     db, admin = _world_on()
     monthly = db.query(PaymentInvoice).filter(PaymentInvoice.student_id == "s1", PaymentInvoice.fee_name.ilike("%monthly%")).one()
     _pay(db, admin, allocations=[(monthly.id, monthly.amount_paise, 0)], methods=[("CASH", monthly.amount_paise, None)])
-    later = datetime.now(timezone.utc) + timedelta(minutes=11)
+    later = _AwakeLater()
     sender.SendDue(db, Now=later)
     sent_invoices = [entry["name"] for entry in _wa.sent if entry["name"] == "invoice_issued"]
     left = [row for row in _messages(db, "invoice_issued") if row.document_ref_id == monthly.id]

@@ -2269,3 +2269,144 @@ html .math-role-teacher .te-hero-tiles.te-hero-tiles-3 {
 @media (max-width: 1023px) {
   html .math-role-teacher .te-hero-tiles.te-hero-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---------- brain smart (2026-12-11, Brain Smart phase 4) -------------------
+   Practice › Brain Smart: the student list, one student's lessons and rounds,
+   and the round dialog (rendered in <body>, so everything is scoped to
+   html.mp-teacher rather than the shell). */
+html.mp-teacher {
+  --te-bs-good: #15803d;
+  --te-bs-good-bg: #e8f7ee;
+  --te-bs-warn: #b45309;
+  --te-bs-warn-bg: #fff4e0;
+  --te-bs-bad: #be123c;
+  --te-bs-mute: #6a5363;
+  --te-bs-mute-bg: #f3eef1;
+  --te-bs-star: #f59e0b;
+}
+html.dark.mp-teacher {
+  --te-bs-good: #6ee7b7;
+  --te-bs-good-bg: rgba(16, 185, 129, 0.15);
+  --te-bs-warn: #fcd34d;
+  --te-bs-warn-bg: rgba(245, 158, 11, 0.15);
+  --te-bs-bad: #fda4af;
+  --te-bs-mute: #c3b4c0;
+  --te-bs-mute-bg: rgba(255, 255, 255, 0.07);
+}
+
+html.mp-teacher .te-bs-name { color: var(--te-ink); font-family: var(--te-display); font-weight: 800; line-height: 1.25; }
+html.mp-teacher .te-bs-sub { color: var(--te-ink-soft); font-size: 0.82rem; font-weight: 600; line-height: 1.4; }
+html.mp-teacher .te-bs-text { margin: 0; color: var(--te-ink); font-size: 0.92rem; font-weight: 500; line-height: 1.55; }
+html.mp-teacher .te-bs-label { color: var(--te-ink); font-family: var(--te-display); font-size: 0.88rem; font-weight: 800; }
+html.mp-teacher .te-bs-h2 { margin: 0; color: var(--te-ink); font-family: var(--te-display); font-size: 1.1rem; font-weight: 900; }
+html.mp-teacher .te-bs-h3 { margin: 0; color: var(--te-ink); font-family: var(--te-display); font-size: 1rem; font-weight: 900; }
+html.mp-teacher .te-bs-star { color: var(--te-bs-star); fill: var(--te-bs-star); }
+
+html.mp-teacher .te-bs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-family: var(--te-display);
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+html.mp-teacher .te-bs-chip.is-good { background: var(--te-bs-good-bg); color: var(--te-bs-good); }
+html.mp-teacher .te-bs-chip.is-warn { background: var(--te-bs-warn-bg); color: var(--te-bs-warn); }
+html.mp-teacher .te-bs-chip.is-ready { background: var(--te-tint); color: var(--te-readable); }
+html.mp-teacher .te-bs-chip.is-mute { background: var(--te-bs-mute-bg); color: var(--te-bs-mute); }
+
+html.mp-teacher .te-bs-notice { margin: 0; display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--te-tint); color: var(--te-ink); font-size: 0.9rem; font-weight: 700; line-height: 1.5; }
+html.mp-teacher .te-bs-notice svg { flex-shrink: 0; margin-top: 3px; }
+html.mp-teacher .te-bs-notice.is-good { background: var(--te-bs-good-bg); color: var(--te-bs-good); }
+
+html.mp-teacher .te-bs-filter {
+  padding: 7px 13px;
+  border: 1px solid var(--te-line);
+  border-radius: 9999px;
+  background: var(--te-surface);
+  color: var(--te-ink);
+  font-family: var(--te-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+html.mp-teacher .te-bs-filter:hover { border-color: var(--te-line-strong); background: var(--te-tint); }
+html.mp-teacher .te-bs-filter.is-on { border-color: transparent; background: var(--te-action); color: #fff; }
+html.mp-teacher .te-bs-filter:focus-visible { outline: none; box-shadow: var(--te-ring); }
+
+/* the student list */
+html.mp-teacher .te-bs-head,
+html.mp-teacher .te-bs-student {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.6fr) minmax(0, 1.3fr) 20px;
+  align-items: center;
+  gap: 12px;
+}
+html.mp-teacher .te-bs-head { padding: 0 16px; color: var(--te-ink-soft); font-family: var(--te-display); font-size: 0.8rem; font-weight: 800; }
+html.mp-teacher .te-bs-students { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+html.mp-teacher .te-bs-student {
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid var(--te-line);
+  border-radius: 18px;
+  background: var(--te-surface);
+  box-shadow: var(--te-shadow);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms var(--te-ease);
+}
+html.mp-teacher .te-bs-student:hover { border-color: var(--te-line-strong); transform: translateY(-1px); }
+html.mp-teacher .te-bs-student:focus-visible { outline: none; box-shadow: var(--te-ring); }
+html.mp-teacher .te-bs-cell { display: grid; gap: 4px; min-width: 0; }
+html.mp-teacher .te-bs-figure { color: var(--te-ink); font-family: var(--te-display); font-weight: 900; font-variant-numeric: tabular-nums; }
+html.mp-teacher .te-bs-figure small { color: var(--te-ink-soft); font-size: 0.8rem; font-weight: 700; }
+html.mp-teacher .te-bs-bar { display: block; height: 5px; max-width: 110px; overflow: hidden; border-radius: 9999px; background: var(--te-bs-mute-bg); }
+html.mp-teacher .te-bs-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--te-action); }
+html.mp-teacher .te-bs-go { color: var(--te-ink-soft); }
+
+/* one student */
+html.mp-teacher .te-bs-lesson { display: grid; gap: 12px; padding: 18px 20px; }
+html.mp-teacher .te-bs-lesson-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+html.mp-teacher .te-bs-lesson-total { display: inline-flex; align-items: center; gap: 6px; color: var(--te-ink); font-family: var(--te-display); font-size: 0.9rem; font-weight: 800; }
+html.mp-teacher .te-bs-rounds { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+html.mp-teacher .te-bs-round {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--te-line);
+  border-radius: 14px;
+  background: var(--te-surface-2);
+}
+html.mp-teacher .te-bs-round.is-look { border-color: var(--te-bs-warn); }
+html.mp-teacher .te-bs-dps { padding: 4px 9px; border-radius: 10px; background: var(--te-tint); color: var(--te-readable); font-family: var(--te-display); font-size: 0.8rem; font-weight: 900; white-space: nowrap; }
+html.mp-teacher .te-bs-round-status,
+html.mp-teacher .te-bs-round-score { display: grid; gap: 3px; min-width: 0; }
+html.mp-teacher .te-bs-round-score b { color: var(--te-ink); font-family: var(--te-display); font-weight: 900; font-variant-numeric: tabular-nums; }
+html.mp-teacher .te-bs-round-act { justify-self: end; }
+
+/* Number Quest records on a student's page */
+html.mp-teacher .te-bs-round.te-bs-quest { grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto; }
+
+@media (max-width: 860px) {
+  html.mp-teacher .te-bs-head { display: none; }
+  html.mp-teacher .te-bs-student { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; position: relative; }
+  html.mp-teacher .te-bs-student > :first-child { grid-column: 1 / -1; padding-right: 24px; }
+  html.mp-teacher .te-bs-cell::before { content: attr(data-label); color: var(--te-ink-soft); font-size: 0.74rem; font-weight: 700; }
+  html.mp-teacher .te-bs-go { position: absolute; top: 18px; right: 14px; }
+  html.mp-teacher .te-bs-round { grid-template-columns: auto minmax(0, 1fr); }
+  html.mp-teacher .te-bs-round-status,
+  html.mp-teacher .te-bs-round-score { grid-column: 2; }
+  html.mp-teacher .te-bs-round-act { grid-column: 2; justify-self: start; }
+  html.mp-teacher .te-bs-round.te-bs-quest { grid-template-columns: auto minmax(0, 1fr); }
+}
+/* the dialog sits in <body>, outside the teacher shell: its main button
+   takes the teacher colours here */
+html.mp-teacher .bs-rv-foot .math-button-primary { background: var(--te-action) !important; box-shadow: var(--te-action-shadow) !important; color: #fff !important; }
+html.mp-teacher .bs-rv-foot .math-button-primary:hover:not(:disabled) { background: var(--te-action-hover) !important; }

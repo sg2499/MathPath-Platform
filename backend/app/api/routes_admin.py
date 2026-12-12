@@ -1292,6 +1292,11 @@ def delete_teacher_route(teacher_id: str, db: Session = Depends(get_db), user: U
 
     photo_url = teacher.photo_url
     signature_url = teacher.signature_url
+    if teacher_user:
+        # Brain Smart (2026-12-11): their resets stay, without the name.
+        from app.services.brain_smart.cleanup import ForgetUser as ForgetBrainSmartUser
+
+        ForgetBrainSmartUser(db, teacher_user.id)
     db.delete(teacher)
     if teacher_user:
         db.delete(teacher_user)
@@ -1711,6 +1716,11 @@ def delete_student_route(
     signature_url = student.signature_url
 
     try:
+        # Brain Smart (2026-12-11): activities, rounds and Number Quest runs.
+        from app.services.brain_smart.cleanup import DeleteStudent as DeleteBrainSmartStudent
+
+        DeleteBrainSmartStudent(db, student.id)
+
         # Assessment-side cleanup. These records are shown in tracker/report views and
         # can block permanent student deletion on PostgreSQL when FK constraints are strict.
         assessment_assignment_ids = [
@@ -5899,7 +5909,22 @@ def _admin_build_parent_progress_pdf_data(Payload: dict, TimezoneName: str | Non
             "isReportLevel": str(Row.get("levelCode") or "") == str(ReportLevelCode),
         })
 
+    # Brain Smart (2026-12-11, the client's D5): a compact line for the
+    # report's level, only when the student has Brain Smart activities there.
+    BrainSmartSummary = None
+    if db is not None:
+        try:
+            from app.services.brain_smart.reports import ParentSummary
+
+            BrainSmartSummary = ParentSummary(db, StudentValue.get("studentId"), ReportLevelCode)
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).exception("Brain Smart summary for the parent report failed")
+            BrainSmartSummary = None
+
     return {
+        "brainSmart": BrainSmartSummary,
         "student": {
             "name": StudentName,
             "code": StudentValue.get("studentCode") or "—",

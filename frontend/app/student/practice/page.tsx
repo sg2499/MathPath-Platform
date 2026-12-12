@@ -31,7 +31,10 @@ import {
   Target,
   Laptop,
   BookOpenCheck,
+  Brain,
+  ChevronRight,
 } from "lucide-react";
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Assignment } from "@/types/assignment";
@@ -358,6 +361,16 @@ function StudentPracticePageContent() {
             </p>
           </div>
         </section>
+
+        {/* 2026-12-11: Brain Smart, the short challenge after each DPS. */}
+        <Link href="/student/brain-smart" className="mp-bs-strip">
+          <span className="mp-bs-card-mark" aria-hidden="true"><Brain size={20} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="mp-bs-strip-title">Brain Smart</span>
+            <span className="mp-bs-strip-text">A short timed challenge after each DPS. See your rounds by lesson.</span>
+          </span>
+          <ChevronRight size={18} aria-hidden="true" />
+        </Link>
 
         {AssignmentQuery.isLoading ? (
           <LoadingState label="Loading practice cards..." />

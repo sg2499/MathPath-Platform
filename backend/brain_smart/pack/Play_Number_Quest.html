@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MathPath Brain Smart | Number Quest</title>
+<link rel="stylesheet" href="lesson_bank/player.css">
+<script defer src="lesson_bank/number-quest.js"></script>
+<style>
+  .quest { display: grid; gap: 16px; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 820px) { .quest { grid-template-columns: 1fr; } }
+  #board { width: 100%; max-width: 420px; aspect-ratio: 720 / 1280; touch-action: manipulation; border-radius: 18px; display: block; }
+  #log { white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; max-height: 220px; overflow: auto; background: #f4f6fb; padding: 8px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header class="page-header">
+  <img id="brand" src="lesson_bank/mathpath-logo.png" alt="MathPath">
+  <h1>Number Quest</h1>
+</header>
+<main class="quest">
+  <canvas id="board" width="720" height="1280" aria-label="Number Quest board"></canvas>
+  <section class="panel">
+    <p>Find 1 to 50 in order on the turning board. You have one full minute. For PL-2 and above.</p>
+    <label for="level">Level <select id="level"></select></label>
+    <label for="seed">Board seed <input id="seed" type="text" maxlength="64"></label>
+    <div class="viewer-actions"><button type="button" id="start">Start</button>
+      <a href="Play_Brain_Smart.html">Back to Brain Smart</a></div>
+    <div id="result" class="result" hidden aria-live="polite"><h3 id="score"></h3><p id="time"></p></div>
+    <details><summary>Tap log (for checking a run from its seed)</summary><div id="log"></div></details>
+  </section>
+</main>
+<script>
+"use strict";
+window.addEventListener("DOMContentLoaded", () => {
+  const Q = window.NumberQuest, get = (id) => document.getElementById(id);
+  const canvas = get("board"), ctx = canvas.getContext("2d"), logo = get("brand");
+  get("level").replaceChildren(...Q.LEVELS.map((l) => new Option(l, l)));
+  get("seed").value = Math.random().toString(36).slice(2, 10);
+  let state = null, started = 0, frame = 0;
+  const now = () => performance.now() - started;
+  function draw() {
+    if (!state) return;
+    const ms = now();
+    Q.render(ctx, state, ms, logo);
+    const b = state.board;
+    if (ms < b.readyMs + b.huntMs && state.found < b.last) frame = requestAnimationFrame(draw);
+    else finish();
+  }
+  function finish() {
+    const r = Q.results(state);
+    get("score").textContent = r.highest + " / 50 found in order";
+    get("time").textContent = r.completionMs === null ? "The time is kept only when all 50 are found." : "All 50 in " + (r.completionMs / 1000).toFixed(1) + " s";
+    get("log").textContent = JSON.stringify({ seed: state.board.seed, level: state.board.level, taps: r.taps }, null, 1);
+    get("result").hidden = false;
+    Q.render(ctx, state, now(), logo);
+  }
+  get("start").addEventListener("click", () => {
+    cancelAnimationFrame(frame);
+    state = Q.start(Q.createBoard(get("seed").value || "1", get("level").value));
+    started = performance.now();
+    get("result").hidden = true;
+    draw();
+  });
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!state) return;
+    const box = canvas.getBoundingClientRect();
+    const x = (event.clientX - box.left) * (720 / box.width), y = (event.clientY - box.top) * (1280 / box.height);
+    state = Q.tap(state, x, y, now()).state;
+  });
+});
+</script>
+</body>
+</html>

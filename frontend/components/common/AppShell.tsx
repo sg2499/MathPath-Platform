@@ -41,6 +41,7 @@ import {
   BarChart3,
   Boxes,
   BookOpen,
+  Brain,
   Cake,
   BookOpenCheck,
   ChevronDown,
@@ -522,6 +523,12 @@ export function AppShell({
           icon: BookOpenCheck,
           tooltip: "Review and publish DPS content",
         },
+        {
+          label: "Brain Smart",
+          href: "/admin/brain-smart",
+          icon: Brain,
+          tooltip: "Brain Smart switches, extra time and content review",
+        },
       ],
     },
     {
@@ -705,6 +712,13 @@ export function AppShell({
           icon: FileBarChart,
           tooltip: "Generate performance reports",
         },
+        {
+          label: "Brain Smart Results",
+          shortLabel: "Brain Smart",
+          href: "/admin/brain-smart?tab=results",
+          icon: Brain,
+          tooltip: "Brain Smart rounds and first scores, with an Excel export",
+        },
       ],
     },
     {
@@ -764,6 +778,12 @@ export function AppShell({
           href: "/teacher/assignment-tracker",
           icon: Target,
           tooltip: "Track practice submissions",
+        },
+        {
+          label: "Brain Smart",
+          href: "/teacher/brain-smart",
+          icon: Brain,
+          tooltip: "Your students' Brain Smart rounds, answers and resets",
         },
       ],
     },
@@ -875,6 +895,12 @@ export function AppShell({
           href: "/student/practice",
           icon: BookOpen,
           tooltip: "Open assigned practice sheets",
+        },
+        {
+          label: "Brain Smart",
+          href: "/student/brain-smart",
+          icon: Brain,
+          tooltip: "Short timed challenges after each DPS",
         },
         {
           label: "DPS Leaderboard",

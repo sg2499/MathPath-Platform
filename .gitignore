@@ -61,3 +61,6 @@ docs/reference-materials/
 frontend/BUILD_SHA.txt
 frontend/*.tgz
 *.orig
+
+# Brain Smart videos (2026-12-11): unpacked from the pack on the server, not kept in git
+backend/brain_smart/videos/
