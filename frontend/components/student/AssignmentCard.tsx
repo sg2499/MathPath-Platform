@@ -6,12 +6,14 @@ import {
   Clock3,
   ClipboardList,
   FileCheck2,
+  Lock,
   PlayCircle,
   RotateCcw,
   Sparkles,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { InitCaps } from "@/lib/initCaps";
+import { parseMathPathDate } from "@/lib/date";
 import { type ChainTone, hasDpsChain, isChainCurrentRow, StatePill, studentPracticeAction } from "@/components/common/DetailWorkspaceViews";
 
 // 2026-10-14: a card whose DPS has a shared state (the trackers' and Lesson
@@ -22,8 +24,39 @@ function chainState(assignment: Assignment) {
   return hasDpsChain(assignment) && isChainCurrentRow(assignment) && assignment.mode !== "ASSESSMENT";
 }
 
+// 2026-12-14: a sheet assigned for a later day. "Mon, 21 Dec 2026" in India time.
+export function isLockedAssignment(assignment: Assignment) {
+  return assignment.status === "LOCKED" || assignment.locked === true;
+}
+
+export function opensOnLabel(value?: string | null) {
+  const DateValue = parseMathPathDate(value);
+  if (!DateValue) return "Opens on its scheduled day";
+  const Parts: Record<string, string> = {};
+  new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
+    .formatToParts(DateValue)
+    .forEach((Part) => {
+      if (Part.type !== "literal") Parts[Part.type] = Part.value;
+    });
+  return `Opens ${Parts.weekday}, ${Parts.day} ${Parts.month} ${Parts.year}`;
+}
+
 function getAssignmentAction(assignment: Assignment) {
   const status = assignment.status;
+  if (isLockedAssignment(assignment)) {
+    return {
+      label: opensOnLabel(assignment.availableFrom),
+      href: "",
+      disabled: true,
+      icon: Lock,
+    };
+  }
   const ChainAction = chainState(assignment) ? studentPracticeAction(assignment) : null;
 
   if (status === "NOT_STARTED" || status === "REATTEMPT_AVAILABLE") {
@@ -76,6 +109,7 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
   const router = useRouter();
   const action = getAssignmentAction(assignment);
   const ActionIcon = action.icon;
+  const Locked = isLockedAssignment(assignment);
 
   function handleClick() {
     if (action.disabled || !action.href) return;
@@ -83,7 +117,10 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
   }
 
   return (
-    <div className="math-card math-card-hover flex h-full flex-col overflow-hidden p-5 sm:p-6 bg-white/40 dark:bg-slate-900/40 border border-white/50 dark:border-white/10 backdrop-blur-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_20px_50px_rgba(0,0,0,0.1)] transition-all duration-500 relative group hover:-translate-y-1">
+    <div
+      className={`math-card flex h-full flex-col overflow-hidden p-5 sm:p-6 bg-white/40 dark:bg-slate-900/40 border border-white/50 dark:border-white/10 backdrop-blur-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-all duration-500 relative group ${Locked ? "mp-assignment-locked" : "math-card-hover hover:shadow-[0_20px_50px_rgba(0,0,0,0.1)] hover:-translate-y-1"}`}
+      aria-disabled={Locked || undefined}
+    >
       <div className="absolute inset-0 bg-gradient-to-br from-white/30 to-transparent dark:from-white/5 dark:to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
       <div className="relative z-10 flex flex-1 flex-col">
         {/* 2026-10 (platform rule): the status sits on the top row with the
@@ -96,7 +133,11 @@ export function AssignmentCard({ assignment }: { assignment: Assignment }) {
               {InitCaps(assignment.mode === "ASSESSMENT" ? "ASSESSMENT" : assignment.mode)}
             </div>
 
-          {chainState(assignment) && assignment.chainRowLabel ? (
+          {Locked ? (
+            <span className="math-badge w-fit shrink-0 border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <Lock size={12} aria-hidden="true" /> Locked
+            </span>
+          ) : chainState(assignment) && assignment.chainRowLabel ? (
             <span className="w-fit shrink-0">
               <StatePill tone={(assignment.chainRowTone || "slate") as ChainTone}>{assignment.chainRowLabel}</StatePill>
             </span>

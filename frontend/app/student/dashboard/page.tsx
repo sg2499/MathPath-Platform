@@ -2,6 +2,7 @@
 
 import { AppShell } from "@/components/common/AppShell";
 import { StudentFeesCard } from "@/components/fees/StudentFeesCard";
+import { StudentAssessmentPill, assessmentIsForToday, assessmentLink, assessmentWhenText, unfinishedAssessments } from "@/components/student/StudentAssessmentPill";
 import { StudentBirthdayGreeting } from "@/components/student/BirthdayGreeting";
 import { RewardGoalPill } from "@/components/rewards/RewardStore";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -446,6 +447,9 @@ export default function StudentDashboardPage() {
     );
   }, [MockAssignments]);
 
+  // 2026-12-14 (Shailesh): an assigned assessment is next-task work too.
+  const pendingAssessment = useMemo(() => unfinishedAssessments(Assessments)[0] || null, [Assessments]);
+
   const conquests = useMemo(() => {
     const list = [];
     if (pendingPractice) {
@@ -466,17 +470,29 @@ export default function StudentDashboardPage() {
         route: "/student/competition/mock-exams"
       });
     }
+    if (pendingAssessment) {
+      const AssessmentConquest = {
+        type: "ASSESSMENT",
+        title: String(pendingAssessment.title || pendingAssessment.assessmentTitle || "Assessment"),
+        detail: `Level ${pendingAssessment.levelCode || ""} Assessment • ${assessmentWhenText(pendingAssessment)}`,
+        buttonText: "Open Assessment",
+        route: assessmentLink(pendingAssessment),
+      };
+      // First in line on its day (or once it is open); after practice before that.
+      if (assessmentIsForToday(pendingAssessment)) list.unshift(AssessmentConquest);
+      else list.push(AssessmentConquest);
+    }
     if (list.length === 0) {
       list.push({
         type: "COMPLETED",
         title: "No Assigned Conquests",
-        detail: "You haven't had any Practice Sheets or Mock Exams assigned to you yet.",
+        detail: "You haven't had any Practice Sheets, Assessments or Mock Exams assigned to you yet.",
         buttonText: "Explore Practice",
         route: "/student/practice"
       });
     }
     return list;
-  }, [pendingPractice, pendingMock]);
+  }, [pendingPractice, pendingMock, pendingAssessment]);
 
   const activeConquest = useMemo(() => {
     return conquests[conquestIndex] || conquests[0];
@@ -786,6 +802,7 @@ export default function StudentDashboardPage() {
               ) : null}
               <StudentBirthdayGreeting />
               <RewardGoalPill />
+              <StudentAssessmentPill Rows={Assessments} />
               <StudentFeesCard />
             </div>
 

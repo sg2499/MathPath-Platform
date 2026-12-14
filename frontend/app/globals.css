@@ -14096,3 +14096,47 @@ html.dark.mp-teacher, html.dark.mp-admin, html.dark .bs-rv, html.dark .bs-vid {
   .bs-rv-history li { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .mp-nq-records { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 2026-12-14: a DPS sheet assigned for a later day. It shows on Practice,
+   greyed out, until its scheduled day. */
+.mp-assignment-locked {
+  filter: grayscale(0.85);
+  opacity: 0.72;
+  box-shadow: none;
+}
+.mp-assignment-locked > .absolute {
+  display: none;
+}
+.mp-assignment-locked button[disabled] {
+  cursor: not-allowed;
+}
+
+/* 2026-12-14: Assessments "Up Next" — every assessment still to do. */
+.mp-as-next-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  border: 1px solid rgb(226 232 240);
+  background: rgb(255 255 255 / 0.78);
+}
+.mp-as-next-item > .min-w-0 {
+  flex: 1 1 260px;
+}
+.mp-as-next-action {
+  flex: 0 0 auto;
+}
+html.dark .mp-as-next-item {
+  border-color: rgb(30 41 59);
+  background: rgb(2 6 23 / 0.6);
+}
+@media (max-width: 560px) {
+  .mp-as-next-action,
+  .mp-as-next-action > * {
+    width: 100%;
+    justify-content: center;
+  }
+}

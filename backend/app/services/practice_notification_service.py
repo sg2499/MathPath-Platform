@@ -762,7 +762,8 @@ def NotifyMissedPracticeUnlocks(db: Session, student: Student) -> None:
         a for a in get_student_assignments(db, student)
         if a.assignment_type != "ASSESSMENT"
         and a.start_time is not None
-        and a.start_time <= now_utc
+        # Written in UTC; one read back without a zone is that same UTC time.
+        and (a.start_time if a.start_time.tzinfo else a.start_time.replace(tzinfo=timezone.utc)) <= now_utc
         and a.notified_at is None
     ]
     if not pending:
