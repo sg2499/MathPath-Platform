@@ -214,6 +214,29 @@ def test_video_index_finds_only_the_packs_files(tmp_path, monkeypatch):
     assert videos.Quest().name == "18_MM-2_number_quest.mp4"
 
 
+def test_video_library_names_each_clip_by_its_activity(db, tmp_path, monkeypatch):
+    """Staff see the activity's own title ("Number Machine"), from the newest
+    content version whose activity in that slot has the clip's format; a slot
+    that now holds another activity gives the clip no title."""
+    for Sheet, Format in ((1, "number_machine"), (2, "backpack")):
+        Clip = tmp_path / "lesson_videos" / "PL-2" / "lesson_2"
+        Clip.mkdir(parents=True, exist_ok=True)
+        (Clip / f"Sheet_{Sheet}_{Format}.mp4").write_bytes(b"x")
+    monkeypatch.setenv("BRAIN_SMART_VIDEO_DIR", str(tmp_path))
+
+    def Item(Version, Sheet, Format, Title):
+        db.add(BrainSmartItem(version=Version, band="PL-2", lesson_number=2, sheet=Sheet, challenge_id=f"{Version}:{Sheet}", format=Format, title=Title, skill="Rules",
+                              duration_ms=20000, window_start_ms=10000, window_end_ms=20000, max_points=1, public_json="{}", key_json="{}"))
+
+    Item("v1", 1, "number-machine", "Old Machine")
+    Item("v2", 1, "number-machine", "Number Machine")
+    Item("v2", 2, "spot-swap", "Spot the Swap")
+    db.commit()
+    Clips = {Row["sheet"]: Row for Row in videos.Titled(db, videos.Library())["bands"]["PL-2"]}
+    assert (Clips[1]["title"], Clips[1]["skill"]) == ("Number Machine", "Rules")
+    assert Clips[2]["title"] is None
+
+
 def test_spoken_intro_only_for_the_youngest_and_only_when_given():
     assert play.SpokenIntro("YLP", {"spoken_intro": "  Watch   the bus. "}) == "Watch the bus."
     assert play.SpokenIntro("PL-1", {"spoken_intro": "Count."}) == "Count."

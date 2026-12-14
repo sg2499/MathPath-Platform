@@ -23,14 +23,12 @@ import {
   type BrainSmartItemImpact,
   type BrainSmartReviewItem,
 } from "@/lib/api/brainSmartAdmin";
+import { formatMathPathDateTimeCompact } from "@/lib/date";
 import { Plural } from "@/lib/plural";
 
 const KEY = ["admin", "brain-smart"] as const;
 
-function IndiaTime(Iso: string | null) {
-  if (!Iso) return "";
-  return new Date(Iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-}
+const IndiaTime = (Iso: string | null) => (Iso ? formatMathPathDateTimeCompact(Iso) : "");
 
 function useImpact(ItemId: string | null) {
   return useQuery({ queryKey: [...KEY, "impact", ItemId], queryFn: () => getBrainSmartItemImpact(ItemId as string), enabled: Boolean(ItemId) });

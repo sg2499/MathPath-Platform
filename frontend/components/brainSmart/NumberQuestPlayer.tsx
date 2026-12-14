@@ -23,7 +23,7 @@ import {
   type NumberQuestTap,
 } from "@/lib/api/numberQuest";
 import { LoadBrainSmartEngine, ServerOffsetMs, type BrainSmartEngine } from "@/lib/brainSmart/engine";
-import { Stage } from "@/components/brainSmart/BrainSmartPlayer";
+import { PlayerFrame } from "@/components/brainSmart/BrainSmartPlayer";
 
 type Flash = { x: number; y: number; at: number; good: boolean };
 
@@ -255,9 +255,13 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
 
   const Record = Result?.record ?? Overview.record;
   return (
-    <Stage>
-      <div className="mp-bs-layout">
-        <div className="mp-bs-screen">
+    <PlayerFrame
+      Label={`Number Quest${Overview.levelCode ? ` · ${Overview.levelCode}` : ""}`}
+      Chip={Stage_ === "playing" || Stage_ === "finishing" ? <span className="mp-bs-phase mp-bs-phase-answer">{Found} / {Run?.board.lastNumber ?? 50}</span> : null}
+      StageName={Stage_}
+      Answering={Stage_ === "playing" || Stage_ === "finishing"}
+      Screen={
+        <>
           {Run ? (
             <canvas ref={CanvasRef} className="mp-bs-canvas mp-nq-canvas" onPointerDown={Tap} aria-label="Number Quest board: tap the numbers from 1 in order" />
           ) : (
@@ -268,50 +272,49 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
               <p className="mp-bs-skill">1 to {Overview.lastNumber} in {Overview.seconds} seconds</p>
             </div>
           )}
+        </>
+      }
+    >
+      <p className="mp-bs-eyebrow"><Target size={14} aria-hidden="true" /> Number Quest{Overview.levelCode ? ` · ${Overview.levelCode}` : ""}</p>
+      <h2 className="mp-bs-title">{Overview.title}</h2>
+      {Stage_ === "intro" ? (
+        <>
+          <p className="mp-bs-intro">{Overview.instruction}</p>
+          <ul className="mp-bs-rules">
+            <li><Clock3 size={15} aria-hidden="true" /> One minute. The board turns slowly.</li>
+            <li><Sparkles size={15} aria-hidden="true" /> A bonus game: play as often as you like. It never changes your marks.</li>
+          </ul>
+        </>
+      ) : null}
+      {Stage_ === "playing" || Stage_ === "finishing" ? (
+        <div className="mp-nq-progress">
+          <span className="mp-nq-count">{Found} <small>/ {Run?.board.lastNumber ?? 50}</small></span>
+          <span className="mp-bs-wait">{Stage_ === "finishing" ? "Checking…" : `Tap ${Found + 1} on the board.`}</span>
         </div>
-        <aside className="mp-bs-panel" aria-live="polite">
-          <p className="mp-bs-eyebrow"><Target size={14} aria-hidden="true" /> Number Quest{Overview.levelCode ? ` · ${Overview.levelCode}` : ""}</p>
-          <h2 className="mp-bs-title">{Overview.title}</h2>
-          {Stage_ === "intro" ? (
-            <>
-              <p className="mp-bs-intro">{Overview.instruction}</p>
-              <ul className="mp-bs-rules">
-                <li><Clock3 size={15} aria-hidden="true" /> One minute. The board turns slowly.</li>
-                <li><Sparkles size={15} aria-hidden="true" /> A bonus game: play as often as you like. It never changes your marks.</li>
-              </ul>
-            </>
-          ) : null}
-          {Stage_ === "playing" || Stage_ === "finishing" ? (
-            <div className="mp-nq-progress">
-              <span className="mp-nq-count">{Found} <small>/ {Run?.board.lastNumber ?? 50}</small></span>
-              <span className="mp-bs-wait">{Stage_ === "finishing" ? "Checking…" : `Tap ${Found + 1} on the board.`}</span>
-            </div>
-          ) : null}
-          {Stage_ === "result" && Result ? (
-            <div className={`mp-bs-score ${Result.highest >= Result.lastNumber ? "is-full" : ""}`}>
-              <span className="mp-bs-score-value">{Result.highest}<small> / {Result.lastNumber}</small></span>
-              <span>{Result.highest >= Result.lastNumber ? `All found in ${QuestSeconds(Result.completionMs)}` : Result.highest ? `You reached ${Result.highest}` : "Tap 1 first, then keep going in order"}{Result.isBest ? " · new personal best!" : ""}</span>
-            </div>
-          ) : null}
-          {Record && Stage_ !== "playing" && Stage_ !== "finishing" ? (
-            <dl className="mp-nq-records">
-              <div><dt>First Try</dt><dd>{Record.first.highest} / {Overview.lastNumber}{Record.first.completionMs !== null ? ` · ${QuestSeconds(Record.first.completionMs)}` : ""}</dd></div>
-              <div><dt><Trophy size={13} aria-hidden="true" /> Best</dt><dd>{Record.best.highest} / {Overview.lastNumber}{Record.best.completionMs !== null ? ` · ${QuestSeconds(Record.best.completionMs)}` : ""}</dd></div>
-              <div><dt>Played</dt><dd>{Record.runs} {Record.runs === 1 ? "time" : "times"}</dd></div>
-            </dl>
-          ) : null}
-          {Problem ? <p className="mp-bs-error">{Problem}</p> : null}
-          {Stage_ === "intro" || Stage_ === "result" ? (
-            <div className="mp-bs-actions">
-              <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
-              <button type="button" className="math-button-primary" disabled={Starting} onClick={Start}>
-                {Starting ? <Loader2 size={16} className="animate-spin" /> : Stage_ === "result" ? <RotateCcw size={16} /> : <Target size={16} />}
-                {Stage_ === "result" ? "Play Again" : "Start"}
-              </button>
-            </div>
-          ) : null}
-        </aside>
-      </div>
-    </Stage>
+      ) : null}
+      {Stage_ === "result" && Result ? (
+        <div className={`mp-bs-score ${Result.highest >= Result.lastNumber ? "is-full" : ""}`}>
+          <span className="mp-bs-score-value">{Result.highest}<small> / {Result.lastNumber}</small></span>
+          <span>{Result.highest >= Result.lastNumber ? `All found in ${QuestSeconds(Result.completionMs)}` : Result.highest ? `You reached ${Result.highest}` : "Tap 1 first, then keep going in order"}{Result.isBest ? " · new personal best!" : ""}</span>
+        </div>
+      ) : null}
+      {Record && Stage_ !== "playing" && Stage_ !== "finishing" ? (
+        <dl className="mp-nq-records">
+          <div><dt>First Try</dt><dd>{Record.first.highest} / {Overview.lastNumber}{Record.first.completionMs !== null ? ` · ${QuestSeconds(Record.first.completionMs)}` : ""}</dd></div>
+          <div><dt><Trophy size={13} aria-hidden="true" /> Best</dt><dd>{Record.best.highest} / {Overview.lastNumber}{Record.best.completionMs !== null ? ` · ${QuestSeconds(Record.best.completionMs)}` : ""}</dd></div>
+          <div><dt>Played</dt><dd>{Record.runs} {Record.runs === 1 ? "time" : "times"}</dd></div>
+        </dl>
+      ) : null}
+      {Problem ? <p className="mp-bs-error">{Problem}</p> : null}
+      {Stage_ === "intro" || Stage_ === "result" ? (
+        <div className="mp-bs-actions">
+          <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
+          <button type="button" className="math-button-primary" disabled={Starting} onClick={Start}>
+            {Starting ? <Loader2 size={16} className="animate-spin" /> : Stage_ === "result" ? <RotateCcw size={16} /> : <Target size={16} />}
+            {Stage_ === "result" ? "Play Again" : "Start"}
+          </button>
+        </div>
+      ) : null}
+    </PlayerFrame>
   );
 }

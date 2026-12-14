@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Brain, CheckCircle2, Clock3, Loader2, RotateCcw, Sparkles, Square, Volume2, XCircle } from "lucide-react";
+import { ArrowLeft, Brain, CheckCircle2, Clock3, Loader2, Maximize2, Minimize2, RotateCcw, Sparkles, Square, Volume2, XCircle } from "lucide-react";
 import { apiErrorMessage } from "@/lib/api";
 import {
   finishBrainSmart,
@@ -201,7 +201,7 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
   if (!Data) {
     return (
       <Stage>
-        <div className="mp-bs-panel">
+        <div className="mp-bs-panel mp-bs-solo">
           <p className="mp-bs-error">{apiErrorMessage(Activity.error)}</p>
           <Link href="/student/brain-smart" className="math-button-secondary mt-4 inline-flex"><ArrowLeft size={16} /> Brain Smart</Link>
         </div>
@@ -211,97 +211,168 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
 
   const Interrupted = Data.status === "INTERRUPTED" || Data.status === "IN_PROGRESS";
 
+  const Label = Preview
+    ? `Preview · ${Preview.Data.band} · Lesson ${Data.lessonNumber} · DPS ${Data.dpsNumber}`
+    : `${Data.levelCode} · Lesson ${Data.lessonNumber} · after DPS ${Data.dpsNumber}`;
+  const Playing = Stage_ === "playing" || Stage_ === "finishing";
+  const Kind = Preview ? "Preview: not saved" : Round?.kind === "PRACTICE" ? "Practice round" : "Brain Smart";
+
+  return (
+    <PlayerFrame
+      Label={Playing ? `${Kind} · ${Data.title}` : Label}
+      Chip={Playing ? <span className={`mp-bs-phase mp-bs-phase-${Phase}`}>{PhaseText}</span> : null}
+      StageName={Stage_}
+      Answering={Answering || Stage_ === "finishing"}
+      Screen={
+        Stage_ === "intro" ? (
+          <div className="mp-bs-cover">
+            <img src="/brain-smart/mathpath-logo.png" alt="MathPath" className="mp-bs-cover-logo" />
+            <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> MathPath Brain Smart</p>
+            <h1 className="mp-bs-cover-title">{Data.title}</h1>
+            {Data.skill ? <p className="mp-bs-skill">{Data.skill}</p> : null}
+          </div>
+        ) : (
+          <canvas ref={CanvasRef} className="mp-bs-canvas" aria-label={`${Challenge?.title || "Brain Smart"} challenge`} />
+        )
+      }
+    >
+      {Stage_ === "intro" ? (
+        <>
+          <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Data.levelCode} · Lesson {Data.lessonNumber} · after DPS {Data.dpsNumber}</p>
+          <h2 className="mp-bs-title">{Data.title}</h2>
+          {Data.intro ? <p className="mp-bs-intro">{Data.intro}</p> : null}
+          {Data.spokenIntro ? <HearIt Text={Data.spokenIntro} /> : null}
+          <ul className="mp-bs-rules">
+            <li><Clock3 size={15} aria-hidden="true" /> About {Data.durationSeconds} seconds, with no pause.</li>
+            <li><Sparkles size={15} aria-hidden="true" /> Watch first. Your answer buttons appear when it says Answer.</li>
+          </ul>
+          {Interrupted && Data.status !== "DONE" ? (
+            <p className="mp-bs-note">Your last try stopped before it finished. You can start again once; this new round is the one that counts.</p>
+          ) : null}
+          {Data.resetByTeacher && Data.status === "READY" ? (
+            <p className="mp-bs-note">Your teacher has reset this round. This new try is the one that counts.</p>
+          ) : null}
+          {Data.status === "PAUSED" ? <p className="mp-bs-note">Brain Smart is paused for this level.</p> : null}
+          {Error_ ? <p className="mp-bs-error">{Error_}</p> : null}
+          {EngineError ? <p className="mp-bs-error">The challenge could not load. Check your connection and refresh the page.</p> : null}
+          {Preview ? <PreviewNote Data={Preview.Data} /> : null}
+          <div className="mp-bs-actions">
+            {Back}
+            {Data.status !== "PAUSED" && Data.status !== "DONE" ? (
+              <button type="button" className="math-button-primary" disabled={!Engine || Starting} onClick={() => Start("SCORED")}>
+                {Starting || !Engine ? <Loader2 size={16} className="animate-spin" /> : <Brain size={16} />}
+                {Interrupted ? "Start Again" : "Start"}
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {Playing && Challenge ? (
+        Answering || Stage_ === "finishing" ? (
+          <form
+            className="mp-bs-answer-form"
+            onSubmit={(Event) => {
+              Event.preventDefault();
+              if (Complete) Finish();
+            }}
+          >
+            <AnswerControls Challenge={Challenge} Engine={Engine} Active={Answering} Values={Values} OnChange={Change} />
+            <div className="mp-bs-actions mp-bs-submit-row">
+              <span className="mp-bs-save">{SaveState === "saving" ? "Saving…" : SaveState === "saved" ? "Saved" : SaveState === "error" ? "Not saved yet" : ""}</span>
+              <button type="submit" className="math-button-primary" disabled={!Answering || !Complete}>
+                {Stage_ === "finishing" ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                Submit
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="mp-bs-wait">{Phase === "ready" ? "Get ready…" : Phase === "mask" ? "Keep it in mind…" : Phase === "solve" ? "Work it out…" : "Watch carefully. The answers come next."}</p>
+        )
+      ) : null}
+
+      {Stage_ === "result" ? (
+        <ResultPanel
+          Result={Result}
+          Problem={Error_}
+          CanPractice={Boolean(Preview) || Boolean(Data.scoredAttemptId) || Result?.kind === "SCORED"}
+          Starting={Starting}
+          OnPractice={() => Start("PRACTICE")}
+          Back={Back}
+          IsPreview={Boolean(Preview)}
+        />
+      ) : null}
+    </PlayerFrame>
+  );
+}
+
+// The player's frame, for a Brain Smart round and for Number Quest. The
+// activity is the pack's 9:16 frame: it is always shown whole, at the
+// largest size the screen allows, never cropped or stretched. On a phone or
+// an upright tablet the panel (instructions, answers, result) sits under it
+// and appears only when there is something to do; on a wider screen it sits
+// beside it. A slim bar on top names the round and offers Full screen.
+export function PlayerFrame({
+  Label,
+  Chip,
+  StageName,
+  Answering = false,
+  Screen,
+  children,
+}: {
+  Label: ReactNode;
+  Chip?: ReactNode;
+  StageName: string;
+  Answering?: boolean;
+  Screen: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <Stage>
-      <div className="mp-bs-layout">
-        <div className="mp-bs-screen">
-          {Stage_ === "intro" ? (
-            <div className="mp-bs-cover">
-              <img src="/brain-smart/mathpath-logo.png" alt="MathPath" className="mp-bs-cover-logo" />
-              <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> MathPath Brain Smart</p>
-              <h1 className="mp-bs-cover-title">{Data.title}</h1>
-              {Data.skill ? <p className="mp-bs-skill">{Data.skill}</p> : null}
-            </div>
-          ) : (
-            <canvas ref={CanvasRef} className="mp-bs-canvas" aria-label={`${Challenge?.title || "Brain Smart"} challenge`} />
-          )}
+      <div className="mp-bs-frame" data-stage={StageName} data-answering={Answering ? "yes" : "no"}>
+        <div className="mp-bs-bar">
+          <p className="mp-bs-bar-label"><Brain size={14} aria-hidden="true" /> <span>{Label}</span></p>
+          <div className="mp-bs-bar-end">
+            {Chip}
+            <FullScreenButton />
+          </div>
         </div>
-
-        <aside className="mp-bs-panel" aria-live="polite">
-          {Stage_ === "intro" ? (
-            <>
-              <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Data.levelCode} · Lesson {Data.lessonNumber} · after DPS {Data.dpsNumber}</p>
-              <h2 className="mp-bs-title">{Data.title}</h2>
-              {Data.intro ? <p className="mp-bs-intro">{Data.intro}</p> : null}
-              {Data.spokenIntro ? <HearIt Text={Data.spokenIntro} /> : null}
-              <ul className="mp-bs-rules">
-                <li><Clock3 size={15} aria-hidden="true" /> About {Data.durationSeconds} seconds, with no pause.</li>
-                <li><Sparkles size={15} aria-hidden="true" /> Watch first. Your answer buttons appear when it says Answer.</li>
-              </ul>
-              {Interrupted && Data.status !== "DONE" ? (
-                <p className="mp-bs-note">Your last try stopped before it finished. You can start again once; this new round is the one that counts.</p>
-              ) : null}
-              {Data.resetByTeacher && Data.status === "READY" ? (
-                <p className="mp-bs-note">Your teacher has reset this round. This new try is the one that counts.</p>
-              ) : null}
-              {Data.status === "PAUSED" ? <p className="mp-bs-note">Brain Smart is paused for this level.</p> : null}
-              {Error_ ? <p className="mp-bs-error">{Error_}</p> : null}
-              {EngineError ? <p className="mp-bs-error">The challenge could not load. Check your connection and refresh the page.</p> : null}
-              {Preview ? <PreviewNote Data={Preview.Data} /> : null}
-              <div className="mp-bs-actions">
-                {Back}
-                {Data.status !== "PAUSED" && Data.status !== "DONE" ? (
-                  <button type="button" className="math-button-primary" disabled={!Engine || Starting} onClick={() => Start("SCORED")}>
-                    {Starting || !Engine ? <Loader2 size={16} className="animate-spin" /> : <Brain size={16} />}
-                    {Interrupted ? "Start Again" : "Start"}
-                  </button>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-
-          {(Stage_ === "playing" || Stage_ === "finishing") && Challenge ? (
-            <>
-              <div className="mp-bs-panel-head">
-                <p className="mp-bs-eyebrow"><Brain size={14} aria-hidden="true" /> {Preview ? "Preview: not saved" : Round?.kind === "PRACTICE" ? "Practice round" : "Brain Smart"}</p>
-                <span className={`mp-bs-phase mp-bs-phase-${Phase}`}>{PhaseText}</span>
-              </div>
-              {Answering || Stage_ === "finishing" ? (
-                <form
-                  onSubmit={(Event) => {
-                    Event.preventDefault();
-                    if (Complete) Finish();
-                  }}
-                >
-                  <AnswerControls Challenge={Challenge} Engine={Engine} Active={Answering} Values={Values} OnChange={Change} />
-                  <div className="mp-bs-actions">
-                    <span className="mp-bs-save">{SaveState === "saving" ? "Saving…" : SaveState === "saved" ? "Saved" : SaveState === "error" ? "Not saved yet" : ""}</span>
-                    <button type="submit" className="math-button-primary" disabled={!Answering || !Complete}>
-                      {Stage_ === "finishing" ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                      Submit
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <p className="mp-bs-wait">{Phase === "ready" ? "Get ready…" : Phase === "mask" ? "Keep it in mind…" : Phase === "solve" ? "Work it out…" : "Watch carefully. The answers come next."}</p>
-              )}
-            </>
-          ) : null}
-
-          {Stage_ === "result" ? (
-            <ResultPanel
-              Result={Result}
-              Problem={Error_}
-              CanPractice={Boolean(Preview) || Boolean(Data.scoredAttemptId) || Result?.kind === "SCORED"}
-              Starting={Starting}
-              OnPractice={() => Start("PRACTICE")}
-              Back={Back}
-              IsPreview={Boolean(Preview)}
-            />
-          ) : null}
-        </aside>
+        <div className="mp-bs-body">
+          <div className="mp-bs-area">
+            <div className="mp-bs-screen">{Screen}</div>
+          </div>
+          <aside className="mp-bs-panel" aria-live="polite">{children}</aside>
+        </div>
       </div>
     </Stage>
+  );
+}
+
+// Full screen where the browser allows it (not on an iPhone, which has no
+// full-screen mode for pages; the frame already fills its screen).
+function FullScreenButton() {
+  const [Can, SetCan] = useState(false);
+  const [On, SetOn] = useState(false);
+  useEffect(() => {
+    SetCan(Boolean(document.fullscreenEnabled));
+    const Sync = () => SetOn(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", Sync);
+    return () => document.removeEventListener("fullscreenchange", Sync);
+  }, []);
+  if (!Can) return null;
+  function Toggle() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    const Target = document.querySelector<HTMLElement>(".mp-bs-stage");
+    Target?.requestFullscreen().catch(() => undefined);
+  }
+  return (
+    <button type="button" className="mp-bs-full" onClick={Toggle} aria-pressed={On} aria-label={On ? "Leave full screen" : "Full screen"} title={On ? "Leave full screen" : "Full screen"}>
+      {On ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+      <span>{On ? "Exit full screen" : "Full screen"}</span>
+    </button>
   );
 }
 
