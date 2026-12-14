@@ -539,10 +539,12 @@ def assignments(db: Session = Depends(get_db), student: Student = Depends(get_cu
     NotifyMissedPracticeUnlocks(db, student)
     # Settle timed-out sheets first, like /results and the trackers.
     HealExpiredPracticeAttempts(db, [student.id])
-    rows = [
-        a for a in get_student_assignments(db, student)
-        if a.assignment_type != "ASSESSMENT" and _AssignmentIsUnlocked(a.start_time, now_utc)
-    ]
+    # 2026-12-14 (Shailesh): everything assigned shows on the student's
+    # portal. A sheet scheduled for a later day is listed too, with status
+    # LOCKED and its opening time, so the student sees it greyed out until
+    # its day. Starting it early is still refused (validate_assignment_access),
+    # and every count that reads status (pending, completed) leaves LOCKED out.
+    rows = [a for a in get_student_assignments(db, student) if a.assignment_type != "ASSESSMENT"]
     # 2026-10-14: each card carries its DPS's shared state (the same index
     # the trackers and Lesson Insights read), so an approved re-attempt shows
     # "Approved Re-Attempt 3 Open" / "Start Re-Attempt 3" here too instead of
@@ -566,11 +568,16 @@ def assignments(db: Session = Depends(get_db), student: Student = Depends(get_cu
         if reattempt_permission and existing and existing.status in ["SUBMITTED", "AUTO_SUBMITTED", "COMPLETED"]:
             status = "REATTEMPT_AVAILABLE"
             attempt_id = None
+        locked = not _AssignmentIsUnlocked(a.start_time, now_utc)
+        if locked:
+            status = "LOCKED"
+            attempt_id = None
 
         payload.append({
             "assignmentId": a.id,
             "mode": a.assignment_type,
             "title": a.title,
+            "locked": locked,
             "moduleCode": module.module_code,
             "moduleName": module.module_name,
             "levelCode": level.level_code,

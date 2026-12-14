@@ -4,7 +4,9 @@ export type AssignmentStatus =
   | "SUBMITTED"
   | "AUTO_SUBMITTED"
   | "COMPLETED"
-  | "REATTEMPT_AVAILABLE";
+  | "REATTEMPT_AVAILABLE"
+  // 2026-12-14: assigned for a later day; shown greyed out until it opens.
+  | "LOCKED";
 
 export type AssignmentMode = "PRACTICE" | "ASSESSMENT" | "COMPETITION";
 
@@ -44,6 +46,8 @@ export type Assignment = {
   marksPerQuestion: number;
 
   status: AssignmentStatus;
+  // True until the sheet's scheduled day arrives (status LOCKED).
+  locked?: boolean;
   attemptId: string | null;
   reattemptAvailable?: boolean;
   reattemptPermissionId?: string | null;

@@ -64,9 +64,16 @@ def validate_assignment_access(db: Session, student: Student, assignment_id: str
     if not assignment or not assignment.is_active:
         api_error(404, "NOT_FOUND", "Assignment not found.")
     now = datetime.now(timezone.utc)
-    if assignment.start_time and now < assignment.start_time:
+    # Times are written in UTC; one read back without a zone is that same UTC time.
+    start_time = assignment.start_time
+    if start_time and start_time.tzinfo is None:
+        start_time = start_time.replace(tzinfo=timezone.utc)
+    end_time = assignment.end_time
+    if end_time and end_time.tzinfo is None:
+        end_time = end_time.replace(tzinfo=timezone.utc)
+    if start_time and now < start_time:
         api_error(403, "ASSIGNMENT_NOT_AVAILABLE", "This assignment is not available yet.")
-    if assignment.end_time and now > assignment.end_time:
+    if end_time and now > end_time:
         api_error(403, "ASSIGNMENT_NOT_AVAILABLE", "This assignment is closed.")
     if not student_has_assignment(db, student, assignment):
         api_error(403, "FORBIDDEN", "This assignment is not assigned to this student.")

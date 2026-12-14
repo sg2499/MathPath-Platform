@@ -447,16 +447,19 @@ function StudentAssessmentsPageContent() {
     Highlight: deepParam(SearchParams, ["highlight", "recordId"]),
   }), [SearchParams]);
   const StudentAssessmentsStateKey = CreatePersistedUiStateKey("student", "assessments");
-  const [search, setSearch] = usePersistentUiState(CreatePersistedUiStateKey(StudentAssessmentsStateKey, "search"), "");
-  const [moduleFilter, setModuleFilter] = usePersistentUiState(CreatePersistedUiStateKey(StudentAssessmentsStateKey, "module-filter"), "");
-  const [levelFilter, setLevelFilter] = usePersistentUiState(CreatePersistedUiStateKey(StudentAssessmentsStateKey, "level-filter"), "");
+  // 2026-12-14 (Shailesh): search and filters start clear on every visit, so
+  // a filter left from last time never hides a newly assigned assessment.
+  const [search, setSearch] = useState("");
+  const [moduleFilter, setModuleFilter] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
   const [sortState, setSortState] = usePersistentUiState<{ key: AssessmentInGroupSortKey | NaturalSortKey; direction: SortDirection }>(
     CreatePersistedUiStateKey(StudentAssessmentsStateKey, "sort-state"),
     { key: NATURAL_SORT_KEY, direction: "asc" },
   );
   const [state, setState] = useState<LoadState>({ loading: true, error: null, rows: [] });
-  const [openModules, setOpenModules] = usePersistentUiState<Record<string, boolean>>(CreatePersistedUiStateKey(StudentAssessmentsStateKey, "open-modules"), {});
-  const [openLevels, setOpenLevels] = usePersistentUiState<Record<string, boolean>>(CreatePersistedUiStateKey(StudentAssessmentsStateKey, "open-levels"), {});
+  // Cards holding an assessment still to do open by themselves.
+  const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
+  const [openLevels, setOpenLevels] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!ready) return;
@@ -577,6 +580,10 @@ function StudentAssessmentsPageContent() {
       }));
   }, [filteredRows, sortState]);
 
+  // Every assessment still to do, whatever the search or filters say.
+  const UpNextRows = SortAssessmentAttemptsAscending(state.rows.filter(isUnfinishedAssessment)).sort(
+    (A, B) => (AssessmentStartAtMs(A) ?? 0) - (AssessmentStartAtMs(B) ?? 0),
+  );
   const CurrentMetricRows = CurrentAssessmentMetricRows(state.rows);
   const clearedCount = CurrentMetricRows.filter((row) => statusDisplay(row.status) === "Cleared").length;
   const pendingCount = CurrentMetricRows.filter((row) => statusDisplay(row.status) === "Pending").length;
@@ -607,6 +614,9 @@ function StudentAssessmentsPageContent() {
           </div>
         </div>
       </section>
+
+      {/* 2026-12-14: what is still to do comes first, above search and filters. */}
+      {!state.loading && !state.error ? <UpNextAssessments rows={UpNextRows} /> : null}
 
       <section className="mt-6 math-card p-5 sm:p-6">
         <div className="grid gap-3 lg:grid-cols-[1fr_220px_220px_240px]">
@@ -645,11 +655,11 @@ function StudentAssessmentsPageContent() {
 
         <div className="grid gap-5">
           {groupedRows.map((moduleGroup) => {
-            const isModuleOpen = openModules[moduleGroup.key] ?? false;
             const ModuleRows = moduleGroup.levels.flatMap((levelGroup) => levelGroup.rows);
+            const isModuleOpen = openModules[moduleGroup.key] ?? ModuleRows.some(isUnfinishedAssessment);
             return (
               <section key={moduleGroup.key} className="math-card min-w-0 p-5 sm:p-6">
-                <button type="button" className="mb-4 flex w-full flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-between" onClick={() => setOpenModules((Current) => ({ ...Current, [moduleGroup.key]: !(Current[moduleGroup.key] ?? false) }))} aria-expanded={isModuleOpen} title={isModuleOpen ? "Collapse assessment module" : "Expand assessment module"}>
+                <button type="button" className="mb-4 flex w-full flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-between" onClick={() => setOpenModules((Current) => ({ ...Current, [moduleGroup.key]: !isModuleOpen }))} aria-expanded={isModuleOpen} title={isModuleOpen ? "Collapse assessment module" : "Expand assessment module"}>
                   <div>
                     <div className="math-block-header mb-2"><Radio size={14} /> Assessment Module</div>
                     <h2 className="text-2xl font-black text-slate-950 dark:text-white">{moduleGroup.label}</h2>
@@ -664,10 +674,10 @@ function StudentAssessmentsPageContent() {
                   <div className="grid gap-4">
                     {moduleGroup.levels.map((levelGroup) => {
                       const LevelKey = `${moduleGroup.key}|${levelGroup.key}`;
-                      const isLevelOpen = openLevels[LevelKey] ?? false;
+                      const isLevelOpen = openLevels[LevelKey] ?? levelGroup.rows.some(isUnfinishedAssessment);
                       return (
                         <div key={levelGroup.key} className="min-w-0 rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
-                          <button type="button" className="mb-4 flex w-full flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between" onClick={() => setOpenLevels((Current) => ({ ...Current, [LevelKey]: !(Current[LevelKey] ?? false) }))} aria-expanded={isLevelOpen} title={isLevelOpen ? "Collapse level assessment" : "Expand level assessment"}>
+                          <button type="button" className="mb-4 flex w-full flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between" onClick={() => setOpenLevels((Current) => ({ ...Current, [LevelKey]: !isLevelOpen }))} aria-expanded={isLevelOpen} title={isLevelOpen ? "Collapse level assessment" : "Expand level assessment"}>
                             <div>
                               <div className="math-block-header mb-2"><Radio size={14} /> Level Assessment</div>
                               <h3 className="mt-1 text-lg font-black text-slate-950 dark:text-white">{levelGroup.label}</h3>
@@ -743,11 +753,16 @@ function StudentProgressionBanner({ State }: { State: ReturnType<typeof progress
   );
 }
 
-function StudentAssessmentRecordRow({ row, FocusTarget }: { row: AssessmentRow; FocusTarget?: { Module: string; Level: string; AssignmentId: string; AssessmentId: string; AttemptId: string; Highlight: string } }) {
-  const title = assessmentTitle(row);
-  const status = statusDisplay(row.status);
+// 2026-12-14: an assessment the student still has to sit (not finished).
+function isUnfinishedAssessment(row: AssessmentRow) {
+  return !["COMPLETED", "CLEARED", "NEEDS_RE_ATTEMPT", "REATTEMPT_AVAILABLE"].includes(normalizeStatus(row.status));
+}
+
+// The row's button, shared by the table row and the Up Next strip so both
+// always say and do the same thing.
+function useAssessmentAction(row: AssessmentRow) {
   const href = assessmentHref(row);
-  const isFinished = ["COMPLETED", "CLEARED", "NEEDS_RE_ATTEMPT", "REATTEMPT_AVAILABLE"].includes(normalizeStatus(row.status));
+  const isFinished = !isUnfinishedAssessment(row);
   const isInProgress = normalizeStatus(row.status) === "IN_PROGRESS";
   // 2026-11-02 (Shailesh): the teacher-set date and time. Instructions open
   // 10 minutes before it, Start at it; this row switches on by itself.
@@ -762,6 +777,75 @@ function StudentAssessmentRecordRow({ row, FocusTarget }: { row: AssessmentRow; 
   const startLocked = waitingForSchedule && nowMs < (startAtMs as number);
   const actionLabel = isFinished ? (canRetakeRow(row) && !onPaper ? "Open Assessment" : "View Result") : onPaper ? "View Details" : isInProgress ? "Resume Assessment" : startLocked ? "View Instructions" : "Start Assessment";
   const isPrimaryAssessmentAction = actionLabel !== "View Result" && actionLabel !== "View Details";
+  return { href, isFinished, onPaper, waitingForSchedule, instructionsLocked, instructionsOpenAtMs, actionLabel, isPrimaryAssessmentAction };
+}
+
+function AssessmentActionButton({ row }: { row: AssessmentRow }) {
+  const { href, instructionsLocked, instructionsOpenAtMs, actionLabel, isPrimaryAssessmentAction } = useAssessmentAction(row);
+  if (instructionsLocked) {
+    return (
+      <span
+        className="math-role-action-button cursor-not-allowed whitespace-nowrap px-3.5 py-2 text-xs opacity-60"
+        aria-disabled="true"
+        title={`Instructions open at ${FormatAssessmentClock(new Date(instructionsOpenAtMs as number).toISOString())}`}
+      >
+        <Hourglass size={15} /> Opens {FormatAssessmentClock(new Date(instructionsOpenAtMs as number).toISOString())}
+      </span>
+    );
+  }
+  return (
+    <Link className={`${isPrimaryAssessmentAction ? "math-button-primary" : "math-role-action-button"} whitespace-nowrap px-3.5 py-2 text-xs`} href={href}>
+      <PlayCircle size={15} /> {actionLabel}
+    </Link>
+  );
+}
+
+// 2026-12-14 (Shailesh): every assessment still to do, at the top of the
+// page, so nothing assigned is ever hidden inside a closed card.
+function UpNextAssessments({ rows }: { rows: AssessmentRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <section className="math-card mp-as-next min-w-0 p-5 sm:p-6" aria-labelledby="assessments-up-next">
+      <div className="math-block-header mb-2"><CalendarClock size={14} /> Up Next</div>
+      <h2 id="assessments-up-next" className="text-2xl font-black text-slate-950 dark:text-white">
+        {rows.length === 1 ? "1 Assessment To Do" : `${rows.length} Assessments To Do`}
+      </h2>
+      <p className="math-subtitle">Assigned to you and not done yet. Each one opens at the time your teacher set.</p>
+      <ul className="mt-4 grid gap-3">
+        {rows.map((row, index) => <UpNextAssessmentItem key={String(value(row, ["assignmentId", "assessmentAssignmentId", "assessmentId", "id"], String(index)))} row={row} />)}
+      </ul>
+    </section>
+  );
+}
+
+function UpNextAssessmentItem({ row }: { row: AssessmentRow }) {
+  const { onPaper } = useAssessmentAction(row);
+  return (
+    <li className="mp-as-next-item">
+      <div className="min-w-0">
+        <p className="font-black text-slate-950 dark:text-white">{assessmentTitle(row)}</p>
+        <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">{scopeText(row) || "Level Assessment"}</p>
+        <p className="mt-2 flex flex-wrap items-center gap-1.5">
+          {row.scheduledStartAt ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+              <CalendarClock size={12} /> {onPaper ? "In class" : "Scheduled"}: {FormatAssessmentSchedule(row.scheduledStartAt)}
+            </span>
+          ) : null}
+          {onPaper ? <span className="mp-paper-tag"><FileText size={11} aria-hidden="true" /> On paper</span> : null}
+          <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-black ${statusTone(row.status)}`}>{statusDisplay(row.status)}</span>
+        </p>
+      </div>
+      <div className="mp-as-next-action">
+        <AssessmentActionButton row={row} />
+      </div>
+    </li>
+  );
+}
+
+function StudentAssessmentRecordRow({ row, FocusTarget }: { row: AssessmentRow; FocusTarget?: { Module: string; Level: string; AssignmentId: string; AssessmentId: string; AttemptId: string; Highlight: string } }) {
+  const title = assessmentTitle(row);
+  const status = statusDisplay(row.status);
+  const { isFinished, onPaper, waitingForSchedule } = useAssessmentAction(row);
   const FocusId = String(value(row, ["attemptId", "assignmentId", "assessmentAssignmentId", "assessmentId", "id"], ""));
   const IsFocused = FocusTarget ? studentAssessmentMatchesTarget(row, FocusTarget) : false;
 
@@ -791,19 +875,7 @@ function StudentAssessmentRecordRow({ row, FocusTarget }: { row: AssessmentRow; 
       <div data-label="Assigned Date" className="text-xs font-bold text-slate-500">{assignedDate(row)}</div>
       <div data-label="Completion Date" className="text-xs font-bold text-slate-500">{completionDate(row)}</div>
       <div data-label="Action" className="se-card-action flex min-w-[156px] justify-end pr-1">
-        {instructionsLocked ? (
-          <span
-            className="math-role-action-button cursor-not-allowed whitespace-nowrap px-3.5 py-2 text-xs opacity-60"
-            aria-disabled="true"
-            title={`Instructions open at ${FormatAssessmentClock(new Date(instructionsOpenAtMs as number).toISOString())}`}
-          >
-            <Hourglass size={15} /> Opens {FormatAssessmentClock(new Date(instructionsOpenAtMs as number).toISOString())}
-          </span>
-        ) : (
-          <Link className={`${isPrimaryAssessmentAction ? "math-button-primary" : "math-role-action-button"} whitespace-nowrap px-3.5 py-2 text-xs`} href={href}>
-            <PlayCircle size={15} /> {actionLabel}
-          </Link>
-        )}
+        <AssessmentActionButton row={row} />
       </div>
     </div>
   );

@@ -489,8 +489,9 @@ def ListStudentCompetitionMockAssignmentsForAttempt(db: Session, student: Studen
             CompetitionMockExam.status != "ARCHIVED",
         )
     )
-    if student.current_level_id:
-        query = query.filter(CompetitionMockExam.level_id == student.current_level_id)
+    # 2026-12-14 (Shailesh): every mock assigned to the student stays on
+    # their portal after they move level, attempted or not; an unfinished one
+    # from an earlier level is still open as extra practice.
     rows = query.order_by(CompetitionMockAssignment.assigned_at.desc()).all()
     return [_assignment_with_current_attempt_payload(db, row) for row in rows]
 
@@ -502,8 +503,6 @@ def StartCompetitionMockAttempt(db: Session, student: Student, assignment_id: st
     exam = db.get(CompetitionMockExam, assignment.mock_exam_id)
     if not exam or not exam.is_active or exam.status == "ARCHIVED":
         api_error(404, "COMPETITION_MOCK_NOT_AVAILABLE", "This mock is not available.")
-    if student.current_level_id and exam.level_id != student.current_level_id:
-        api_error(403, "WRONG_LEVEL_COMPETITION_MOCK", "This mock is not assigned for your current level.")
 
     active_attempt = (
         db.query(CompetitionMockAttempt)

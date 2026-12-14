@@ -17,7 +17,7 @@ import {
   uniquePendingConceptCount,
 } from "@/components/common/DetailWorkspaceViews";
 import { NotificationTargetBanner } from "@/components/common/NotificationTargetBanner";
-import { AssignmentCard } from "@/components/student/AssignmentCard";
+import { AssignmentCard, isLockedAssignment, opensOnLabel } from "@/components/student/AssignmentCard";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { apiErrorMessage } from "@/lib/api";
 import { getStudentAssignments, getStudentResults } from "@/lib/api/student";
@@ -33,6 +33,7 @@ import {
   BookOpenCheck,
   Brain,
   ChevronRight,
+  Lock,
 } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -246,6 +247,8 @@ function StudentPracticePageContent() {
       Assignment.status === "AUTO_SUBMITTED" ||
       Assignment.status === "COMPLETED",
   );
+  // 2026-12-14: sheets assigned for a later day, shown greyed out below.
+  const LockedAssignments = SortAssignmentsForPracticeDisplay(Assignments.filter(isLockedAssignment));
   const NeedsReattemptAssignments = Assignments.filter(
     (Assignment) => Assignment.status === "REATTEMPT_AVAILABLE",
   );
@@ -290,9 +293,10 @@ function StudentPracticePageContent() {
     },
   );
 
+  // The numbers stay about the sheets that are open; locked ones are not yet work.
   const PracticeHeroMetrics = BuildPracticeHeroMetrics(
     ResultsQuery.data ?? [],
-    Assignments,
+    Assignments.filter((Assignment) => !isLockedAssignment(Assignment)),
   );
 
   const HasLoaded = !AssignmentQuery.isLoading && !AssignmentQuery.error;
@@ -380,7 +384,13 @@ function StudentPracticePageContent() {
         ) : null}
 
         {HasLoaded && ActiveAssignments.length === 0 ? (
-          <EmptyState message="No active practice right now. Visit Progress to review your completed work and learning milestones." />
+          <EmptyState
+            message={
+              LockedAssignments.length
+                ? `No practice open right now. Your next sheet ${opensOnLabel(LockedAssignments[0].availableFrom).replace(/^Opens/, "opens")}.`
+                : "No active practice right now. Visit Progress to review your completed work and learning milestones."
+            }
+          />
         ) : null}
 
         {HasLoaded && TargetAssignment ? (
@@ -416,6 +426,29 @@ function StudentPracticePageContent() {
                 </div>
               );
             })}
+          </section>
+        ) : null}
+
+        {HasLoaded && LockedAssignments.length > 0 ? (
+          <section className="space-y-4" aria-labelledby="practice-coming-up">
+            <div>
+              <div className="math-block-header mb-2">
+                <Lock size={14} /> Coming Up
+              </div>
+              <h2 id="practice-coming-up" className="mt-2 text-2xl font-black tracking-tight text-slate-950 dark:text-white">
+                Scheduled Sheets
+              </h2>
+              <p className="math-subtitle">
+                These sheets are assigned to you. Each one opens on its day.
+              </p>
+            </div>
+            <div className="grid gap-5 xl:grid-cols-2">
+              {LockedAssignments.map((Assignment) => (
+                <div key={Assignment.assignmentId} className="h-full rounded-[30px]">
+                  <AssignmentCard assignment={Assignment} />
+                </div>
+              ))}
+            </div>
           </section>
         ) : null}
       </main>
