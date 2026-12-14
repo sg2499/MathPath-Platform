@@ -2,7 +2,8 @@
 
 // Number Quest (the client's G2, G3), rebuilt from the pack's
 // Play_Number_Quest.html: find 1 to 50 in order on a slowly turning board in
-// one minute. The board's places, turning speed and hit size are the pack's;
+// two minutes (the pack's one minute, lengthened 14 Dec 2026). The board's
+// places, turning speed and hit size are the pack's;
 // the server shuffles which number sits where for each run and checks every
 // tap against its own clock. Optional and unlimited; the first run and the
 // best run are kept for the student and their teacher. No ranking.
@@ -23,6 +24,7 @@ import {
   type NumberQuestTap,
 } from "@/lib/api/numberQuest";
 import { LoadBrainSmartEngine, ServerOffsetMs, type BrainSmartEngine } from "@/lib/brainSmart/engine";
+import { RoundLength } from "@/lib/brainSmartTime";
 import { PlayerFrame } from "@/components/brainSmart/BrainSmartPlayer";
 
 type Flash = { x: number; y: number; at: number; good: boolean };
@@ -69,7 +71,7 @@ function Draw(Ctx: CanvasRenderingContext2D, Board: NumberQuestBoard, HuntMs: nu
   Ctx.font = "700 22px 'Open Sans', sans-serif";
   Ctx.fillText("NUMBER QUEST", 226, 106);
 
-  // The minute.
+  // The clock.
   const Ready = HuntMs < 0;
   const Over = HuntMs >= Board.huntMs || Found >= Board.lastNumber;
   const Left = Ready ? Board.huntMs : Math.max(0, Board.huntMs - HuntMs);
@@ -84,7 +86,7 @@ function Draw(Ctx: CanvasRenderingContext2D, Board: NumberQuestBoard, HuntMs: nu
   Ctx.fillStyle = "#ffffff";
   Ctx.font = "800 38px 'Open Sans', sans-serif";
   const Seconds = Math.ceil(Left / 1000);
-  Ctx.fillText(Seconds >= 60 ? "01:00" : `00:${String(Seconds).padStart(2, "0")}`, W - 62, 198);
+  Ctx.fillText(`${String(Math.floor(Seconds / 60)).padStart(2, "0")}:${String(Seconds % 60).padStart(2, "0")}`, W - 62, 198);
   Ctx.fillStyle = "rgba(255,255,255,0.14)";
   RoundRect(Ctx, 62, 214, W - 124, 10, 5);
   Ctx.fill();
@@ -269,7 +271,7 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
               <img src="/brain-smart/mathpath-logo.png" alt="MathPath" className="mp-bs-cover-logo" />
               <p className="mp-bs-eyebrow"><Sparkles size={14} aria-hidden="true" /> MathPath Brain Smart</p>
               <h1 className="mp-bs-cover-title">{Overview.title}</h1>
-              <p className="mp-bs-skill">1 to {Overview.lastNumber} in {Overview.seconds} seconds</p>
+              <p className="mp-bs-skill">1 to {Overview.lastNumber} in {RoundLength(Overview.seconds, true)}</p>
             </div>
           )}
         </>
@@ -281,7 +283,7 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
         <>
           <p className="mp-bs-intro">{Overview.instruction}</p>
           <ul className="mp-bs-rules">
-            <li><Clock3 size={15} aria-hidden="true" /> One minute. The board turns slowly.</li>
+            <li><Clock3 size={15} aria-hidden="true" /> {RoundLength(Overview.seconds, true).replace(/^./, (C) => C.toUpperCase())}. The board turns slowly.</li>
             <li><Sparkles size={15} aria-hidden="true" /> A bonus game: play as often as you like. It never changes your marks.</li>
           </ul>
         </>

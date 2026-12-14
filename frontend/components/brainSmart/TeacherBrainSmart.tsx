@@ -50,6 +50,7 @@ import {
   type TeacherBrainSmartStudent,
 } from "@/lib/api/brainSmartTeacher";
 import { Plural } from "@/lib/plural";
+import { RoundLength } from "@/lib/brainSmartTime";
 
 const KEY = ["teacher", "brain-smart"] as const;
 
@@ -210,7 +211,7 @@ function RoundLine({ Round, OnOpen }: { Round: TeacherBrainSmartRound; OnOpen: (
       <span className="te-bs-dps">DPS {Round.dpsNumber}</span>
       <span className="min-w-0">
         <span className="te-bs-name block">{Locked ? (Round.dpsTitle || `DPS ${Round.dpsNumber}`) : Round.title}</span>
-        <span className="te-bs-sub">{Locked ? "Unlocks when the DPS is submitted" : `${Round.skill || "Brain Smart"} · about ${Round.durationSeconds} s`}</span>
+        <span className="te-bs-sub">{Locked ? "Unlocks when the DPS is submitted" : `${Round.skill || "Brain Smart"} · ${RoundLength(Round.durationSeconds)}`}</span>
       </span>
       <span className="te-bs-round-status">
         {Locked ? <span className="te-bs-chip is-mute"><Lock size={12} aria-hidden="true" /> Locked</span> : <StatusChip status={Round.status} finishReason={Round.finishReason} />}
@@ -297,7 +298,7 @@ function StudentView({ StudentId, OnBack }: { StudentId: string; OnBack: () => v
                   <div className="min-w-0">
                     <p className="math-block-header"><Target size={14} />Bonus Game</p>
                     <h2 className="te-section-title mt-1">Number Quest</h2>
-                    <p className="te-section-note">1 to 50 in order in one minute. First try and personal best; no ranking.</p>
+                    <p className="te-section-note">1 to 50 in order in two minutes. First try and personal best; no ranking.</p>
                   </div>
                 </header>
                 <ul className="te-bs-rounds">

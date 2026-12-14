@@ -27,6 +27,7 @@ import {
 } from "@/lib/api/brainSmart";
 import { LoadBrainSmartEngine, ServerOffsetMs, type BrainSmartEngine } from "@/lib/brainSmart/engine";
 import { checkBrainSmartPreview, type BrainSmartPreview } from "@/lib/api/brainSmartAdmin";
+import { RoundLength } from "@/lib/brainSmartTime";
 import { AnswerControls, AnswerText } from "@/components/brainSmart/AnswerControls";
 
 type StageName = "intro" | "playing" | "finishing" | "result";
@@ -248,7 +249,7 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview, AfterAttemptId = 
           {Data.intro ? <p className="mp-bs-intro">{Data.intro}</p> : null}
           {Data.spokenIntro ? <HearIt Text={Data.spokenIntro} /> : null}
           <ul className="mp-bs-rules">
-            <li><Clock3 size={15} aria-hidden="true" /> About {Data.durationSeconds} seconds, with no pause.</li>
+            <li><Clock3 size={15} aria-hidden="true" /> {RoundLength(Data.durationSeconds, true)}, with no pause.</li>
             <li><Sparkles size={15} aria-hidden="true" /> Watch first. Your answer buttons appear when it says Answer.</li>
           </ul>
           {Interrupted && Data.status !== "DONE" ? (

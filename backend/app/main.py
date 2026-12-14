@@ -461,6 +461,17 @@ def _EnsureSchema():
         ensure_brain_smart_content(_Db)
     finally:
         _Db.close()
+    # 2026-12-14 (Brain Smart): every activity runs two minutes, the extra
+    # time all given to answering; items and students' frozen activities
+    # already made are lengthened once (nothing to do on later starts).
+    from app.services.brain_smart.timing import ensure_two_minute_rounds
+    _Db = SessionLocal()
+    try:
+        ensure_two_minute_rounds(_Db)
+    except Exception:  # noqa: BLE001 -- never stop the boot; new rounds are fitted on Start
+        _Db.rollback()
+    finally:
+        _Db.close()
 
 
 @app.on_event("startup")

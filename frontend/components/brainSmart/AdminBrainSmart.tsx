@@ -76,6 +76,7 @@ import {
 } from "@/lib/api/brainSmartAdmin";
 import { saveBlob } from "@/lib/api/payments";
 import { Plural } from "@/lib/plural";
+import { RoundLength } from "@/lib/brainSmartTime";
 
 type Tab = "results" | "levels" | "review" | "preview" | "videos" | "versions";
 const TABS: Tab[] = ["results", "levels", "review", "preview", "videos", "versions"];
@@ -656,7 +657,7 @@ function ReviewItem({ Item, Busy, OnApprove, OnPending, OnVoid, OnCorrect, OnPre
       <ul className="ad-bs-facts" aria-label="About this activity">
         <li>{FormatText(Item.format)}</li>
         <li>{Kinds}</li>
-        <li><Clock3 size={12} aria-hidden="true" /> {Item.durationSeconds} s · {Item.answerSeconds} s to answer</li>
+        <li><Clock3 size={12} aria-hidden="true" /> {RoundLength(Item.durationSeconds)} · {RoundLength(Item.answerSeconds)} to answer</li>
         <li>{Plural(Item.maxPoints, "point")}</li>
       </ul>
       {Item.intro ? <p className="ad-bs-item-intro">{Item.intro}</p> : null}

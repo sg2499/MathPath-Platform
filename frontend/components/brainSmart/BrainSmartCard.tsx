@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Brain, CheckCircle2, ChevronRight, Clock3, RotateCcw } from "lucide-react";
 import { getBrainSmartCardAfterAttempt } from "@/lib/api/brainSmart";
+import { RoundLength } from "@/lib/brainSmartTime";
 
 export function BrainSmartCard({ AttemptId }: { AttemptId: string }) {
   const Query = useQuery({
@@ -27,7 +28,7 @@ export function BrainSmartCard({ AttemptId }: { AttemptId: string }) {
         <h2 id={`bs-card-${Card.assignmentId}`} className="mp-bs-card-title">{Card.title}</h2>
         <p className="mp-bs-card-meta">
           {Card.skill ? <span>{Card.skill}</span> : null}
-          <span><Clock3 size={13} aria-hidden="true" /> About {Card.durationSeconds} s</span>
+          <span><Clock3 size={13} aria-hidden="true" /> {RoundLength(Card.durationSeconds)}</span>
           {Done ? <span className="mp-bs-card-done"><CheckCircle2 size={13} aria-hidden="true" /> {Card.points} / {Card.maxPoints}</span> : null}
         </p>
       </div>

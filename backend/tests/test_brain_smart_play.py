@@ -54,7 +54,7 @@ def _Wrong(Key):
 def test_card_and_lesson_list(db, world):
     Card = world["card"]
     assert Card["available"] and Card["status"] == "READY" and Card["sheet"] == 2
-    assert Card["title"] and Card["skill"] and 20 <= Card["durationSeconds"] <= 41
+    assert Card["title"] and Card["skill"] and Card["durationSeconds"] == 120  # every activity runs two minutes
     Lessons = play.LessonRounds(db, world["asha"])
     assert len(Lessons) == 1
     Lesson = Lessons[0]

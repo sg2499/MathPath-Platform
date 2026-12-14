@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import api_error
 from app.models import DPS, Lesson, Level, Student
 from app.models.brain_smart import BrainSmartAssignment, BrainSmartAttempt, BrainSmartItem
-from app.services.brain_smart import assignments, content, grading, levels, settings
+from app.services.brain_smart import assignments, content, grading, levels, settings, timing
 
 SCORED = "SCORED"
 PRACTICE = "PRACTICE"
@@ -343,6 +343,9 @@ def _RoundPayload(Assignment: BrainSmartAssignment, Attempt: BrainSmartAttempt, 
 
 
 def _NewAttempt(Assignment: BrainSmartAssignment, StudentItem: Student, Kind: str, At: datetime, Replaces: str | None = None) -> BrainSmartAttempt:
+    # A frozen activity left short because a round was open at startup gets
+    # its two minutes now, before the new round's times are set.
+    timing.FitAssignment(Assignment)
     Starts = At + timedelta(milliseconds=LEAD_MS)
     return BrainSmartAttempt(
         assignment_id=Assignment.id,
