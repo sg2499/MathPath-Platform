@@ -205,16 +205,17 @@ function StudentList({ OnOpen }: { OnOpen: (Id: string) => void }) {
 // ---------- one student --------------------------------------------------------------
 
 function RoundLine({ Round, OnOpen }: { Round: TeacherBrainSmartRound; OnOpen: () => void }) {
-  const Locked = Round.status === "LOCKED";
+  const Before = Round.status === "BEFORE_START";
+  const Locked = Round.status === "LOCKED" || Before;
   return (
-    <li className={`te-bs-round ${Round.needsLook ? "is-look" : ""}`}>
+    <li className={`te-bs-round ${Round.needsLook ? "is-look" : ""} ${Before ? "is-before" : ""}`}>
       <span className="te-bs-dps">DPS {Round.dpsNumber}</span>
       <span className="min-w-0">
         <span className="te-bs-name block">{Locked ? (Round.dpsTitle || `DPS ${Round.dpsNumber}`) : Round.title}</span>
-        <span className="te-bs-sub">{Locked ? "Unlocks when the DPS is submitted" : `${Round.skill || "Brain Smart"} · ${RoundLength(Round.durationSeconds)}`}</span>
+        <span className="te-bs-sub">{Before ? "Done before Brain Smart started" : Locked ? "Unlocks when the DPS is submitted" : `${Round.skill || "Brain Smart"} · ${RoundLength(Round.durationSeconds)}`}</span>
       </span>
       <span className="te-bs-round-status">
-        {Locked ? <span className="te-bs-chip is-mute"><Lock size={12} aria-hidden="true" /> Locked</span> : <StatusChip status={Round.status} finishReason={Round.finishReason} />}
+        {Before ? <span className="te-bs-chip is-mute">No activity</span> : Locked ? <span className="te-bs-chip is-mute"><Lock size={12} aria-hidden="true" /> Locked</span> : <StatusChip status={Round.status} finishReason={Round.finishReason} />}
         {Round.status === "DONE" ? <span className="te-bs-sub">{IndiaTime(Round.completedAt)}</span> : null}
       </span>
       <span className="te-bs-round-score">
@@ -237,7 +238,7 @@ function StudentView({ StudentId, OnBack }: { StudentId: string; OnBack: () => v
   const [Open, SetOpen] = useState<string | null>(null);
   const Data = Detail.data;
   const Totals = useMemo(() => {
-    const Rounds = (Data?.lessons ?? []).flatMap((Lesson) => Lesson.rounds.filter((Round) => Round.status !== "LOCKED"));
+    const Rounds = (Data?.lessons ?? []).flatMap((Lesson) => Lesson.rounds.filter((Round) => Round.status !== "LOCKED" && Round.status !== "BEFORE_START"));
     const Done = Rounds.filter((Round) => Round.status === "DONE");
     return {
       unlocked: Rounds.length,

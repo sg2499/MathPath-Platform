@@ -13883,6 +13883,10 @@ a.mp-bs-round:hover { border-color: var(--bs-pink); }
    (.bs-rv-*) and the video library (.bs-vid-*). The shared pieces take the
    page's own colours: the teacher's --te-* tokens, else the admin's --ad-*. */
 .mp-bs-round-withdrawn { background: #9aa0b8; text-decoration: line-through; }
+/* A DPS done before Brain Smart was switched on (15 Dec 2026): no activity. */
+.mp-bs-round-before_start { background: transparent; color: var(--bs-muted); border: 1.5px dashed var(--bs-line); }
+.mp-bs-round.is-before { opacity: 0.6; background: transparent; border: 1px dashed var(--bs-line); }
+.te-bs-round.is-before { opacity: 0.6; }
 .mp-bs-hear {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 7px 14px; border-radius: 999px;
   border: 1px solid var(--bs-line); background: var(--bs-soft); color: var(--bs-ink); font-size: 0.85rem; font-weight: 900; cursor: pointer;

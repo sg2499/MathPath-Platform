@@ -169,9 +169,9 @@ function RoundRow({ Round }: { Round: BrainSmartRound }) {
     <>
       <span className={`mp-bs-round-no mp-bs-round-${Status.toLowerCase()}`}>{Round.sheet}</span>
       <span className="min-w-0 flex-1">
-        <span className="mp-bs-round-title">{Status === "LOCKED" ? `After DPS ${Round.dpsNumber}` : Round.title}</span>
+        <span className="mp-bs-round-title">{Status === "LOCKED" || Status === "BEFORE_START" ? `After DPS ${Round.dpsNumber}` : Round.title}</span>
         <span className="mp-bs-round-meta">
-          {Status === "LOCKED" ? "Finish the DPS to unlock" : Status === "WITHDRAWN" ? "MathPath took this activity out. It doesn't count." : Round.skill}
+          {Status === "LOCKED" ? "Finish the DPS to unlock" : Status === "BEFORE_START" ? "Done before Brain Smart started" : Status === "WITHDRAWN" ? "MathPath took this activity out. It doesn't count." : Round.skill}
           {Round.practiceCount ? ` · ${Round.practiceCount} practice ${Round.practiceCount === 1 ? "round" : "rounds"}` : ""}
         </span>
       </span>
@@ -187,10 +187,10 @@ function RoundRow({ Round }: { Round: BrainSmartRound }) {
   );
   return (
     <li>
-      {Round.assignmentId && Status !== "LOCKED" && Status !== "WITHDRAWN" ? (
+      {Round.assignmentId && Status !== "LOCKED" && Status !== "BEFORE_START" && Status !== "WITHDRAWN" ? (
         <Link href={`/student/brain-smart/${Round.assignmentId}`} className="mp-bs-round">{Body}</Link>
       ) : (
-        <div className="mp-bs-round is-static">{Body}</div>
+        <div className={`mp-bs-round is-static ${Status === "BEFORE_START" ? "is-before" : ""}`}>{Body}</div>
       )}
     </li>
   );
