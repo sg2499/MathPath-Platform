@@ -117,6 +117,9 @@ class BrainSmartSetting(Base):
     enabled = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     extra_watch_ms = Column(Integer, nullable=False, default=0, server_default="0")
     extra_answer_ms = Column(Integer, nullable=False, default=0, server_default="0")
+    # When this switch was last turned on (cleared when off). Only a DPS first
+    # submitted at or after it gets an activity (Shailesh, 15 Dec 2026).
+    enabled_at = Column(DateTime(timezone=True), nullable=True)
     updated_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     __table_args__ = (UniqueConstraint("level_id", "centre_id", name="uq_brain_smart_setting"),)
