@@ -62,6 +62,36 @@ def Library() -> dict[str, Any]:
     return {"available": bool(Data["clips"]), "bands": Bands, "numberQuest": Data["quest"] is not None, "count": len(Data["clips"])}
 
 
+def Titled(Db, Data: dict[str, Any]) -> dict[str, Any]:
+    """The library with each clip's activity title and skill, from the newest
+    content version whose activity in that slot matches the clip's format, so
+    staff see "Firefly Hunt" rather than a file name. A clip whose slot now
+    holds another activity keeps no title (the page falls back to its format)."""
+    from app.models.brain_smart import BrainSmartItem
+    from app.services.brain_smart.content import VersionOrder
+
+    Clips = [Item for Items in Data.get("bands", {}).values() for Item in Items]
+    if not Clips:
+        return Data
+    Lessons = sorted({Item["lesson"] for Item in Clips})
+    Rows = (
+        Db.query(BrainSmartItem.band, BrainSmartItem.lesson_number, BrainSmartItem.sheet, BrainSmartItem.format, BrainSmartItem.title, BrainSmartItem.skill, BrainSmartItem.version)
+        .filter(BrainSmartItem.lesson_number.in_(Lessons))
+        .all()
+    )
+    Newest: dict[tuple, Any] = {}
+    for Row in Rows:
+        Key = (Row.band, Row.lesson_number, Row.sheet, (Row.format or "").replace("_", "-"))
+        if Key not in Newest or VersionOrder(Row.version) > VersionOrder(Newest[Key].version):
+            Newest[Key] = Row
+    for Band, Items in Data["bands"].items():
+        for Item in Items:
+            Row = Newest.get((Band, Item["lesson"], Item["sheet"], Item["format"]))
+            Item["title"] = Row.title if Row else None
+            Item["skill"] = Row.skill if Row else None
+    return Data
+
+
 def Clip(Band: str, Lesson: int, Sheet: int) -> Path | None:
     return Index()["clips"].get((str(Band), int(Lesson), int(Sheet)))
 

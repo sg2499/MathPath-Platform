@@ -2410,3 +2410,14 @@ html.mp-teacher .te-bs-round.te-bs-quest { grid-template-columns: auto repeat(3,
    takes the teacher colours here */
 html.mp-teacher .bs-rv-foot .math-button-primary { background: var(--te-action) !important; box-shadow: var(--te-action-shadow) !important; color: #fff !important; }
 html.mp-teacher .bs-rv-foot .math-button-primary:hover:not(:disabled) { background: var(--te-action-hover) !important; }
+
+/* ---------- brain smart, 2026-12-14: section heading and toolbar ---------------- */
+html.mp-teacher .te-bs-section-head { display: grid; gap: 0.3rem; max-width: 80ch; margin-bottom: 1.1rem; }
+html.mp-teacher .te-bs-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; align-items: center; }
+@media (min-width: 640px) { html.mp-teacher .te-bs-toolbar { grid-template-columns: minmax(0, 1fr) 180px; } }
+@media (min-width: 1100px) { html.mp-teacher .te-bs-toolbar { grid-template-columns: minmax(0, 1fr) 180px auto; } }
+html.mp-teacher .te-bs-filters { display: flex; gap: 0.5rem; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+html.mp-teacher .te-bs-filters::-webkit-scrollbar { display: none; }
+@media (max-width: 639px) { html.mp-teacher .te-bs-filters { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; } }
+html.mp-teacher .te-bs-filters > button { flex-shrink: 0; white-space: nowrap; }
+@media (min-width: 640px) and (max-width: 1099px) { html.mp-teacher .te-bs-filters { grid-column: 1 / -1; } }

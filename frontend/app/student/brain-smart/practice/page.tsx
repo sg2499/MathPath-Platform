@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, BookOpenCheck } from "lucide-react";
 import { AppShell } from "@/components/common/AppShell";
+import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { PracticeLibrary } from "@/components/brainSmart/PracticeLibrary";
@@ -17,20 +18,18 @@ export default function StudentBrainSmartPracticePage() {
   const Query = useQuery({ queryKey: ["brain-smart-practice"], queryFn: getPracticeLibrary, enabled: Ready });
   if (!Ready) return null;
   return (
-    <AppShell title="Practice library">
+    <AppShell title="Practice Library">
       <main className="w-full space-y-5">
         <section className="math-hero">
           <div className="math-block-header"><BookOpenCheck size={14} /> MathPath Brain Smart</div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-950 dark:text-white sm:text-4xl">Practice library</h1>
+          <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-950 dark:text-white sm:text-4xl">Practice Library</h1>
           <p className="math-subtitle">A to Z and science questions for your level. There&apos;s no clock and no score, and it doesn&apos;t change your Brain Smart points.</p>
           <Link href="/student/brain-smart" className="math-button-secondary mt-4 inline-flex"><ArrowLeft size={16} /> Brain Smart</Link>
         </section>
         {Query.isLoading ? <LoadingState label="Loading the practice library…" /> : null}
         {Query.error ? <ErrorState message={apiErrorMessage(Query.error)} /> : null}
         {Query.data && !Query.data.available ? (
-          <section className="math-card p-6">
-            <p className="text-base font-semibold text-slate-700 dark:text-slate-200">The practice library for your level isn&apos;t ready yet. Check back soon.</p>
-          </section>
+          <EmptyState title="Not Ready Yet" message="The practice library for your level isn't ready yet. Check back soon." />
         ) : null}
         {Query.data?.available ? <PracticeLibrary Data={Query.data} /> : null}
       </main>

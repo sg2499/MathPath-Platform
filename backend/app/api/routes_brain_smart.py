@@ -262,8 +262,8 @@ def _Video(Path_):
 
 
 @staff_router.get("/videos")
-def staff_brain_smart_videos(user: User = Depends(staff_dep)):
-    return videos.Library()
+def staff_brain_smart_videos(db: Session = Depends(get_db), user: User = Depends(staff_dep)):
+    return videos.Titled(db, videos.Library())
 
 
 @staff_router.get("/videos/number-quest")

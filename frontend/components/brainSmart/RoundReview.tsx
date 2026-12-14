@@ -16,6 +16,7 @@ import { VideoClip, useBrainSmartVideos } from "@/components/brainSmart/VideoLib
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { PaymentsDialog } from "@/components/payments/PaymentsUi";
+import { formatMathPathDate, formatMathPathDateTimeCompact } from "@/lib/date";
 import { apiErrorMessage } from "@/lib/api";
 import type { BrainSmartStatus } from "@/lib/api/brainSmart";
 import { HasVideo } from "@/lib/api/brainSmartStaff";
@@ -31,9 +32,11 @@ export const STATUS_TEXT: Record<BrainSmartStatus, string> = {
   WITHDRAWN: "Withdrawn",
 };
 
+// The platform's own date forms: "11 Dec, 2:17 PM" (the year only when it is
+// not this year), or "11 Dec 2026" without the time.
 export function IndiaTime(Iso: string | null | undefined, WithTime = true) {
   if (!Iso) return "";
-  return new Date(Iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", ...(WithTime ? { hour: "numeric", minute: "2-digit" } : {}) });
+  return WithTime ? formatMathPathDateTimeCompact(Iso) : formatMathPathDate(Iso);
 }
 
 export const Score = (Points: number | null | undefined, Max: number) => `${Number(Points ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })} / ${Max}`;

@@ -8,7 +8,11 @@
    of its maximum, the date (India time), and the child's answers with the
    right ones and the explanation. E2: reset a round with a reason; the old
    attempt is kept, marked void and recorded. No notifications (E3).
-   Styles: the "brain smart" block in app/teacher/teacher-elevate.css. */
+   Styles: the "brain smart" block in app/teacher/teacher-elevate.css.
+
+   2026-12-14: each view opens with the teacher pages' section heading
+   (eyebrow, title, one line); the filters sit in one toolbar; the video
+   library opens each recording full screen. */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -153,25 +157,32 @@ function StudentList({ OnOpen }: { OnOpen: (Id: string) => void }) {
             </button>
           ))}
         </div>
+        <div className="te-bs-section-head">
+          <p className="math-block-header">{View === "videos" ? <Film size={14} /> : <UsersRound size={14} />}{View === "videos" ? "Video Library" : "Your Students"}</p>
+          <h2 className="te-section-title">{View === "videos" ? "The Pack's Recordings" : "Rounds And First Scores"}</h2>
+          <p className="te-section-note">{View === "videos"
+            ? "One recording for each activity of Lessons 1 to 4 at every content level, and Number Quest. Each opens full screen. Students never see these."
+            : "Each DPS a student submits unlocks its activity. Open a student to see every round, their answers and the right ones."}</p>
+        </div>
         {View === "videos" ? <VideoLibrary /> : (
         <div className="grid gap-4">
           {Students.data && !Totals.on && !Totals.done ? (
             <p className="te-bs-notice"><Brain size={16} aria-hidden="true" /> Brain Smart isn&apos;t switched on for your students&apos; levels yet. Once it is, each DPS they submit unlocks its activity here.</p>
           ) : null}
-          <div className="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+          <div className="te-bs-toolbar">
+            <div className="relative te-bs-toolbar-search">
+              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input className="math-input pl-11" value={Q} onChange={(Event) => SetQ(Event.target.value)} placeholder="Search by name or student ID" aria-label="Search students" />
             </div>
-            <select className="math-select" value={LevelCode} onChange={(Event) => SetLevelCode(Event.target.value)} aria-label="Filter by level">
+            <select className="math-select te-bs-toolbar-level" value={LevelCode} onChange={(Event) => SetLevelCode(Event.target.value)} aria-label="Filter by level">
               <option value="ALL">All Levels</option>
               {Levels.map((Code) => <option key={Code} value={Code}>{Code}</option>)}
             </select>
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
-            {([["all", "All Students"], ["played", "Have Played"], ["look", `Stopped Early${Totals.look ? ` (${Totals.look})` : ""}`]] as const).map(([Key, Label]) => (
-              <button key={Key} type="button" aria-pressed={Show === Key} className={`te-bs-filter ${Show === Key ? "is-on" : ""}`} onClick={() => SetShow(Key)}>{Label}</button>
-            ))}
+            <div className="te-bs-filters" role="group" aria-label="Show">
+              {([["all", "All Students"], ["played", "Have Played"], ["look", `Stopped Early${Totals.look ? ` (${Totals.look})` : ""}`]] as const).map(([Key, Label]) => (
+                <button key={Key} type="button" aria-pressed={Show === Key} className={`te-bs-filter ${Show === Key ? "is-on" : ""}`} onClick={() => SetShow(Key)}>{Label}</button>
+              ))}
+            </div>
           </div>
           {Students.isLoading ? <LoadingState label="Loading" /> : Students.error ? <ErrorState message={apiErrorMessage(Students.error)} /> : Shown.length ? (
             <>
@@ -265,8 +276,8 @@ function StudentView({ StudentId, OnBack }: { StudentId: string; OnBack: () => v
               <article key={Lesson.lessonId} className="te-bs-lesson math-card">
                 <header className="te-bs-lesson-head">
                   <div className="min-w-0">
-                    <h2 className="te-bs-h2">{Lesson.levelCode} · Lesson {Lesson.lessonNumber}</h2>
-                    <p className="te-bs-sub">{Lesson.lessonTitle}</p>
+                    <p className="math-block-header"><Brain size={14} />{Lesson.levelCode} · Lesson {Lesson.lessonNumber}</p>
+                    <h2 className="te-section-title mt-1">{Lesson.lessonTitle || `Lesson ${Lesson.lessonNumber}`}</h2>
                   </div>
                   <span className="te-bs-lesson-total">
                     {Lesson.star ? <Star size={16} className="te-bs-star" aria-label="Every round done" /> : null}
@@ -284,8 +295,9 @@ function StudentView({ StudentId, OnBack }: { StudentId: string; OnBack: () => v
               <article className="te-bs-lesson math-card">
                 <header className="te-bs-lesson-head">
                   <div className="min-w-0">
-                    <h2 className="te-bs-h2 inline-flex items-center gap-2"><Target size={18} aria-hidden="true" /> Number Quest</h2>
-                    <p className="te-bs-sub">The bonus game: 1 to 50 in order in one minute. First try and personal best; no ranking.</p>
+                    <p className="math-block-header"><Target size={14} />Bonus Game</p>
+                    <h2 className="te-section-title mt-1">Number Quest</h2>
+                    <p className="te-section-note">1 to 50 in order in one minute. First try and personal best; no ranking.</p>
                   </div>
                 </header>
                 <ul className="te-bs-rounds">

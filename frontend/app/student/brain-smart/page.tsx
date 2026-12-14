@@ -4,10 +4,15 @@
 // shows its rounds as Locked (finish the DPS first), Ready, Done (with its
 // points) or Start Again, the lesson's total against the real maximum
 // points, and a star once every round of the lesson is done.
+//
+// 2026-12-14: laid out like Assigned Practice: the hero with its tiles, the
+// two extras (Number Quest and the practice library) side by side, then a
+// section heading and the lessons.
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Ban, BookOpenCheck, Brain, CheckCircle2, ChevronRight, Lock, PauseCircle, RotateCcw, Star, Target, Trophy } from "lucide-react";
+import type { ReactNode } from "react";
+import { Ban, BookOpenCheck, Brain, CheckCircle2, ChevronRight, Lock, PauseCircle, PlayCircle, RotateCcw, Sparkles, Star, Target, Trophy } from "lucide-react";
 import { AppShell } from "@/components/common/AppShell";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -25,8 +30,14 @@ export default function StudentBrainSmartPage() {
   const Practice = useQuery({ queryKey: ["brain-smart-practice"], queryFn: getPracticeLibrary, enabled: Ready });
   if (!Ready) return null;
   const Lessons = Query.data || [];
+  const Rounds = Lessons.flatMap((L) => L.rounds);
   const Done = Lessons.reduce((Sum, L) => Sum + L.done, 0);
   const Stars = Lessons.filter((L) => L.star).length;
+  const Points = Lessons.reduce((Sum, L) => Sum + Number(L.points || 0), 0);
+  const MaxPoints = Lessons.reduce((Sum, L) => Sum + (L.done ? Number(L.maxPoints || 0) : 0), 0);
+  const ReadyCount = Rounds.filter((R) => R.status === "READY" || R.status === "INTERRUPTED" || R.status === "IN_PROGRESS").length;
+  const ShowQuest = Boolean(Quest.data && (Quest.data.available || Quest.data.reason === "LOCKED"));
+  const ShowPractice = Boolean(Practice.data?.available);
   return (
     <AppShell title="Brain Smart">
       <main className="w-full space-y-5">
@@ -37,15 +48,21 @@ export default function StudentBrainSmartPage() {
             A short timed challenge after each DPS: attention, memory, reasoning and general knowledge. It is optional and does not change your DPS marks.
           </p>
           {Lessons.length ? (
-            <p className="mp-bs-summary">
-              <span><CheckCircle2 size={15} aria-hidden="true" /> {Done} rounds done</span>
-              <span><Star size={15} aria-hidden="true" /> {Stars} {Stars === 1 ? "lesson" : "lessons"} complete</span>
-            </p>
+            <div className="mp-bs-metrics">
+              <Metric Icon={<CheckCircle2 size={18} />} Label="Rounds Done" Value={Done} />
+              <Metric Icon={<Sparkles size={18} />} Label="First Scores" Value={MaxPoints ? `${Points} / ${MaxPoints}` : "—"} />
+              <Metric Icon={<Star size={18} />} Label="Lessons Complete" Value={Stars} />
+              <Metric Icon={<PlayCircle size={18} />} Label="Ready To Play" Value={ReadyCount} />
+            </div>
           ) : null}
         </section>
 
-        {Quest.data && (Quest.data.available || Quest.data.reason === "LOCKED") ? <QuestCard Data={Quest.data} /> : null}
-        {Practice.data?.available ? <PracticeCard Data={Practice.data} /> : null}
+        {ShowQuest || ShowPractice ? (
+          <div className={`mp-bs-extras ${ShowQuest && ShowPractice ? "is-pair" : ""}`}>
+            {ShowQuest && Quest.data ? <QuestCard Data={Quest.data} /> : null}
+            {ShowPractice && Practice.data ? <PracticeCard Data={Practice.data} /> : null}
+          </div>
+        ) : null}
 
         {Query.isLoading ? <LoadingState label="Loading Brain Smart…" /> : null}
         {Query.error ? <ErrorState message={apiErrorMessage(Query.error)} /> : null}
@@ -53,11 +70,29 @@ export default function StudentBrainSmartPage() {
           <EmptyState message="Finish a DPS and its Brain Smart round appears here." />
         ) : null}
 
-        <div className="grid gap-4 xl:grid-cols-2">
+        {Lessons.length ? (
+          <section className="mp-bs-section-head">
+            <div className="math-block-header"><Brain size={14} /> Brain Smart Rounds</div>
+            <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950 dark:text-white">Your Rounds</h2>
+            <p className="math-subtitle">Each DPS you finish unlocks its round. Your first try is your score; playing again is practice.</p>
+          </section>
+        ) : null}
+
+        <div className="mp-bs-lessons">
           {Lessons.map((Lesson) => <LessonCard key={Lesson.lessonId} Lesson={Lesson} />)}
         </div>
       </main>
     </AppShell>
+  );
+}
+
+function Metric({ Icon, Label, Value }: { Icon: ReactNode; Label: string; Value: string | number }) {
+  return (
+    <div className="math-student-metric-card relative overflow-hidden">
+      <div className="math-student-icon-chip relative z-10">{Icon}</div>
+      <p className="relative z-10 mt-3 text-xs font-black uppercase tracking-[0.16em] text-slate-800 dark:text-slate-100">{Label}</p>
+      <p className="relative z-10 mt-1 text-3xl font-black text-slate-950 dark:text-white">{Value}</p>
+    </div>
   );
 }
 

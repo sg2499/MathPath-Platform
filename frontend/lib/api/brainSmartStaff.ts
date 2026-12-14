@@ -4,11 +4,13 @@ import { api } from "@/lib/api";
 // teachers only (the client's G1). Fetched as files through the API, so the
 // sign-in goes with them; they are never linked for students.
 
+export type BrainSmartVideoClip = { lesson: number; sheet: number; format: string; bytes: number; title?: string | null; skill?: string | null };
+
 export type BrainSmartVideoLibrary = {
   available: boolean;
   count: number;
   numberQuest: boolean;
-  bands: Record<string, { lesson: number; sheet: number; format: string; bytes: number }[]>;
+  bands: Record<string, BrainSmartVideoClip[]>;
 };
 
 export async function getBrainSmartVideos(): Promise<BrainSmartVideoLibrary> {

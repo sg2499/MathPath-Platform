@@ -158,7 +158,7 @@ function TextField({ Field, Value, Active, OnChange }: { Field: BrainSmartField;
         autoCorrect="off"
         spellCheck={false}
         enterKeyHint="done"
-        placeholder={Start ? `Type the whole word (starts with ${Start})` : "Type your answer"}
+        placeholder={Start ? `Starts with ${Start}…` : "Type your answer"}
         aria-label={Start ? `${Field.prompt} (starts with ${Start})` : Field.prompt}
         onKeyDown={(Event) => { if (Event.key === "Enter") Event.preventDefault(); }}
         onChange={(Event) => {
@@ -166,6 +166,7 @@ function TextField({ Field, Value, Active, OnChange }: { Field: BrainSmartField;
           OnChange(Text.trim() ? Text : null);
         }}
       />
+      {Start ? <p className="mp-bs-hint mp-bs-text-hint">Type the whole answer, not just the letter.</p> : null}
     </div>
   );
 }
