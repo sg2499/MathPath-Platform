@@ -1,6 +1,7 @@
 """Number Quest: the optional bonus game (the client's G2, G3).
 
-Find 1 to 50 in order on a slowly turning board in 60 seconds. Rebuilt from
+Find 1 to 50 in order on a slowly turning board in two minutes (the
+pack's one minute, lengthened by the client on 14 Dec 2026). Rebuilt from
 the pack's Play_Number_Quest.html: the same board (50 places on five rings
 around one centre), turning speed, hit size and timings
 (app/assets/brain_smart/number_quest.json). The pack plays one fixed video;
@@ -12,7 +13,7 @@ Brain Smart is on for the student's level at their centre, once the student
 has submitted a DPS of that level. Optional and unlimited.
 
 The server keeps the clock and the board and checks the taps it is sent:
-each number in order, inside the minute, at a time when that number was
+each number in order, inside the two minutes, at a time when that number was
 under the finger, not faster than a person can tap, and never later than
 the server's own clock allows. The score is the highest number reached in
 order out of 50; the time is kept only when all 50 are found. First and

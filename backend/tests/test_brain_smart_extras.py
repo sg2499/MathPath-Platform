@@ -153,7 +153,7 @@ def test_board_is_the_packs_board_shuffled_per_seed():
     assert sorted(Cell["number"] for Cell in One["cells"]) == list(range(1, 51))
     Spec = number_quest.Spec()
     assert sorted((Cell["radius"]) for Cell in One["cells"]) == sorted(Place["radius_px"] for Place in Spec["places"])
-    assert (One["huntMs"], One["readyMs"], One["hitRadius"], One["degreesPerSecond"]) == (60000, 4000, 23, 2.25)
+    assert (One["huntMs"], One["readyMs"], One["hitRadius"], One["degreesPerSecond"]) == (120000, 4000, 23, 2.25)  # two minutes (14 Dec 2026)
 
 
 def test_taps_are_checked_on_the_server():
@@ -170,7 +170,8 @@ def test_taps_are_checked_on_the_server():
     assert number_quest.CheckTaps(Board, _Taps(Board, 10, Gap=50), 60000)[0] == 1  # too quick to be a person
     assert number_quest.CheckTaps(Board, _Taps(Board, 10), 2000)[0] == 10
     assert number_quest.CheckTaps(Board, _Taps(Board, 20), 1000)[0] < 20  # later than the server's clock allows
-    assert number_quest.CheckTaps(Board, _Taps(Board, 3, Start=61000), 90000)[0] == 0  # after the minute
+    assert number_quest.CheckTaps(Board, _Taps(Board, 3, Start=61000), 90000)[0] == 3  # inside the two minutes
+    assert number_quest.CheckTaps(Board, _Taps(Board, 3, Start=121000), 150000)[0] == 0  # after the two minutes
     assert number_quest.CheckTaps(Board, "nope", 60000)[0] == 0
 
 

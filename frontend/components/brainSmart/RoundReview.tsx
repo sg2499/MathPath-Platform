@@ -21,6 +21,7 @@ import { apiErrorMessage } from "@/lib/api";
 import type { BrainSmartStatus } from "@/lib/api/brainSmart";
 import { HasVideo } from "@/lib/api/brainSmartStaff";
 import type { TeacherBrainSmartAnswers, TeacherBrainSmartAttempt, TeacherBrainSmartRoundDetail } from "@/lib/api/brainSmartTeacher";
+import { RoundLength } from "@/lib/brainSmartTime";
 
 export const STATUS_TEXT: Record<BrainSmartStatus, string> = {
   LOCKED: "Locked",
@@ -156,7 +157,7 @@ export function RoundReviewDialog({
           {Done ? <p className="bs-rv-notice is-good"><CheckCircle2 size={16} aria-hidden="true" /> Reset. {Name} can play this round again, and that try is the one that counts.</p> : null}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StatusChip status={Data.status} finishReason={Data.counted?.finishReason} />
-            <span className="bs-rv-sub">{Data.skill ? `${Data.skill} · ` : ""}about {Data.durationSeconds} s · unlocked {IndiaTime(Data.unlockedAt, false)}</span>
+            <span className="bs-rv-sub">{Data.skill ? `${Data.skill} · ` : ""}{RoundLength(Data.durationSeconds)} · unlocked {IndiaTime(Data.unlockedAt, false)}</span>
           </div>
           {Data.withdrawnReason ? <p className="bs-rv-notice is-warn">MathPath withdrew this activity: {Data.withdrawnReason}. It no longer counts and can&apos;t be played.</p> : null}
 

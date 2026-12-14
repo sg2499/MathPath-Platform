@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.brain_smart import BrainSmartContentVersion, BrainSmartItem, BrainSmartPracticeItem
+from app.services.brain_smart import timing
 from app.services.brain_smart.levels import BANDS
 
 LOG = logging.getLogger(__name__)
@@ -69,7 +70,10 @@ def ImportVersion(Db: Session, Folder: Path) -> int:
         for Lesson in Public["lessons"]:
             LessonKeys = KeyByLesson[Lesson["lesson_number"]]
             for Item in Lesson["challenges"]:
-                Window = Item["response_window"]
+                # Every activity runs two minutes (timing.py): the extra time
+                # goes to the answer phase.
+                Data = timing.Lengthen(Item["data"]) or Item["data"]
+                Window = Data.get("response_window") or Item["response_window"]
                 Rows.append(BrainSmartItem(
                     version=Version,
                     band=Band,
@@ -79,11 +83,11 @@ def ImportVersion(Db: Session, Folder: Path) -> int:
                     format=Item.get("format"),
                     title=Item["title"],
                     skill=Item.get("skill"),
-                    duration_ms=int(Item["duration_ms"]),
+                    duration_ms=int(Data.get("duration_ms") or Item["duration_ms"]),
                     window_start_ms=int(Window["start_ms"]),
                     window_end_ms=int(Window["end_ms"]),
                     max_points=int(Item.get("max_points") or 1),
-                    public_json=json.dumps(Item["data"], separators=(",", ":"), ensure_ascii=False),
+                    public_json=json.dumps(Data, separators=(",", ":"), ensure_ascii=False),
                     key_json=json.dumps(LessonKeys[Item["id"]], separators=(",", ":"), ensure_ascii=False),
                     review_status=PENDING,
                 ))
