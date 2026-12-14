@@ -455,6 +455,8 @@ def _EnsureSchema():
     # 2026-12-11 (Brain Smart): import any content version not in the database
     # yet, once, under the startup lock. Every item starts PENDING review and
     # every level starts OFF, so nothing reaches students until admin says so.
+    from app.services.schema_migration import ensure_brain_smart_enabled_at_column
+    ensure_brain_smart_enabled_at_column()
     from app.services.brain_smart.content import ensure_brain_smart_content
     _Db = SessionLocal()
     try:
@@ -469,6 +471,19 @@ def _EnsureSchema():
     try:
         ensure_two_minute_rounds(_Db)
     except Exception:  # noqa: BLE001 -- never stop the boot; new rounds are fitted on Start
+        _Db.rollback()
+    finally:
+        _Db.close()
+    # 2026-12-15 (Brain Smart): only sheets from the switch-on get an
+    # activity; the ones made on 14 Dec night for older sheets, never played,
+    # are removed once (nothing made after 16 Dec is ever touched).
+    from app.services.brain_smart.assignments import remove_back_filled
+    _Db = SessionLocal()
+    try:
+        _Removed = remove_back_filled(_Db)
+        if _Removed:
+            print(f"Brain Smart: removed {_Removed} activities for sheets done before the switch-on", flush=True)
+    except Exception:  # noqa: BLE001 -- never stop the boot
         _Db.rollback()
     finally:
         _Db.close()

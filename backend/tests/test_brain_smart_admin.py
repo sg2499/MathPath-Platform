@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -129,6 +130,7 @@ def test_approve_everything_can_leave_the_practice_library(db, world):
 def test_a_voided_item_reaches_no_new_student(db, world):
     W = world
     admin.SaveSetting(db, W["pm2"].id, None, True, None, None, W["admin"])
+    _OnSince(db, W["pm2"], NOW - timedelta(days=1))  # switched on before these sheets
     admin.Review(db, W["admin"], "APPROVED", None, None, "v2", "PL-2")
     Sheet1 = db.query(BrainSmartItem).filter_by(band="PL-2", lesson_number=7, sheet=1).one()
     admin.Review(db, W["admin"], "VOID", "Wrong picture", [Sheet1.id])
@@ -154,3 +156,10 @@ def test_preview_by_level_lesson_dps_with_extra_time_and_nothing_saved(db, world
     assert db.query(BrainSmartAssignment).count() == 0 and db.query(BrainSmartAttempt).count() == 0
     assert _Code(lambda: admin.Preview(db, W["pm2"].id, 7, 6)) == "BRAIN_SMART_NOT_FOUND"
     assert _Code(lambda: admin.Preview(db)) == "BRAIN_SMART_PREVIEW_WHAT"
+
+
+def _OnSince(db, LevelItem, At):
+    from app.models.brain_smart import BrainSmartSetting
+
+    db.query(BrainSmartSetting).filter_by(level_id=LevelItem.id, centre_id=None).update({"enabled_at": At})
+    db.commit()

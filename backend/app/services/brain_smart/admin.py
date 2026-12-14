@@ -145,6 +145,10 @@ def SaveSetting(Db: Session, LevelId: str, CentreId: str | None, Enabled: bool |
         Row = BrainSmartSetting(level_id=LevelId, centre_id=CentreId, enabled=False, extra_watch_ms=0, extra_answer_ms=0)
         Db.add(Row)
     if Enabled is not None:
+        if bool(Enabled) and not Row.enabled:
+            Row.enabled_at = datetime.now(timezone.utc)  # only sheets from now on
+        elif not bool(Enabled):
+            Row.enabled_at = None
         Row.enabled = bool(Enabled)
     if ExtraWatchSeconds is not None:
         Row.extra_watch_ms = int(ExtraWatchSeconds) * 1000

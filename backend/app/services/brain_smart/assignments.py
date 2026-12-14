@@ -3,8 +3,10 @@
 The client's rules (A2, A3, A5, A7, A8, B6, B7):
 - A DPS's activity unlocks when the student first submits that DPS on the
   portal (any mode, any score). Re-attempts never unlock it again.
-- DPS submitted before launch are back-filled: the activity simply becomes
-  available. No attempt, zero score or overdue label is created.
+- Only sheets from the switch-on (Shailesh, 15 Dec 2026, replacing the
+  back-fill of A7): a DPS gets its activity only if it was first submitted at
+  or after the moment Brain Smart was switched on for its level (at the
+  student's centre). Sheets done before are left as they are.
 - Sheet n follows DPS n; a DPS numbered above 5 has no activity.
 - Future lessons stay locked (nothing unlocks without a submitted DPS);
   unlocked activities stay open after promotion.
@@ -156,17 +158,18 @@ def EnsureAssignments(Db: Session, StudentItem: Student, LessonIds: Iterable[str
     First = FirstSubmissions(Db, StudentItem.id)
     Wanted = [DpsId for DpsId in First if DpsId not in Have]
     if Wanted:
-        EnabledCache: dict[str, bool] = {}
+        SinceCache: dict[str, datetime | None] = {}
         for DpsItem, LessonItem, LevelItem in DpsQuery.filter(DPS.id.in_(Wanted)).all():
             Band = levels.BandFor(LevelItem.level_code, int(LessonItem.lesson_number or 0))
             Sheet = levels.SheetFor(int(DpsItem.dps_number or 0))
             if not Band or not Sheet:
                 continue
-            if LevelItem.id not in EnabledCache:
-                EnabledCache[LevelItem.id] = settings.IsEnabled(Db, LevelItem.id, StudentItem.centre_id)
-            if not EnabledCache[LevelItem.id]:
-                continue
+            if LevelItem.id not in SinceCache:
+                SinceCache[LevelItem.id] = settings.EnabledSince(Db, LevelItem.id, StudentItem.centre_id)
+            Since = SinceCache[LevelItem.id]
             AttemptId, UnlockedAt = First[DpsItem.id]
+            if Since is None or UnlockedAt < Since:
+                continue  # off, or a sheet first done before the switch-on
             Row = _Freeze(Db, StudentItem, LevelItem, LessonItem, DpsItem, Band, Sheet, AttemptId, UnlockedAt)
             if Row is not None:
                 Have[DpsItem.id] = Row
@@ -218,7 +221,7 @@ def EnsureForStudents(Db: Session, Students: Iterable[Student]) -> int:
             .all()
         )
     }
-    Enabled: dict[tuple[str, str | None], bool] = {}
+    Since: dict[tuple[str, str | None], datetime | None] = {}
     Made = 0
     for (StudentId, DpsId), (AttemptId, UnlockedAt) in sorted(First.items(), key=lambda Pair: Pair[1][1]):
         if DpsId not in Rows:
@@ -230,10 +233,10 @@ def EnsureForStudents(Db: Session, Students: Iterable[Student]) -> int:
         if not Band or not Sheet:
             continue
         Switch = (LevelItem.id, StudentItem.centre_id)
-        if Switch not in Enabled:
-            Enabled[Switch] = settings.IsEnabled(Db, LevelItem.id, StudentItem.centre_id)
-        if not Enabled[Switch]:
-            continue
+        if Switch not in Since:
+            Since[Switch] = settings.EnabledSince(Db, LevelItem.id, StudentItem.centre_id)
+        if Since[Switch] is None or UnlockedAt < Since[Switch]:
+            continue  # off, or a sheet first done before the switch-on
         if _Freeze(Db, StudentItem, LevelItem, LessonItem, DpsItem, Band, Sheet, AttemptId, UnlockedAt) is not None:
             Made += 1
     return Made
@@ -251,3 +254,37 @@ def AssignmentForDps(Db: Session, StudentItem: Student, DpsId: str) -> BrainSmar
 
 def CountAssignments(Db: Session, StudentId: str) -> int:
     return int(Db.query(func.count(BrainSmartAssignment.id)).filter(BrainSmartAssignment.student_id == StudentId).scalar() or 0)
+
+
+# The one-off clean-up of 15 Dec 2026: activities made on 14 Dec night for
+# sheets done before the switch-on (the old back-fill). Only those never
+# played; nothing made after this date is ever touched.
+CLEAN_UP_MADE_BEFORE = datetime(2026, 12, 16, 18, 30, tzinfo=timezone.utc)
+
+
+def remove_back_filled(Db: Session) -> int:
+    """Startup, idempotent: delete activities with no rounds at all whose
+    sheet was first submitted before their switch was turned on, made before
+    CLEAN_UP_MADE_BEFORE. Returns how many were removed."""
+    from app.models.brain_smart import BrainSmartAttempt
+
+    Switches = settings.Switches(Db)
+    Played = exists().where(BrainSmartAttempt.assignment_id == BrainSmartAssignment.id)
+    Rows = (
+        Db.query(BrainSmartAssignment, Student.centre_id)
+        .join(Student, Student.id == BrainSmartAssignment.student_id)
+        .filter(~Played)
+        .all()
+    )
+    Gone = []
+    for Row, CentreId in Rows:
+        Made = _Aware(Row.created_at)
+        if Made is not None and Made >= CLEAN_UP_MADE_BEFORE:
+            continue
+        Since = Switches.EnabledSince(Row.level_id, CentreId)
+        if Since is not None and _Aware(Row.unlocked_at) < Since:
+            Gone.append(Row.id)
+    for Start in range(0, len(Gone), 500):
+        Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.id.in_(Gone[Start:Start + 500])).delete(synchronize_session=False)
+    Db.commit()
+    return len(Gone)

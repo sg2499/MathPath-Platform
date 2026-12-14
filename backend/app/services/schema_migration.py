@@ -2101,3 +2101,20 @@ def MessageEventKey(DedupeKey: str | None, Number: str | None) -> str:
     Key = str(DedupeKey or "")
     Suffix = f":{Number}" if Number else ""
     return (Key[: -len(Suffix)] if Suffix and Key.endswith(Suffix) else Key)[:200]
+
+
+def ensure_brain_smart_enabled_at_column() -> None:
+    """2026-12-15 (Brain Smart, only sheets from the switch-on): when each
+    switch was turned on. Switches already on get their last change time,
+    which on live is the switch-on of 14 Dec night. See Alembic c3a8e1f5b9d2."""
+    inspector = inspect(engine)
+    if "brain_smart_settings" not in set(inspector.get_table_names()):
+        return
+    existing = {item["name"] for item in inspector.get_columns("brain_smart_settings")}
+    with engine.begin() as connection:
+        if "enabled_at" not in existing:
+            connection.execute(text("ALTER TABLE brain_smart_settings ADD COLUMN enabled_at TIMESTAMP WITH TIME ZONE"))
+        connection.execute(
+            text("UPDATE brain_smart_settings SET enabled_at = updated_at WHERE enabled = :on AND enabled_at IS NULL"),
+            {"on": True},
+        )
