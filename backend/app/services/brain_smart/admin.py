@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
 from app.models import Lesson, Level, User
-from app.models.brain_smart import BrainSmartAudit, BrainSmartContentVersion, BrainSmartItem, BrainSmartSetting
+from app.models.brain_smart import BrainSmartAudit, BrainSmartContentVersion, BrainSmartItem, BrainSmartPracticeItem, BrainSmartSetting
 from app.models.payments import PaymentCentre
 from app.services.brain_smart import assignments, content, grading, levels, play
 
@@ -268,6 +268,75 @@ def Review(Db: Session, Actor: User, Status: str, Note: str | None = None, ItemI
         ))
     Db.commit()
     return {"changed": Changed, "matched": len(Items)}
+
+
+def _WaitingQueries(Db: Session, Version: str):
+    Activities = Db.query(BrainSmartItem).filter(BrainSmartItem.version == Version, BrainSmartItem.review_status == content.PENDING)
+    Practice = Db.query(BrainSmartPracticeItem).filter(BrainSmartPracticeItem.version == Version, BrainSmartPracticeItem.review_status == content.PENDING)
+    return Activities, Practice
+
+
+def _Version(Db: Session, Version: str | None) -> str:
+    Versions = sorted({Row[0] for Row in Db.query(BrainSmartContentVersion.version).all()}, key=content.VersionOrder)
+    if not Versions:
+        api_error(404, "BRAIN_SMART_NO_CONTENT", "No content version has been imported yet.")
+    Version = Version or Versions[-1]
+    if Version not in Versions:
+        api_error(404, "BRAIN_SMART_VERSION", "That content version doesn't exist.")
+    return Version
+
+
+def WaitingEverywhere(Db: Session, Version: str | None) -> dict[str, Any]:
+    """What Approve Everything would approve in a version: every waiting
+    activity in every content level and lesson, and every waiting practice
+    question. Voided and already approved ones are left as they are."""
+    Version = _Version(Db, Version)
+    Activities, Practice = _WaitingQueries(Db, Version)
+    ByBand = dict(Activities.with_entities(BrainSmartItem.band, func.count(BrainSmartItem.id)).group_by(BrainSmartItem.band).all())
+    PracticeByBand = dict(Practice.with_entities(BrainSmartPracticeItem.band, func.count(BrainSmartPracticeItem.id)).group_by(BrainSmartPracticeItem.band).all())
+    return {
+        "version": Version,
+        "activities": int(sum(ByBand.values())),
+        "practice": int(sum(PracticeByBand.values())),
+        "bands": [{"band": Band, "activities": int(ByBand.get(Band, 0)), "practice": int(PracticeByBand.get(Band, 0))} for Band in levels.BANDS if ByBand.get(Band) or PracticeByBand.get(Band)],
+    }
+
+
+def ApproveEverything(Db: Session, Actor: User, Version: str | None, Practice: bool = True) -> dict[str, Any]:
+    """Approve every waiting activity of a version, in every content level and
+    lesson, and (unless Practice is False) every waiting practice question.
+    Only waiting ones change: a voided activity stays void and an approved one
+    keeps its review. Each activity gets its audit row, as one at a time."""
+    Version = _Version(Db, Version)
+    Activities, PracticeQuery = _WaitingQueries(Db, Version)
+    At = _Now()
+    ActorId = Actor.id if Actor else None
+    Done = 0
+    for Item in Activities.all():
+        Before = {"status": Item.review_status, "note": Item.review_note}
+        Item.review_status = content.APPROVED
+        Item.review_note = None
+        Item.reviewed_by_user_id = ActorId
+        Item.reviewed_at = At
+        Done += 1
+        Db.add(BrainSmartAudit(
+            action="ITEM_APPROVED",
+            item_id=Item.id,
+            actor_user_id=ActorId,
+            reason="Approve Everything",
+            before_json=json.dumps(Before),
+            after_json=json.dumps({"status": content.APPROVED, "note": None}),
+        ))
+    PracticeDone = 0
+    if Practice:
+        for Row in PracticeQuery.all():
+            Row.review_status = content.APPROVED
+            Row.review_note = None
+            Row.reviewed_by_user_id = ActorId
+            Row.reviewed_at = At
+            PracticeDone += 1
+    Db.commit()
+    return {"version": Version, "activities": Done, "practice": PracticeDone}
 
 
 # ---------------------------------------------------------------- preview

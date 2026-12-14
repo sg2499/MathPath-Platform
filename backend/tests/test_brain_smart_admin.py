@@ -87,6 +87,45 @@ def test_review_by_lesson_and_level_with_audit(db, world):
     assert _Code(lambda: admin.Review(db, W["admin"], "APPROVED")) == "BRAIN_SMART_REVIEW_WHAT"
 
 
+def test_approve_everything_across_levels_lessons_and_the_practice_library(db, world):
+    """One action approves every waiting activity of the version in every
+    content level and lesson, and every waiting practice question; voided and
+    already approved ones stay as they are, each activity gets its audit row,
+    and nothing is left for a second run."""
+    from app.models.brain_smart import BrainSmartPracticeItem
+
+    W = world
+    Items = admin.ReviewLesson(db, None, "MM-2", 20)["items"]
+    admin.Review(db, W["admin"], "VOID", "Wrong answer key", [Items[0]["itemId"]])
+    admin.Review(db, W["admin"], "APPROVED", None, [Items[1]["itemId"]])
+    Practice = db.query(BrainSmartPracticeItem).count()
+    assert Practice and db.query(BrainSmartPracticeItem).filter_by(review_status="PENDING").count() == Practice
+
+    Waiting = admin.WaitingEverywhere(db, None)
+    assert Waiting["version"] == "v2" and Waiting["activities"] == 2398 and Waiting["practice"] == Practice
+    assert sum(Row["activities"] for Row in Waiting["bands"]) == 2398 and len(Waiting["bands"]) == 12
+    assert db.query(BrainSmartItem).filter_by(review_status="PENDING").count() == 2398  # counting changes nothing
+
+    Done = admin.ApproveEverything(db, W["admin"], "v2")
+    assert Done == {"version": "v2", "activities": 2398, "practice": Practice}
+    assert db.query(BrainSmartItem).filter_by(review_status="APPROVED").count() == 2399
+    Void = db.get(BrainSmartItem, Items[0]["itemId"])
+    assert Void.review_status == "VOID" and Void.review_note == "Wrong answer key"
+    assert db.query(BrainSmartPracticeItem).filter_by(review_status="APPROVED").count() == Practice
+    assert db.query(BrainSmartAudit).filter_by(action="ITEM_APPROVED", reason="Approve Everything").count() == 2398
+    assert admin.WaitingEverywhere(db, "v2") == {"version": "v2", "activities": 0, "practice": 0, "bands": []}
+    assert admin.ApproveEverything(db, W["admin"], "v2") == {"version": "v2", "activities": 0, "practice": 0}
+    assert _Code(lambda: admin.WaitingEverywhere(db, "v9")) == "BRAIN_SMART_VERSION"
+
+
+def test_approve_everything_can_leave_the_practice_library(db, world):
+    from app.models.brain_smart import BrainSmartPracticeItem
+
+    Done = admin.ApproveEverything(db, world["admin"], None, Practice=False)
+    assert Done["activities"] == 2400 and Done["practice"] == 0
+    assert db.query(BrainSmartPracticeItem).filter_by(review_status="APPROVED").count() == 0
+
+
 def test_a_voided_item_reaches_no_new_student(db, world):
     W = world
     admin.SaveSetting(db, W["pm2"].id, None, True, None, None, W["admin"])

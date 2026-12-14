@@ -59,8 +59,10 @@ import { LoadingState } from "@/components/common/LoadingState";
 import { apiErrorMessage } from "@/lib/api";
 import { formatMathPathDateTimeCompact } from "@/lib/date";
 import {
+  approveBrainSmartEverything,
   downloadBrainSmartRegister,
   getBrainSmartOverview,
+  getBrainSmartWaitingEverywhere,
   getBrainSmartPreview,
   getBrainSmartReviewGrid,
   getBrainSmartReviewLesson,
@@ -399,6 +401,41 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
     onError: (Error_) => SetProblem(apiErrorMessage(Error_)),
   });
 
+  const Everything = useMutation({
+    mutationFn: approveBrainSmartEverything,
+    onSuccess: (Data) => {
+      SetProblem(null);
+      SetNotice(Data.activities || Data.practice
+        ? `Approved ${Plural(Data.activities, "activity", "activities")} and ${Plural(Data.practice, "practice question")} across every content level (${Data.version}).`
+        : "Nothing was waiting: everything is already approved or void.");
+      Invalidate();
+    },
+    onError: (Error_) => SetProblem(apiErrorMessage(Error_)),
+  });
+  const [Counting, SetCounting] = useState(false);
+  async function AskEverything() {
+    SetCounting(true);
+    SetProblem(null);
+    try {
+      const Waiting = await getBrainSmartWaitingEverywhere(Current);
+      if (!Waiting.activities && !Waiting.practice) {
+        SetNotice("Nothing is waiting: every activity and practice question is already approved or void.");
+        return;
+      }
+      const Levels = Waiting.bands.map((Row) => Row.band).join(", ");
+      SetAsking({
+        title: "Approve Everything?",
+        message: `${Plural(Waiting.activities, "waiting activity", "waiting activities")} across every content level and lesson (${Levels}) and ${Plural(Waiting.practice, "waiting practice question")} in ${Waiting.version} will be approved. They reach students at levels where Brain Smart is switched on. Voided ones stay void, and each approval is recorded.`,
+        confirmLabel: "Approve Everything",
+        run: () => Everything.mutate({ version: Waiting.version, practice: true }),
+      });
+    } catch (Error_) {
+      SetProblem(apiErrorMessage(Error_));
+    } finally {
+      SetCounting(false);
+    }
+  }
+
   const Totals = useMemo(() => {
     const Rows = Grid.data?.lessons ?? [];
     return Rows.reduce((All, Row) => ({ approved: All.approved + Row.approved, pending: All.pending + Row.pending, void: All.void + Row.void, total: All.total + Row.total }), { approved: 0, pending: 0, void: 0, total: 0 });
@@ -418,7 +455,17 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
           ? "A to Z and science questions, untimed and never scored. Only approved questions reach students: check each answer, hint and explanation."
           : "Only approved activities reach students. Open a lesson to check each DPS's activity, answer and explanation, then approve it, or void it with a reason so it is never used."}
         action={
-          What === "activities" && Totals.pending ? (
+          <>
+          <button
+            type="button"
+            className="math-role-action-button ad-bs-act"
+            disabled={Counting || Everything.isPending || Review.isPending}
+            onClick={AskEverything}
+            title="Every waiting activity in every content level and lesson, and every waiting practice question"
+          >
+            {Counting || Everything.isPending ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Approve Everything
+          </button>
+          {What === "activities" && Totals.pending ? (
             <button
               type="button"
               className="math-button-primary"
@@ -434,7 +481,8 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
             >
               <ShieldCheck size={16} /> Approve All In {band}
             </button>
-          ) : null
+          ) : null}
+          </>
         }
       >
         <div className="ad-bs-toolbar">
@@ -460,10 +508,10 @@ function ReviewTab({ band, onBand, onPreview }: { band: string; onBand: (Band: s
           )}
         </div>
 
+        {Notice ? <p className="ad-rw-notice is-good" role="status"><CheckCircle2 size={16} aria-hidden="true" /> {Notice}</p> : null}
+        {Problem ? <ErrorState message={Problem} /> : null}
         {What === "practice" ? <PracticeReview band={band} /> : (
           <>
-            {Notice ? <p className="ad-rw-notice is-good" role="status"><CheckCircle2 size={16} aria-hidden="true" /> {Notice}</p> : null}
-            {Problem ? <ErrorState message={Problem} /> : null}
             {Grid.isLoading ? <LoadingState label="Loading" /> : Grid.error ? <ErrorState message={apiErrorMessage(Grid.error)} /> : (
               <>
                 <div className="ad-bs-counts">
