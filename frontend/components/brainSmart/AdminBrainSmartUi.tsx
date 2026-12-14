@@ -51,4 +51,3 @@ export function Choices<T extends string>({ label, value, options, onChange }: {
     </div>
   );
 }
-
