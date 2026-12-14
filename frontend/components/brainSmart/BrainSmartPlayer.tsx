@@ -36,7 +36,7 @@ type StageName = "intro" | "playing" | "finishing" | "result";
 // the round runs on this device's clock and is marked without recording.
 type PreviewProps = { Data: BrainSmartPreview; OnClose: () => void };
 
-export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?: string; Preview?: PreviewProps }) {
+export function BrainSmartPlayer({ AssignmentId = "", Preview, AfterAttemptId = null }: { AssignmentId?: string; Preview?: PreviewProps; AfterAttemptId?: string | null }) {
   const QueryClient = useQueryClient();
   const Activity = useQuery({
     queryKey: ["brain-smart-activity", AssignmentId],
@@ -191,9 +191,14 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
   const Data = Preview ? PreviewActivity(Preview.Data) : Activity.data;
   const Back = Preview ? (
     <button type="button" className="math-button-secondary" onClick={Preview.OnClose}><ArrowLeft size={16} /> Close</button>
+  ) : AfterAttemptId ? (
+    <Link href={`/student/result/${AfterAttemptId}`} className="math-button-secondary"><ArrowLeft size={16} /> DPS Result</Link>
   ) : (
     <Link href="/student/brain-smart" className="math-button-secondary"><ArrowLeft size={16} /> Back</Link>
   );
+  // Straight after a DPS sheet: every sheet comes with its activity, so the
+  // start screen offers Start only (Back appears once the round is done, or
+  // if it can't be started).
 
   if (!Preview && Activity.isLoading) {
     return <Stage><div className="mp-bs-loading"><Loader2 className="animate-spin" size={20} /> Loading Brain Smart…</div></Stage>;
@@ -256,8 +261,11 @@ export function BrainSmartPlayer({ AssignmentId = "", Preview }: { AssignmentId?
           {Error_ ? <p className="mp-bs-error">{Error_}</p> : null}
           {EngineError ? <p className="mp-bs-error">The challenge could not load. Check your connection and refresh the page.</p> : null}
           {Preview ? <PreviewNote Data={Preview.Data} /> : null}
+          {AfterAttemptId && Data.status !== "PAUSED" && Data.status !== "DONE" && !EngineError ? (
+            <p className="mp-bs-note">Your DPS is submitted. Every DPS comes with its Brain Smart activity: start it now.</p>
+          ) : null}
           <div className="mp-bs-actions">
-            {Back}
+            {AfterAttemptId && Data.status !== "PAUSED" && Data.status !== "DONE" && !EngineError && !Error_ ? <span /> : Back}
             {Data.status !== "PAUSED" && Data.status !== "DONE" ? (
               <button type="button" className="math-button-primary" disabled={!Engine || Starting} onClick={() => Start("SCORED")}>
                 {Starting || !Engine ? <Loader2 size={16} className="animate-spin" /> : <Brain size={16} />}

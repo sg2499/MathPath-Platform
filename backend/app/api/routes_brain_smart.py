@@ -132,6 +132,21 @@ def admin_brain_smart_review(payload: ReviewBody, db: Session = Depends(get_db),
     return admin.Review(db, user, payload.status, payload.note, payload.itemIds, payload.version, payload.band, payload.lessons)
 
 
+class EverythingBody(BaseModel):
+    version: str | None = None
+    practice: bool = True
+
+
+@admin_router.get("/review/everything")
+def admin_brain_smart_waiting_everywhere(version: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.WaitingEverywhere(db, version)
+
+
+@admin_router.post("/review/everything")
+def admin_brain_smart_approve_everything(payload: EverythingBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    return admin.ApproveEverything(db, user, payload.version, payload.practice)
+
+
 @admin_router.get("/preview")
 def admin_brain_smart_preview(levelId: str | None = None, lesson: int | None = None, sheet: int | None = None, itemId: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     return admin.Preview(db, levelId, lesson, sheet, itemId)

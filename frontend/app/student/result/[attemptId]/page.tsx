@@ -12,6 +12,7 @@ import { getBadgeVisualConfig } from "@/lib/gamification/badgeVisuals";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { apiErrorMessage } from "@/lib/api";
 import { getAttemptResult } from "@/lib/api/student";
+import { getBrainSmartCardAfterAttempt } from "@/lib/api/brainSmart";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
 import { CheckCircle2 } from "lucide-react";
@@ -69,6 +70,14 @@ export default function ResultPage() {
   const [rewardBreakdown, setRewardBreakdown] = useState<RewardBreakdown | null>(null);
   const [showRewardModal, setShowRewardModal] = useState(false);
 
+  // 2026-12-14 (Shailesh): every DPS sheet comes with its Brain Smart
+  // activity. Right after a submission, once the XP and coins (and any
+  // badges or rank-up) have been shown, this sheet's activity opens; the
+  // student starts it from there. It never blocks the next DPS.
+  const [justSubmitted, setJustSubmitted] = useState(false);
+  const [sequenceDone, setSequenceDone] = useState(false);
+  const brainSmartOpened = useRef(false);
+
   // One-time sessionStorage handoff read: badges, rank-up, and reward
   // breakdown all consumed-and-cleared here together, same as the mock
   // result page's single combined effect.
@@ -94,6 +103,11 @@ export default function ResultPage() {
       if (rankRaw) {
         sessionStorage.removeItem(rankKey);
         setRankUpTier(rankRaw);
+      }
+      const afterKey = `mp_bs_after_${attemptId}`;
+      if (sessionStorage.getItem(afterKey)) {
+        sessionStorage.removeItem(afterKey);
+        setJustSubmitted(true);
       }
       const rewardKey = `mp_reward_breakdown_${attemptId}`;
       const rewardRaw = sessionStorage.getItem(rewardKey);
@@ -133,9 +147,25 @@ export default function ResultPage() {
         setBadgeRevealIndex(0);
       } else if (rankUpTier) {
         setShowRankUp(true);
+      } else {
+        setSequenceDone(true);
       }
     }
   }, [query.data, badgesLoaded, unlockedBadges, rankUpTier, params.attemptId, rewardBreakdown]);
+
+  // The sequence is over: open this sheet's Brain Smart activity when it is
+  // ready to play (or to start again after an interruption).
+  useEffect(() => {
+    if (!sequenceDone || !justSubmitted || brainSmartOpened.current || !params.attemptId) return;
+    brainSmartOpened.current = true;
+    getBrainSmartCardAfterAttempt(String(params.attemptId)).then(
+      (Card) => {
+        const Playable = Card?.available && Card.assignmentId && ["READY", "INTERRUPTED", "IN_PROGRESS"].includes(String(Card.status));
+        if (Playable) router.push(`/student/brain-smart/${Card.assignmentId}?after=${encodeURIComponent(String(params.attemptId))}`);
+      },
+      () => undefined,
+    );
+  }, [sequenceDone, justSubmitted, params.attemptId, router]);
 
   const handleCelebrationComplete = () => {
     setShowCelebration(false);
@@ -153,6 +183,8 @@ export default function ResultPage() {
       setBadgeRevealIndex(0);
     } else if (rankUpTier) {
       setShowRankUp(true);
+    } else {
+      setSequenceDone(true);
     }
   };
 
@@ -162,6 +194,8 @@ export default function ResultPage() {
       setBadgeRevealIndex(0);
     } else if (rankUpTier) {
       setShowRankUp(true);
+    } else {
+      setSequenceDone(true);
     }
   };
 
@@ -172,6 +206,7 @@ export default function ResultPage() {
       if (next < unlockedBadges.length) return next;
       // Badge sequence finished -- hand off to the rank-up cinematic finale.
       if (rankUpTier) setShowRankUp(true);
+      else setSequenceDone(true);
       return null;
     });
   };
@@ -203,7 +238,7 @@ export default function ResultPage() {
         />
       )}
       {!showCelebration && !showRewardModal && badgeRevealIndex === null && showRankUp && rankUpTier && (
-        <RankCinematicOverlay tier={rankUpTier} onComplete={() => setShowRankUp(false)} />
+        <RankCinematicOverlay tier={rankUpTier} onComplete={() => { setShowRankUp(false); setSequenceDone(true); }} />
       )}
       <AppShell title="Result Review">
       {query.isLoading ? <LoadingState label="Loading result..." /> : null}

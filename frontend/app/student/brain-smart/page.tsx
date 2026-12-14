@@ -45,7 +45,7 @@ export default function StudentBrainSmartPage() {
           <div className="math-block-header"><Brain size={14} /> MathPath Brain Smart</div>
           <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-950 dark:text-white sm:text-4xl">Brain Smart</h1>
           <p className="math-subtitle">
-            A short timed challenge after each DPS: attention, memory, reasoning and general knowledge. It is optional and does not change your DPS marks.
+            Every DPS sheet comes with a short timed Brain Smart activity: attention, memory, reasoning and general knowledge. It opens as soon as you submit the sheet. It doesn&apos;t change your DPS marks.
           </p>
           {Lessons.length ? (
             <div className="mp-bs-metrics">

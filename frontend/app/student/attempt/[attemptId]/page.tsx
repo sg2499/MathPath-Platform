@@ -77,6 +77,18 @@ function stashRankUpForResult(attemptId: string, response: unknown) {
   }
 }
 
+// 2026-12-14 (Shailesh): every DPS sheet comes with its Brain Smart activity.
+// Once the result's XP and coins (and any badges or rank-up) have been shown,
+// the result page opens this sheet's activity straight away. The flag says
+// "just submitted", so opening the result later from history doesn't.
+function stashBrainSmartAfterSubmit(attemptId: string) {
+  try {
+    sessionStorage.setItem(`mp_bs_after_${attemptId}`, "1");
+  } catch (e) {
+    console.error("Failed to stash the Brain Smart hand-off", e);
+  }
+}
+
 export default function AttemptPage() {
   const ready = useProtectedPage(["STUDENT"]);
   const params = useParams<{ attemptId: string }>();
@@ -120,6 +132,7 @@ export default function AttemptPage() {
       stashUnlockedBadgesForResult(attemptId, data);
       stashRankUpForResult(attemptId, data);
       stashRewardBreakdownForResult(attemptId, data);
+      stashBrainSmartAfterSubmit(attemptId);
       router.replace(`/student/result/${attemptId}`);
     },
   });
@@ -130,6 +143,7 @@ export default function AttemptPage() {
       stashUnlockedBadgesForResult(attemptId, data);
       stashRankUpForResult(attemptId, data);
       stashRewardBreakdownForResult(attemptId, data);
+      stashBrainSmartAfterSubmit(attemptId);
       router.replace(`/student/result/${attemptId}`);
     },
   });
@@ -198,6 +212,7 @@ export default function AttemptPage() {
         stashUnlockedBadgesForResult(attemptId, response);
         stashRankUpForResult(attemptId, response);
         stashRewardBreakdownForResult(attemptId, response);
+        stashBrainSmartAfterSubmit(attemptId);
         router.replace(`/student/result/${attemptId}`);
       }
     } finally {

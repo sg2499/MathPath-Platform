@@ -113,6 +113,25 @@ export async function getBrainSmartReviewLesson(band: string, lesson: number, ve
   return data;
 }
 
+// 2026-12-14: Approve Everything: every waiting activity of a version, in
+// every content level and lesson, and every waiting practice question.
+export type BrainSmartWaitingEverywhere = {
+  version: string;
+  activities: number;
+  practice: number;
+  bands: { band: string; activities: number; practice: number }[];
+};
+
+export async function getBrainSmartWaitingEverywhere(version?: string | null): Promise<BrainSmartWaitingEverywhere> {
+  const { data } = await api.get<BrainSmartWaitingEverywhere>("/admin/brain-smart/review/everything", { params: version ? { version } : {} });
+  return data;
+}
+
+export async function approveBrainSmartEverything(body: { version?: string | null; practice?: boolean }): Promise<{ version: string; activities: number; practice: number }> {
+  const { data } = await api.post("/admin/brain-smart/review/everything", body);
+  return data;
+}
+
 export async function reviewBrainSmart(body: {
   status: BrainSmartReviewStatus;
   note?: string | null;
