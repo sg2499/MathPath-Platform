@@ -30,6 +30,7 @@ from __future__ import annotations
 import logging
 
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -263,24 +264,44 @@ def MockSubmitted(Db: Session, AttemptRow: CompetitionMockAttempt) -> None:
     _Safely(Db, "mock message", Work)
 
 
-def LevelPromoted(Db: Session, Promotion: StudentLevelPromotion) -> None:
+def LevelPromoted(Db: Session, Promotion: StudentLevelPromotion, Invoice: Any = None) -> None:
     """Called when a promotion is recorded
-    (assessment_engine_service.PromoteAssessmentStudentToNextLevel)."""
+    (assessment_engine_service.PromoteAssessmentStudentToNextLevel), after
+    the new level's book is invoiced (`Invoice`, or None).
+
+    2026-12-15 (Shailesh): one message with the promotion and the book
+    invoice (PDF, Pay Online), "level_promoted_invoice". Until Meta has
+    approved it and it is on, or when there is no invoice to pay, the
+    promotion message goes alone and the invoice message straight after.
+    A demo student may test this: its messages go to the test phones only."""
+    from app.services.payments.receipts_service import InvoiceBalance
+    from app.services.whatsapp.events import InvoiceItems, InvoicesIssued, Rupees
+
+    StudentRow = _Student(Db, Promotion.student_id)
+    if StudentRow is None:
+        return
+    ToPay = Invoice is not None and Invoice.status != "CANCELLED" and InvoiceBalance(Invoice) > 0
+    Combined = ToPay and outbox.Usable(Db, "level_promoted_invoice")
 
     def Work() -> None:
-        StudentRow = _Student(Db, Promotion.student_id)
-        if StudentRow is None:
-            return
         Old = Db.get(Level, Promotion.from_level_id) if Promotion.from_level_id else None
         New = Db.get(Level, Promotion.to_level_id) if Promotion.to_level_id else None
-        outbox.Enqueue(
-            Db, "level_promoted", StudentRow,
-            {**_Base(StudentRow), "old_level": _LevelName(Old) or (Promotion.from_level_code or ""),
-             "new_level": _LevelName(New) or (Promotion.to_level_code or ""), "date": DayText(Promotion.promoted_at or datetime.now(timezone.utc))},
-            f"level_promoted:{Promotion.id}",
-        )
+        Params = {**_Base(StudentRow), "old_level": _LevelName(Old) or (Promotion.from_level_code or ""),
+                  "new_level": _LevelName(New) or (Promotion.to_level_code or ""), "date": DayText(Promotion.promoted_at or datetime.now(timezone.utc))}
+        if Combined:
+            outbox.Enqueue(
+                Db, "level_promoted_invoice", StudentRow,
+                {**Params, "invoice_no": Invoice.invoice_number, "invoice_items": InvoiceItems(Db, Invoice),
+                 "amount": Rupees(Invoice.amount_paise), "due_date": DayText(Invoice.due_date or Invoice.invoice_date)},
+                f"level_promoted:{Promotion.id}",
+                DocumentKind="INVOICE", DocumentRefId=Invoice.id, ButtonStudentId=StudentRow.id, DemoToTestPhones=True,
+            )
+        else:
+            outbox.Enqueue(Db, "level_promoted", StudentRow, Params, f"level_promoted:{Promotion.id}", DemoToTestPhones=True)
 
     _Safely(Db, "promotion message", Work)
+    if ToPay and not Combined:
+        InvoicesIssued(Db, {StudentRow.id: [Invoice.id]}, DemoToTestPhones=True)
 
 
 # ---------------------------------------------------------------------------

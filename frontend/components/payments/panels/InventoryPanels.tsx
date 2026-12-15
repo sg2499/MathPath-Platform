@@ -515,11 +515,9 @@ export function BookQueuePanel() {
             <button type="button" className="math-button-secondary" disabled={excel.isPending} onClick={() => excel.mutate()}>{excel.isPending ? <Loader2 size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />}Excel</button>
           </div>
         </div>
-        {query.data && !query.data.autoBookInvoices ? (
-          <p className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
-            Automatic book invoices are off, so each cleared level waits here. Raise the invoice, or mark it Not Billed (for example when the old portal billed it). Switch them on in <Link href="/admin/payments/inventory?tab=setup" className="font-black underline">Setup</Link>.
-          </p>
-        ) : null}
+        <p className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+          A cleared level waits here until the student is promoted. Promoting invoices the book at once and sends the parent one WhatsApp with the promotion and the invoice. You can still raise one early, or mark it Not Billed.
+        </p>
         <Notice text={notice} onClose={() => setNotice(null)} />
         <InlineError error={raise.error || reopen.error || excel.error} />
         <div className="mt-5">
@@ -555,7 +553,7 @@ export function BookQueuePanel() {
                       <td className="px-2 py-3 font-bold">{task.levelCode}</td>
                       <td className="px-2 py-3">{task.bookName ?? "—"}{task.priceDisplay ? <div className="text-xs font-semibold text-slate-500">{task.priceDisplay}</div> : null}</td>
                       <td className="px-2 py-3">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-black ${task.status === "ISSUED" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200" : task.status === "SKIPPED" ? "bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400" : "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"}`}>{task.statusLabel}</span>
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-black ${task.status === "ISSUED" || task.status === "ISSUED_WAITING_STOCK" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200" : task.status === "SKIPPED" ? "bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400" : "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"}`}>{task.statusLabel}</span>
                         {task.invoiceNumber ? <div className="mt-1 text-xs font-bold"><Link className="underline" href={`/admin/payments/invoices?tab=all&search=${encodeURIComponent(task.invoiceNumber)}&open=${encodeURIComponent(task.invoiceId ?? "")}`}>{task.invoiceNumber}</Link>{task.invoiceStatus ? ` · ${task.invoiceStatus === "PAID" ? "paid" : task.invoiceStatus === "CANCELLED" ? "cancelled" : "unpaid"}` : ""}</div> : null}
                         {task.lastError || task.skipReason ? <div className="mt-1 max-w-xs text-xs font-semibold text-slate-500">{task.lastError || task.skipReason}</div> : null}
                       </td>
@@ -680,14 +678,10 @@ export function InventorySetupPanel() {
 
           <section className="math-card p-5 sm:p-6">
             <p className="math-block-header"><BookOpen size={14} />Book Invoices</p>
-            <h2 className="text-xl font-black text-slate-950 dark:text-white">After a cleared level</h2>
-            <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 px-4 py-3 dark:border-slate-800">
-              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={data.autoBookInvoices} disabled={save.isPending} onChange={(event) => save.mutate({ autoBookInvoices: event.target.checked })} />
-              <span>
-                <span className="block text-sm font-black text-slate-800 dark:text-slate-100">Raise the next level&apos;s book invoice automatically</span>
-                <span className="block text-xs font-semibold text-slate-500">Off: each cleared level waits in the Book Queue for you. Keep it off while the old portal still bills books.</span>
-              </span>
-            </label>
+            <h2 className="text-xl font-black text-slate-950 dark:text-white">At promotion</h2>
+            <p className="mt-3 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300">
+              When a student is promoted, the new level&apos;s book is invoiced automatically and the parent gets one WhatsApp with the promotion and the invoice. A book out of stock is still invoiced; it is taken from stock when it is handed over.
+            </p>
           </section>
 
           <section className="math-card p-5 sm:p-6 lg:col-span-2">

@@ -215,12 +215,15 @@ def NotifyStudent(db: Session, StudentRow: Student, *, Type: str, Title: str, Me
     )
 
 
-def NotifyInvoicesRaised(db: Session, InvoiceIdsByStudent: dict[str, list[str]]) -> None:
+def NotifyInvoicesRaised(db: Session, InvoiceIdsByStudent: dict[str, list[str]], *, WhatsApp: bool = True) -> None:
     # 2026-11-29 (WhatsApp Release 1): the parents' WhatsApp message does not
     # depend on the students' Fees tab, so it is queued before that check.
+    # 2026-12-15: WhatsApp=False when the message goes another way (the book
+    # invoice raised at promotion goes with the promotion message).
     from app.services.whatsapp import events as whatsapp_events
 
-    whatsapp_events.InvoicesIssued(db, InvoiceIdsByStudent)
+    if WhatsApp:
+        whatsapp_events.InvoicesIssued(db, InvoiceIdsByStudent)
     if not StudentFeesEnabled(db):
         return
     for StudentId in sorted(InvoiceIdsByStudent):

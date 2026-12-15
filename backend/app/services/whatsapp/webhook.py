@@ -185,6 +185,11 @@ def _ApplyTemplateStatus(Db: Session, Value: dict) -> None:
     Row.reason = None if str(Reason or "").upper() in ("", "NONE") else str(Reason)[:1000]
     Row.synced_at = datetime.now(timezone.utc)
     Db.add(Row)
+    Db.flush()
+    if Row.status == "APPROVED":
+        from app.services.whatsapp.admin import AutoSwitchOn
+
+        AutoSwitchOn(Db)
 
 
 def HandleEvent(Db: Session, Body: bytes, Signature: str | None, *, Client: wa_client.Client | None = None) -> tuple[int, dict]:

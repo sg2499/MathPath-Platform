@@ -2574,12 +2574,26 @@ def PromoteAssessmentStudentToNextLevel(Db: Session, AssessmentAssignmentId: str
     StudentItem.current_module_id = NextModule.id if NextModule else StudentItem.current_module_id
     StudentItem.current_level_id = NextLevel.id
     Db.flush()
-    # 2026-12-02 (WhatsApp Release 2): the promotion goes to the parent, in
-    # the same commit (never twice: one promotion row per assignment).
+    Db.commit()
+    Db.refresh(Promotion)
+    Db.refresh(StudentItem)
+    # 2026-12-15 (Shailesh): the new level's book is invoiced at once, and the
+    # parent gets one WhatsApp with the promotion and the invoice (2026-12-02:
+    # the promotion message alone). Never twice: one promotion row per
+    # assignment, one message key per promotion. Neither can undo the
+    # promotion, which is already saved.
+    from app.services.payments.book_invoices import OnPromoted
     from app.services.whatsapp.learning_events import LevelPromoted as WhatsAppLevelPromoted
 
-    WhatsAppLevelPromoted(Db, Promotion)
-    Db.commit()
+    Promoter = Db.get(User, PromotedByUserId) if PromotedByUserId else None
+    BookInvoice = OnPromoted(Db, Promotion, Promoter)
+    try:
+        WhatsAppLevelPromoted(Db, Promotion, BookInvoice)
+        Db.commit()
+    except Exception:  # noqa: BLE001
+        Db.rollback()
+        import logging
+        logging.exception("Failed to queue the promotion message for %s", Promotion.id)
     Db.refresh(Promotion)
     Db.refresh(StudentItem)
     # 2026-12-09 (coins by progress): +400 for the level passed (+600 with

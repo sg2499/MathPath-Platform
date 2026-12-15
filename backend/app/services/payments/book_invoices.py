@@ -16,6 +16,19 @@ cleared level assessment (client document §4, answers E1-E7, UAT 4).
     once it is paid (E3, see invoice_builder.RecordHandover).
   * No invoices for demo accounts, and nothing for clears before this was
     deployed.
+
+2026-12-15 (Shailesh): the invoice comes **at promotion**, automatically.
+  * A cleared level only puts the book in the queue ("Waiting for
+    promotion"); an admin may still raise it early from the queue.
+  * OnPromoted (called by PromoteAssessmentStudentToNextLevel after the
+    promotion is saved) raises it at once, whatever the old "Automatic book
+    invoices" setting says, and the parent gets one WhatsApp with the
+    promotion and the invoice (whatsapp.learning_events.LevelPromoted).
+  * Out of stock: invoiced anyway, without taking stock; the book is taken
+    from stock when it is handed over (inventory_service.IssueAtHandover).
+    The queue shows "Invoiced: waiting for stock".
+  * A demo student goes through it too (its messages go to the test phones
+    only); the open-access test account never does.
 """
 from __future__ import annotations
 
@@ -36,14 +49,17 @@ Log = logging.getLogger(__name__)
 
 STATUS_LABELS = {
     "PENDING": "Waiting for an admin",
+    "WAITING_PROMOTION": "Waiting for promotion",
     "ISSUED": "Invoiced",
+    "ISSUED_WAITING_STOCK": "Invoiced: waiting for stock",
     "WAITING_STOCK": "Waiting for stock",
     "NO_BOOK": "No book set up",
     "ERROR": "Could not invoice",
     "SKIPPED": "Not billed",
     "CANCELLED": "Invoice cancelled",
 }
-OPEN_STATUSES = ("PENDING", "WAITING_STOCK", "NO_BOOK", "ERROR", "CANCELLED")
+OPEN_STATUSES = ("PENDING", "WAITING_PROMOTION", "WAITING_STOCK", "NO_BOOK", "ERROR", "CANCELLED")
+INVOICED_STATUSES = ("ISSUED", "ISSUED_WAITING_STOCK")
 
 
 def _Today():
@@ -90,7 +106,7 @@ def _Queue(db: Session, Attempt: Any, Assignment: Any) -> None:
         target_level_code=Next.level_code,
         assessment_attempt_id=Attempt.id,
         fee_item_id=Book.id if Book else None,
-        status="PENDING" if Book else "NO_BOOK",
+        status="WAITING_PROMOTION" if Book else "NO_BOOK",
     )
     try:
         with db.begin_nested():
@@ -100,19 +116,74 @@ def _Queue(db: Session, Attempt: Any, Assignment: Any) -> None:
         db.commit()
         return
     db.commit()
-    if Book and EnsureInventorySettings(db).auto_book_invoices:
-        _TryRaise(db, Task.id, Actor=None)
 
 
-def _TryRaise(db: Session, TaskId: str, Actor: User | None) -> BookInvoiceTask:
+def OnPromoted(db: Session, Promotion: Any, Actor: User | None = None) -> PaymentInvoice | None:
+    """2026-12-15: called right after a promotion is saved. Raises the new
+    level's book invoice (once per student and level) and returns the
+    invoice to put in the parent's message, or None (no book, the last
+    level, the open-access account, or it could not be raised: kept on the
+    queue row). Never raises; commits."""
+    try:
+        return _OnPromoted(db, Promotion, Actor)
+    except Exception as Error:  # noqa: BLE001 -- billing must never break a promotion
+        db.rollback()
+        Log.warning("Book invoice for promotion %s was not raised: %s", getattr(Promotion, "id", "?"), Error)
+        return None
+
+
+def _OnPromoted(db: Session, Promotion: Any, Actor: User | None) -> PaymentInvoice | None:
+    from app.services.assessment_engine_service import IsAssessmentOpenAccessStudent
+
+    StudentRow = db.get(Student, Promotion.student_id)
+    Target = db.get(Level, Promotion.to_level_id) if Promotion.to_level_id else None
+    if not StudentRow or not Target or IsAssessmentOpenAccessStudent(StudentRow):
+        return None
+    Task = db.query(BookInvoiceTask).filter(BookInvoiceTask.student_id == StudentRow.id, BookInvoiceTask.target_level_id == Target.id).first()
+    if Task is None:
+        Book = BookForLevel(db, Target.level_code)
+        Task = BookInvoiceTask(
+            student_id=StudentRow.id,
+            cleared_level_id=Promotion.from_level_id,
+            target_level_id=Target.id,
+            target_level_code=Target.level_code,
+            assessment_attempt_id=Promotion.assessment_attempt_id,
+            fee_item_id=Book.id if Book else None,
+            status="WAITING_PROMOTION" if Book else "NO_BOOK",
+        )
+        try:
+            with db.begin_nested():
+                db.add(Task)
+                db.flush()
+        except IntegrityError:
+            db.rollback()
+            Task = db.query(BookInvoiceTask).filter(BookInvoiceTask.student_id == StudentRow.id, BookInvoiceTask.target_level_id == Target.id).first()
+        db.commit()
+    if Task.status in INVOICED_STATUSES:
+        # Raised earlier by hand from the queue: that invoice goes in the message.
+        return db.get(PaymentInvoice, Task.invoice_id) if Task.invoice_id else None
+    if Task.status == "SKIPPED":
+        return None
+    Task = _TryRaise(db, Task.id, Actor, AllowShort=True, Notify=False)
+    if Task.status in INVOICED_STATUSES and Task.invoice_id:
+        WritePaymentAudit(db, EntityType="BOOK_TASK", EntityId=Task.id, Action="RAISE", Actor=Actor,
+                          After={"student": _Who(db, Task), "level": Task.target_level_code, "invoiceId": Task.invoice_id, "on": "promotion"})
+        db.commit()
+        return db.get(PaymentInvoice, Task.invoice_id)
+    return None
+
+
+def _TryRaise(db: Session, TaskId: str, Actor: User | None, *, AllowShort: bool = False, Notify: bool = True) -> BookInvoiceTask:
     """Raises the book invoice for one queue row. Commits. Never raises for
-    stock or set-up problems: they are kept on the row."""
+    stock or set-up problems: they are kept on the row. AllowShort: invoice
+    a book that is out of stock without taking stock (taken at handover)."""
     from fastapi import HTTPException
 
     try:
-        Invoice = _Raise(db, TaskId, Actor)
+        Invoice, Short = _Raise(db, TaskId, Actor, AllowShort=AllowShort, Notify=Notify)
         Task = db.get(BookInvoiceTask, TaskId)
-        Task.status, Task.invoice_id, Task.last_error = "ISSUED", Invoice.id, None
+        Task.status, Task.invoice_id = ("ISSUED_WAITING_STOCK" if Short else "ISSUED"), Invoice.id
+        Task.last_error = "Not in stock when invoiced: it is taken from stock when the book is handed over." if Short else None
         Task.attempts = (Task.attempts or 0) + 1
         Task.resolved_by_user_id = Actor.id if Actor else None
         db.commit()
@@ -143,9 +214,9 @@ def _TryRaise(db: Session, TaskId: str, Actor: User | None) -> BookInvoiceTask:
         return Task
 
 
-def _Raise(db: Session, TaskId: str, Actor: User | None) -> PaymentInvoice:
+def _Raise(db: Session, TaskId: str, Actor: User | None, *, AllowShort: bool = False, Notify: bool = True) -> tuple[PaymentInvoice, bool]:
     from app.services.payments.invoice_builder import BuildInvoice, PriceLines, _LineDescription
-    from app.services.payments.inventory_service import StockCentreId
+    from app.services.payments.inventory_service import CheckAvailable, StockCentreId, TrackingOn
     from app.services.payments.invoices_service import DEFAULT_DUE_DAYS
     from app.services.payments.numbering import LockSequence
     from app.services.payments.receipts_service import AdvanceBalances, ApplyAdvance, _LockStudent
@@ -160,6 +231,11 @@ def _Raise(db: Session, TaskId: str, Actor: User | None) -> PaymentInvoice:
         api_error(409, "NO_BOOK", f"No book is set up for {Task.target_level_code}. Set the level on its book in Fee Setup.")
     Task.fee_item_id = Book.id
     Today = _Today()
+    StockCentre = StockCentreId(db, StudentRow.centre_id) if Book.is_stock else None
+    Short = False
+    if AllowShort and StockCentre and TrackingOn(db) and CheckAvailable(db, {(Book.id, StockCentre): 1}, Lock=True):
+        # Out of stock: invoiced now, taken from stock at handover.
+        Short, StockCentre = True, None
     Spec = {
         "item": Book,
         "quantity": 1,
@@ -168,7 +244,7 @@ def _Raise(db: Session, TaskId: str, Actor: User | None) -> PaymentInvoice:
         "isKit": False,
         "periodKey": None,
         "description": _LineDescription(Book, None, None, False),
-        "stockCentreId": StockCentreId(db, StudentRow.centre_id) if Book.is_stock else None,
+        "stockCentreId": StockCentre,
     }
     Invoice, _ = BuildInvoice(
         db, StudentRow=StudentRow, Priced=PriceLines([Spec], None), InvoiceDate=Today, DueDate=Today + timedelta(days=DEFAULT_DUE_DAYS),
@@ -178,8 +254,10 @@ def _Raise(db: Session, TaskId: str, Actor: User | None) -> PaymentInvoice:
         ApplyAdvance(db, StudentId=StudentRow.id, Actor=Actor, InvoiceIds=[Invoice.id], LockStudent=False)
     from app.services.payments.online_service import NotifyInvoicesRaised
 
-    NotifyInvoicesRaised(db, {StudentRow.id: [Invoice.id]})
-    return Invoice
+    # At promotion the parent's WhatsApp comes with the promotion message
+    # instead (whatsapp.learning_events.LevelPromoted); the in-app notice still goes.
+    NotifyInvoicesRaised(db, {StudentRow.id: [Invoice.id]}, WhatsApp=Notify)
+    return Invoice, Short
 
 
 # --------------------------------------------------------------------------
@@ -208,10 +286,10 @@ def RaiseTasks(db: Session, *, TaskIds: list[str], Actor: User | None) -> dict[s
     Raised, NotRaised = 0, []
     for TaskId in Ids:
         Task = _Task(db, TaskId)
-        if Task.status in ("ISSUED", "SKIPPED"):
+        if Task.status in (*INVOICED_STATUSES, "SKIPPED"):
             continue
         Task = _TryRaise(db, TaskId, Actor)
-        if Task.status == "ISSUED":
+        if Task.status in INVOICED_STATUSES:
             Raised += 1
             WritePaymentAudit(db, EntityType="BOOK_TASK", EntityId=Task.id, Action="RAISE", Actor=Actor, After={"student": _Who(db, Task), "level": Task.target_level_code, "invoiceId": Task.invoice_id})
             db.commit()
@@ -226,7 +304,7 @@ def SkipTask(db: Session, *, TaskId: str, Reason: Any, Actor: User | None) -> di
     Task = db.query(BookInvoiceTask).filter(BookInvoiceTask.id == TaskId).with_for_update().first()
     if not Task:
         api_error(404, "BOOK_TASK_NOT_FOUND", "That book was not found in the queue.")
-    if Task.status == "ISSUED":
+    if Task.status in INVOICED_STATUSES:
         api_error(409, "ALREADY_INVOICED", "This book is already invoiced. Cancel the invoice instead.")
     Text = re.sub(r"\s+", " ", str(Reason or "")).strip()[:300]
     if not Text:
@@ -280,6 +358,8 @@ def ListTasks(db: Session, *, Status: str | None = None) -> dict[str, Any]:
     Wanted = str(Status or "OPEN").upper()
     if Wanted == "OPEN":
         Query = Query.filter(BookInvoiceTask.status.in_(OPEN_STATUSES))
+    elif Wanted == "ISSUED":
+        Query = Query.filter(BookInvoiceTask.status.in_(INVOICED_STATUSES))
     elif Wanted in STATUS_LABELS:
         Query = Query.filter(BookInvoiceTask.status == Wanted)
     Rows = Query.order_by(BookInvoiceTask.created_at.desc()).limit(500).all()

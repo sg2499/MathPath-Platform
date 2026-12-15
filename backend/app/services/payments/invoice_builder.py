@@ -889,6 +889,10 @@ def RecordHandover(db: Session, *, InvoiceId: str, LineId: str, Day: Any, Actor:
         api_error(422, "DATE_IN_FUTURE", "The handover date cannot be in the future.")
     if HandedOn < Invoice.invoice_date:
         api_error(422, "DATE_INVALID", "The handover date cannot be before the invoice date.")
+    # 2026-12-15: a book invoiced while out of stock is taken from stock now.
+    from app.services.payments.inventory_service import IssueAtHandover
+
+    IssueAtHandover(db, Invoice, Line, Actor)
     Line.handed_over_on = HandedOn
     Line.handed_over_by_user_id = Actor.id if Actor else None
     Line.handed_over_by_name = Actor.full_name if Actor else None

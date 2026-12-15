@@ -207,7 +207,7 @@ export async function submitWhatsAppTemplates(names?: string[]): Promise<WhatsAp
   return (await api.post(`${BASE}/templates/submit`, { names: names ?? null })).data;
 }
 
-export async function syncWhatsAppTemplates(): Promise<WhatsAppTemplates & { turnedOff: string[] }> {
+export async function syncWhatsAppTemplates(): Promise<WhatsAppTemplates & { turnedOff: string[]; turnedOn?: string[] }> {
   return (await api.post(`${BASE}/templates/sync`)).data;
 }
 
