@@ -163,6 +163,9 @@ def _Round(Assignment: BrainSmartAssignment, Rows: list[BrainSmartAttempt], Enab
     }
 
 
+# A DPS submitted before Brain Smart was switched on: no activity, ever.
+BEFORE_START = "BEFORE_START"
+
 def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None = None) -> list[dict[str, Any]]:
     """Every lesson the student has Brain Smart in, with its rounds (locked
     ones too, where the content is approved) and the lesson's totals and
@@ -195,6 +198,9 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
             BrainSmartItem.band == Band, BrainSmartItem.lesson_number.in_(sorted(Numbers)), BrainSmartItem.review_status == content.APPROVED
         ).all():
             Approved.add((Band, int(Number), int(Sheet)))
+    # A sheet submitted before Brain Smart was switched on never gets an
+    # activity (15 Dec 2026): its row says so instead of "locked".
+    Submitted = set(assignments.FirstSubmissions(Db, StudentItem.id, [Item.id for Item in DpsRows]))
     ByLesson: dict[str, list[BrainSmartAssignment]] = {}
     for Row in Rows:
         ByLesson.setdefault(Row.lesson_id, []).append(Row)
@@ -213,9 +219,10 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
             if DpsItem.id in ByDps:
                 Rounds.append(_Round(ByDps[DpsItem.id], ByAssignment[ByDps[DpsItem.id].id], On, At))
             elif On and Band and (Band, LessonItem.lesson_number, Sheet) in Approved:
-                Rounds.append({"sheet": Sheet, "dpsId": DpsItem.id, "dpsNumber": DpsItem.dps_number, "status": "LOCKED", "dpsTitle": DpsItem.dps_title})
+                Status = BEFORE_START if DpsItem.id in Submitted else "LOCKED"
+                Rounds.append({"sheet": Sheet, "dpsId": DpsItem.id, "dpsNumber": DpsItem.dps_number, "status": Status, "dpsTitle": DpsItem.dps_title})
         Done = [Round for Round in Rounds if Round["status"] == "DONE"]
-        Counted = [Round for Round in Rounds if Round["status"] != "WITHDRAWN"]
+        Counted = [Round for Round in Rounds if Round["status"] not in ("WITHDRAWN", BEFORE_START)]
         Out.append({
             "lessonId": LessonId,
             "lessonNumber": LessonItem.lesson_number,

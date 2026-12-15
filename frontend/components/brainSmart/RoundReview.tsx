@@ -25,6 +25,7 @@ import { RoundLength } from "@/lib/brainSmartTime";
 
 export const STATUS_TEXT: Record<BrainSmartStatus, string> = {
   LOCKED: "Locked",
+  BEFORE_START: "Done before Brain Smart started",
   READY: "Not played",
   IN_PROGRESS: "Playing now",
   INTERRUPTED: "Stopped early",

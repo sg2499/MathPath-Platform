@@ -95,3 +95,21 @@ def test_the_one_off_clean_up_removes_unplayed_back_filled_activities_only(db, m
     assert assignments.remove_back_filled(db) == 0
     # And no new activity is made for the removed sheets.
     assert sorted(Row.dps_number for Row in assignments.EnsureAssignments(db, W["asha"])) == [2, 4]
+
+
+def test_a_sheet_done_before_the_switch_on_shows_as_done_before_not_locked(db):
+    from app.services.brain_smart import play
+
+    W = _World(db)
+    _Approve(db, "PL-2")
+    _SwitchOn(db, W["pm2"])
+    _Since(db, W["pm2"], NOW)
+    _Submit(db, W["asha"], _Dps(db, W, "PM-L2", 7, 1), NOW - timedelta(days=2))  # before
+    _Submit(db, W["asha"], _Dps(db, W, "PM-L2", 7, 2), NOW + timedelta(hours=1))  # after
+    _Dps(db, W, "PM-L2", 7, 3)  # not done yet
+    Lesson = next(Item for Item in play.LessonRounds(db, W["asha"]) if Item["lessonNumber"] == 7)
+    Status = {Round["sheet"]: Round["status"] for Round in Lesson["rounds"]}
+    assert Status[1] == "BEFORE_START" and Status[2] == "READY" and Status[3] == "LOCKED"
+    assert "assignmentId" not in next(Round for Round in Lesson["rounds"] if Round["sheet"] == 1)
+    # It never counts towards the lesson's rounds.
+    assert Lesson["available"] == len(Lesson["rounds"]) - 1
