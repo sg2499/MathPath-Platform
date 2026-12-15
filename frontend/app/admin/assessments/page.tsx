@@ -4632,6 +4632,9 @@ function PromoteAssessmentDialog({
               </span>
               . The assessment result and promotion history will be preserved.
             </p>
+            <p className="mt-2 text-sm font-semibold leading-6 text-slate-600 dark:text-slate-300">
+              The new level&apos;s book is invoiced at once, and the parent gets one WhatsApp with the promotion and the invoice to pay.
+            </p>
           </div>
         </div>
 

@@ -517,11 +517,22 @@ def _clear(db, sid, level_id, attempt="att-1"):
     books.OnLevelAssessmentCleared(db, SimpleNamespace(id=attempt, student_id=sid), SimpleNamespace(blueprint_id=blueprint.id))
 
 
-def test_uat_04_a_cleared_level_raises_one_book_invoice_for_the_next_level():
+def _promoted(db, sid, from_level, to_level, admin=None, pid="promo-1"):
+    """2026-12-15: the book is invoiced when the student is promoted."""
+    return books.OnPromoted(db, SimpleNamespace(id=pid, student_id=sid, from_level_id=from_level, to_level_id=to_level, assessment_attempt_id="att-1"), admin)
+
+
+def test_uat_04_a_cleared_level_waits_and_promotion_raises_one_book_invoice_for_the_next_level():
     db, admin, second, items, centres = _world()
-    stock.UpdateInventorySettings(db, Request={"autoBookInvoices": True}, Actor=admin)
+    stock.UpdateInventorySettings(db, Request={"autoBookInvoices": True}, Actor=admin)  # no longer invoices at clear time
     _clear(db, "yl", "lvl-yl1")
     _clear(db, "yl", "lvl-yl1", attempt="att-2")  # a second clear, or a retake
+    assert db.query(PaymentInvoice).filter_by(student_id="yl").count() == 0
+    assert db.query(BookInvoiceTask).one().status == "WAITING_PROMOTION"
+    assert books.ListTasks(db)["tasks"][0]["statusLabel"] == "Waiting for promotion"
+    first = _promoted(db, "yl", "lvl-yl1", "lvl-pm1", admin)
+    again = _promoted(db, "yl", "lvl-yl1", "lvl-pm1", admin, pid="promo-2")  # never twice
+    assert first is not None and again.id == first.id
     invoices = db.query(PaymentInvoice).filter_by(student_id="yl").all()
     assert len(invoices) == 1
     book = invoices[0]
@@ -537,7 +548,7 @@ def test_book_queue_waits_while_automatic_is_off_and_for_stock_when_short():
     db, admin, second, items, centres = _world()
     _clear(db, "pl", "lvl-pm1")
     queue = books.ListTasks(db)
-    assert queue["openCount"] == 1 and queue["tasks"][0]["status"] == "PENDING" and queue["tasks"][0]["bookName"] == "Preparatory Level 2 Content Charges"
+    assert queue["openCount"] == 1 and queue["tasks"][0]["status"] == "WAITING_PROMOTION" and queue["tasks"][0]["bookName"] == "Preparatory Level 2 Content Charges"
     assert db.query(PaymentInvoice).count() == 0
     _track(db, admin)
     result = books.RaiseTasks(db, TaskIds=[queue["tasks"][0]["taskId"]], Actor=admin)
@@ -552,6 +563,53 @@ def test_book_queue_waits_while_automatic_is_off_and_for_stock_when_short():
     assert db.query(BookInvoiceTask).one().status == "CANCELLED"
     assert books.RaiseTasks(db, TaskIds=[task.id], Actor=admin)["raised"] == 1
     assert db.query(PaymentInvoice).filter(PaymentInvoice.status != "CANCELLED").count() == 1
+
+
+def test_a_book_out_of_stock_at_promotion_is_invoiced_and_taken_from_stock_at_handover():
+    db, admin, second, items, centres = _world()
+    book, laketown = items["Preparatory Level 2 Content Charges"], centres["LAKETOWN"]
+    _track(db, admin)
+    _clear(db, "pl", "lvl-pm1")
+    invoice = _promoted(db, "pl", "lvl-pm1", "lvl-pm2", admin)
+    task = db.query(BookInvoiceTask).one()
+    assert invoice is not None and invoice.status == "PENDING" and invoice.amount_paise == 50000
+    assert task.status == "ISSUED_WAITING_STOCK" and "handed over" in task.last_error
+    assert books.ListTasks(db, Status="ISSUED")["tasks"][0]["statusLabel"] == "Invoiced: waiting for stock"
+    assert db.query(StockMovement).filter_by(invoice_id=invoice.id).count() == 0 and _balance(db, book, laketown) == 0
+    line = inv.GetInvoice(db, invoice.id)["lines"][0]
+    rec.RecordPayment(db, StudentId="pl", Request={"allocations": [{"invoiceId": invoice.id, "amountPaise": 50000}], "methods": [_cash(50000)]}, IdempotencyKey=next(KEY), Actor=admin)
+    with pytest.raises(HTTPException) as none_yet:
+        builder.RecordHandover(db, InvoiceId=invoice.id, LineId=line["lineId"], Day=None, Actor=admin)
+    assert _code(none_yet) == "OUT_OF_STOCK" and "Not in stock yet" in none_yet.value.detail["message"]
+    db.rollback()
+    _opening(db, admin, laketown, {book: 3})
+    after = builder.RecordHandover(db, InvoiceId=invoice.id, LineId=line["lineId"], Day=None, Actor=admin)
+    assert after["lines"][0]["handedOverOn"] and _balance(db, book, laketown) == 2
+    assert db.query(StockMovement).filter_by(invoice_id=invoice.id, movement_type="ISSUE").count() == 1
+    assert stock.StockSummary(db)["ledgerMatches"] is True
+    # Cancelled now: the book taken at handover goes back.
+    inv.CancelInvoice(db, InvoiceId=invoice.id, Reason="Returned", Actor=admin)
+    assert _balance(db, book, laketown) == 3
+
+
+def test_a_book_in_stock_at_promotion_is_taken_when_invoiced_and_a_skipped_one_is_not_billed():
+    db, admin, second, items, centres = _world()
+    book, laketown = items["Preparatory Level 2 Content Charges"], centres["LAKETOWN"]
+    _track(db, admin)
+    _opening(db, admin, laketown, {book: 2})
+    _clear(db, "pl", "lvl-pm1")
+    invoice = _promoted(db, "pl", "lvl-pm1", "lvl-pm2", admin)
+    assert db.query(BookInvoiceTask).one().status == "ISSUED" and _balance(db, book, laketown) == 1
+    # A book marked Not Billed before the promotion is not invoiced by it.
+    _clear(db, "nc", "lvl-pm1")
+    skipped = db.query(BookInvoiceTask).filter_by(student_id="nc").one()
+    books.SkipTask(db, TaskId=skipped.id, Reason="Billed on the old portal", Actor=admin)
+    assert _promoted(db, "nc", "lvl-pm1", "lvl-pm2", admin, pid="promo-nc") is None
+    assert db.query(PaymentInvoice).filter_by(student_id="nc").count() == 0
+    # Promoted with no clear on record: the row is made and invoiced.
+    db.query(BookInvoiceTask).delete()
+    db.commit()
+    assert invoice.id == _promoted(db, "pl", "lvl-pm1", "lvl-pm2", admin, pid="promo-3").id  # the same book again: already raised
 
 
 def test_book_queue_skip_needs_a_reason_and_a_book_bought_by_hand_settles_it():

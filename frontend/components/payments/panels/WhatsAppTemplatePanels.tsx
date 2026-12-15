@@ -314,8 +314,8 @@ const GROUPS: { key: string; area: Area; title: string; kicker: string; icon: Re
     kicker: "Mocks & Promotions",
     title: "Mocks And Promotions",
     icon: <Award size={14} />,
-    description: "Sent when a mock score is below the benchmark set under Settings, and when a student moves up a level.",
-    names: ["mock_below_benchmark", "level_promoted"],
+    description: "Sent when a mock score is below the benchmark set under Settings, and when a student moves up a level. With the new level's book invoiced, the promotion goes as one message with the invoice and Pay Online; until Meta approves that one (it switches itself on then), the promotion and the invoice go as two messages.",
+    names: ["mock_below_benchmark", "level_promoted", "level_promoted_invoice"],
   },
 ];
 
@@ -338,7 +338,7 @@ export function WhatsAppAutomaticPanel() {
     mutationFn: syncWhatsAppTemplates,
     onSuccess: (data) => {
       refresh(data);
-      setNote(data.turnedOff.length ? `Meta moved ${data.turnedOff.join(", ")} to Marketing, so it was switched off. Check it before switching it on again.` : "Statuses updated from Meta.");
+      setNote(data.turnedOff.length ? `Meta moved ${data.turnedOff.join(", ")} to Marketing, so it was switched off. Check it before switching it on again.` : data.turnedOn?.length ? `Approved by Meta and switched on: ${data.turnedOn.join(", ")}.` : "Statuses updated from Meta.");
     },
   });
   const toggle = useMutation({

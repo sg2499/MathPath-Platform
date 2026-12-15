@@ -111,7 +111,7 @@ def _AgainstText(Db: Session, Payment: PaymentReceipt) -> str:
 # The events
 # ---------------------------------------------------------------------------
 
-def InvoicesIssued(Db: Session, InvoiceIdsByStudent: dict[str, list[str]]) -> None:
+def InvoicesIssued(Db: Session, InvoiceIdsByStudent: dict[str, list[str]], *, DemoToTestPhones: bool = False) -> None:
     def Work() -> None:
         for StudentId in sorted(InvoiceIdsByStudent):
             StudentRow = Db.get(Student, StudentId)
@@ -131,7 +131,7 @@ def InvoicesIssued(Db: Session, InvoiceIdsByStudent: dict[str, list[str]]) -> No
                     {**_Base(StudentRow), "invoice_no": Invoice.invoice_number, "invoice_items": InvoiceItems(Db, Invoice),
                      "amount": Rupees(Invoice.amount_paise), "due_date": DayText(Invoice.due_date or Invoice.invoice_date)},
                     f"invoice:{Invoice.id}",
-                    DocumentKind="INVOICE", DocumentRefId=Invoice.id, ButtonStudentId=StudentRow.id,
+                    DocumentKind="INVOICE", DocumentRefId=Invoice.id, ButtonStudentId=StudentRow.id, DemoToTestPhones=DemoToTestPhones,
                 )
 
     _Safely(Db, "invoice_issued", Work)

@@ -362,7 +362,7 @@ export async function downloadStockExcel(filters: MovementFilters): Promise<Blob
 
 // --- Book queue --------------------------------------------------------------
 
-export type BookTaskStatus = "PENDING" | "ISSUED" | "WAITING_STOCK" | "NO_BOOK" | "ERROR" | "SKIPPED" | "CANCELLED";
+export type BookTaskStatus = "PENDING" | "WAITING_PROMOTION" | "ISSUED" | "ISSUED_WAITING_STOCK" | "WAITING_STOCK" | "NO_BOOK" | "ERROR" | "SKIPPED" | "CANCELLED";
 
 export type BookTask = {
   taskId: string;

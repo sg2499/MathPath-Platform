@@ -319,7 +319,33 @@ LEARNING: list[Template] = [
         ),
         examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "old_level": "Preparatory Level 3", "new_level": "Preparatory Level 4", "date": "12 Dec 2026"},
     ),
+    # 2026-12-15 (Shailesh): one message at promotion with the new level's
+    # book invoice, its PDF and the Pay Online button. Until Meta approves it
+    # (it switches itself on then: AUTO_SWITCH_ON), "level_promoted" and
+    # "invoice_issued" go one after the other instead.
+    Template(
+        name="level_promoted_invoice",
+        title="Promoted, with the new level's book invoice",
+        group="LEARNING",
+        hold_minutes=10,
+        when="A student is promoted and the new level's book is invoiced.",
+        document="INVOICE",
+        document_label="Invoice PDF",
+        button="Pay Online",
+        body=(
+            "Dear Parent,\nCongratulations! {{student_name}} ({{student_id}}) has been promoted from {{old_level}} to {{new_level}} on {{date}}.\n\n"
+            "The invoice for the new level's book is attached.\nInvoice no.: {{invoice_no}}\nFor: {{invoice_items}}\nAmount: ₹{{amount}}\nDue date: {{due_date}}\n\n"
+            "You can pay online with the button below or at the centre. Thank you for your support."
+        ),
+        examples={"student_name": "Aarav Sharma", "student_id": "MP-ST-0104", "old_level": "Preparatory Level 3", "new_level": "Preparatory Level 4",
+                  "date": "12 Dec 2026", "invoice_no": "MP-INV-0001379", "invoice_items": "Preparatory Level 4 Content Charges", "amount": "500.00",
+                  "due_date": "22 Dec 2026"},
+    ),
 ]
+
+# Switched on by themselves once Meta approves them (unless an admin has set
+# the switch either way first).
+AUTO_SWITCH_ON: tuple[str, ...] = ("level_promoted_invoice",)
 
 ALL: list[Template] = list(PAYMENTS) + list(LEARNING)
 BY_NAME: dict[str, Template] = {Item.name: Item for Item in ALL}

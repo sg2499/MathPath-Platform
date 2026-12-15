@@ -243,6 +243,20 @@ def StillWanted(Db: Session, Row: WhatsAppMessage) -> bool:
     and a reminder with only what is still due."""
     if _InvoiceSettled(Db, Row):
         return False
+    if Row.template == "level_promoted_invoice" and Row.document_kind == "INVOICE" and Row.document_ref_id:
+        # 2026-12-15: the book invoice was cancelled or paid during the hold:
+        # the parent still hears about the promotion, without the invoice.
+        from app.models.payments import PaymentInvoice
+        from app.services.payments.receipts_service import InvoiceBalance
+        from app.services.whatsapp import outbox
+
+        Invoice = Db.get(PaymentInvoice, Row.document_ref_id)
+        if Invoice is None or Invoice.status == "CANCELLED" or InvoiceBalance(Invoice) <= 0:
+            if not outbox.Usable(Db, "level_promoted"):
+                return False
+            Row.template = "level_promoted"
+            Row.document_kind, Row.document_ref_id, Row.button_student_id = None, None, None
+        return True
     if Row.template == "payment_receipt" and Row.document_kind == "RECEIPT" and Row.document_ref_id:
         from app.models.models import Student
         from app.models.payments import PaymentReceipt

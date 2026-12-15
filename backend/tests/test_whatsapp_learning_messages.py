@@ -108,12 +108,13 @@ def test_the_nine_learning_templates_are_valid_for_meta():
     assert wa_templates.CheckDefinitions() == []
     names = [template.name for template in wa_templates.LEARNING]
     assert names == ["practice_sheet_not_cleared", "practice_sheet_not_submitted", "practice_sheet_tries_used", "assessment_assigned", "assessment_cleared",
-                     "assessment_not_cleared", "assessment_reattempt_assigned", "mock_below_benchmark", "level_promoted"]
-    assert len(wa_templates.ALL) == 19
+                     "assessment_not_cleared", "assessment_reattempt_assigned", "mock_below_benchmark", "level_promoted", "level_promoted_invoice"]
+    assert len(wa_templates.ALL) == 20
     for template in wa_templates.LEARNING:
         definition = wa_templates.MetaDefinition(template)
         assert definition["category"] == "UTILITY"
-        assert not template.button and {"student_name", "student_id"} <= set(template.Fields())
+        # Only the promotion + book invoice message (2026-12-15) has the Pay Online button.
+        assert (not template.button or template.name == "level_promoted_invoice") and {"student_name", "student_id"} <= set(template.Fields())
 
 
 # --- practice sheets --------------------------------------------------------------

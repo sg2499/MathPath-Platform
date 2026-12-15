@@ -6,6 +6,7 @@ and the WhatsApp section of a student's page.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -26,6 +27,8 @@ from app.services.whatsapp import outbox
 from app.services.whatsapp import templates as wa_templates
 from app.services.whatsapp.sample_docs import SamplePdfFor
 from app.services.whatsapp.sender import INDIA, QueueCounts, SendBy
+
+logger = logging.getLogger(__name__)
 
 WEBHOOK_URL = "https://mock.mathpath.in/api/whatsapp/webhook"
 GST_BPS = 1800
@@ -421,7 +424,30 @@ def SyncTemplates(Db: Session, *, Client: wa_client.Client | None = None) -> dic
             Switches[Name] = False
         Row.template_switches_json = json.dumps(Switches, sort_keys=True)
     Db.commit()
-    return {"turnedOff": TurnedOff, **TemplatesPayload(Db)}
+    TurnedOn = AutoSwitchOn(Db)
+    Db.commit()
+    return {"turnedOff": TurnedOff, "turnedOn": TurnedOn, **TemplatesPayload(Db)}
+
+
+def AutoSwitchOn(Db: Session) -> list[str]:
+    """2026-12-15: a template in AUTO_SWITCH_ON goes on by itself once Meta
+    approves it (Utility, and online payments live for one with a Pay Online
+    button), unless an admin has already set its switch either way. Run on
+    every sync and on Meta's status webhook. Does not commit."""
+    Row = outbox.GetSettings(Db)
+    Switches = outbox.TemplateSwitches(Row)
+    States = _States(Db)
+    TurnedOn = [
+        Name for Name in wa_templates.AUTO_SWITCH_ON
+        if Name not in Switches and Name in States and States[Name].status == "APPROVED" and (States[Name].category or "UTILITY") != "MARKETING"
+        and not (wa_templates.Get(Name).button and not _OnlineLive(Db))
+    ]
+    if TurnedOn:
+        for Name in TurnedOn:
+            Switches[Name] = True
+        Row.template_switches_json = json.dumps(Switches, sort_keys=True)
+        logger.info("WhatsApp: switched on %s after Meta approved it", ", ".join(TurnedOn))
+    return TurnedOn
 
 
 def SyncPendingTemplates(Db: Session) -> bool:

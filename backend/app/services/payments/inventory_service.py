@@ -236,6 +236,34 @@ def IssueForInvoice(db: Session, Invoice: PaymentInvoice, Lines: list[PaymentInv
     return Count
 
 
+def IssueAtHandover(db: Session, Invoice: PaymentInvoice, Line: PaymentInvoiceLine, Actor: User | None) -> bool:
+    """2026-12-15: a book invoiced while out of stock (at promotion) took no
+    stock then; it is taken now, as it is handed over, from the student's
+    stock centre. Refused (OUT_OF_STOCK) while there is none, so stock never
+    goes below zero. Returns True when stock was taken now."""
+    # Only a line invoiced short has no stock centre: every other stock line
+    # was given its centre when invoiced (and invoices from before tracking
+    # began are left alone, as before).
+    if not Line.is_stock or not Line.fee_item_id or Line.quantity <= 0 or Line.stock_centre_id or not TrackingOn(db):
+        return False
+    if db.query(StockMovement.id).filter(StockMovement.invoice_line_id == Line.id).first():
+        return False
+    StudentRow = db.get(Student, Invoice.student_id)
+    Centre = StockCentreId(db, StudentRow.centre_id if StudentRow else None)
+    if not Centre:
+        return False
+    Balances = LockBalances(db, [(Line.fee_item_id, Centre)])
+    Balance = Balances[(Line.fee_item_id, Centre)]
+    if Balance.quantity < Line.quantity:
+        Item = db.get(FeeItem, Line.fee_item_id)
+        CentreRow = db.get(PaymentCentre, Centre)
+        api_error(409, "OUT_OF_STOCK", "Not in stock yet: " + ShortMessage([{"name": Item.name if Item else Line.name, "centreName": CentreRow.name if CentreRow else Centre, "inStock": Balance.quantity, "needed": Line.quantity}]))
+    _Move(db, Balance, Type="ISSUE", Quantity=-Line.quantity, Day=_Today(), Actor=Actor,
+          invoice_id=Invoice.id, invoice_line_id=Line.id, student_id=Invoice.student_id)
+    Line.stock_centre_id = Centre
+    return True
+
+
 def ReturnForInvoice(db: Session, Invoice: PaymentInvoice, Actor: User | None) -> int:
     """Puts back what the invoice took out (it is being cancelled). Works
     even if tracking has since been switched off, so the ledger always

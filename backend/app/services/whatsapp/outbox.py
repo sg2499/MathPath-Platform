@@ -51,6 +51,13 @@ def TemplateSwitches(Settings_: WhatsAppSettings) -> dict[str, bool]:
         return {}
 
 
+def Usable(Db: Session, TemplateName: str) -> bool:
+    """Whether `TemplateName` would be queued now: WhatsApp on and its switch
+    on (a switch goes on only once Meta has approved the template)."""
+    Settings_ = GetSettings(Db)
+    return bool(Settings_.enabled) and TemplateSwitches(Settings_).get(TemplateName, False)
+
+
 def TestNumbers(Settings_: WhatsAppSettings) -> list[str]:
     Result: list[str] = []
     for Part in (Settings_.test_numbers or "").replace("\n", ",").split(","):
@@ -77,6 +84,7 @@ def Enqueue(
     Manual: bool = False,
     Recipients: list[str] | None = None,
     GoesAt: datetime | None = None,
+    DemoToTestPhones: bool = False,
 ) -> list[WhatsAppMessage]:
     """Queue `TemplateName` for every parent number of `StudentRow`.
     `Key` names the event (e.g. "receipt:<payment id>"); together with the
@@ -88,19 +96,24 @@ def Enqueue(
         return []
     # 2026-12-09 (Shailesh): demo and test students are never sent anything,
     # not even to the test phones ("no communication should be sent").
-    if StudentRow is not None and IsDemoStudent(StudentRow):
+    # 2026-12-15 (Shailesh): the one exception is the promotion flow, which a
+    # demo student may test with its messages going to the test phones only.
+    Demo = StudentRow is not None and IsDemoStudent(StudentRow)
+    if Demo and not DemoToTestPhones:
         return []
     Settings_ = GetSettings(Db)
     # A template sent by hand (Manual) needs no switch: the admin chose to send it.
     if not Settings_.enabled or (not Manual and not TemplateSwitches(Settings_).get(TemplateName, False)):
         return []
-    TestOnly = bool(Settings_.test_mode)
+    TestOnly = bool(Settings_.test_mode) or Demo
     Missing = [Name for Name in Template.Fields() if not str(Params.get(Name, "")).strip()]
     if Missing:
         # A template with an empty field is refused by Meta; better to log it here.
         logger.warning("WhatsApp %s for %s not queued: empty fields %s", TemplateName, Key, Missing)
         return []
-    if Recipients is not None:
+    if Demo:
+        Recipients = TestNumbers(Settings_)
+    elif Recipients is not None:
         pass  # chosen by the caller (a hand-sent template in test mode)
     elif TestOnly:
         Recipients = TestNumbers(Settings_)
