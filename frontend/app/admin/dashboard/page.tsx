@@ -1,5 +1,6 @@
 "use client";
 
+import { DashboardAnnouncements } from "@/components/announcements/Announcements";
 import { AppShell } from "@/components/common/AppShell";
 import { currentWorkRows, isAwaitingApproval } from "@/components/common/DetailWorkspaceViews";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
@@ -125,6 +126,9 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         </section>
+
+        {/* 2026-12-16: the current campaign poster (Admin › Announcements) */}
+        <DashboardAnnouncements role="admin" enabled={Ready} />
 
         <section aria-labelledby="ad-today-title" className="math-card grid gap-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
