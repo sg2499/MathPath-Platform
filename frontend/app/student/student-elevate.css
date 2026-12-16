@@ -703,10 +703,13 @@ html.dark .se-coins {
 .se-intel-slide[data-tone="amber"] { --se-tone: #d97706; --se-tone-2: #f59e0b; }
 .se-intel-slide[data-tone="emerald"] { --se-tone: #059669; --se-tone-2: #0d9488; }
 .se-intel-slide[data-tone="rose"] { --se-tone: #e11d48; --se-tone-2: #f43f5e; }
+/* 2026-12-16: the campaign poster slide, in the poster's own magenta */
+.se-intel-slide[data-tone="poster"] { --se-tone: #be185d; --se-tone-2: #0284c7; }
 html.dark .se-intel-slide { --se-tone: #818cf8; --se-tone-2: #a78bfa; }
 html.dark .se-intel-slide[data-tone="amber"] { --se-tone: #fbbf24; --se-tone-2: #f59e0b; }
 html.dark .se-intel-slide[data-tone="emerald"] { --se-tone: #34d399; --se-tone-2: #2dd4bf; }
 html.dark .se-intel-slide[data-tone="rose"] { --se-tone: #fb7185; --se-tone-2: #f43f5e; }
+html.dark .se-intel-slide[data-tone="poster"] { --se-tone: #f472b6; --se-tone-2: #38bdf8; }
 
 .se-intel-icon {
   display: inline-flex;

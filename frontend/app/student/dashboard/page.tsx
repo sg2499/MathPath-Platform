@@ -1,6 +1,8 @@
 "use client";
 
 import { AppShell } from "@/components/common/AppShell";
+import { CountdownPill, PosterSlideArt, PosterViewer, StudentSpotlight, useCurrentAnnouncements } from "@/components/announcements/Announcements";
+import type { Announcement } from "@/lib/api/announcements";
 import { StudentFeesCard } from "@/components/fees/StudentFeesCard";
 import { StudentAssessmentPill, assessmentIsForToday, assessmentLink, assessmentWhenText, unfinishedAssessments } from "@/components/student/StudentAssessmentPill";
 import { StudentBirthdayGreeting } from "@/components/student/BirthdayGreeting";
@@ -318,6 +320,12 @@ export default function StudentDashboardPage() {
   }, []);
   const [quoteIsFlipped, setQuoteIsFlipped] = useState(false);
   const [intelIndex, setIntelIndex] = useState(0);
+  // 2026-12-16: the campaign poster (Admin › Announcements): a spotlight once a
+  // day, and the first slide of the Live Intel Feed.
+  const AnnouncementsQuery = useCurrentAnnouncements(Ready);
+  const Campaign = AnnouncementsQuery.data?.find((Item) => Item.imageUrl) ?? null;
+  const [PosterOpen, SetPosterOpen] = useState<Announcement | null>(null);
+  const IntelCount = useRef(4);
   const [conquestIndex, setConquestIndex] = useState(0);
   const [heatmapInfoOpen, setHeatmapInfoOpen] = useState(false);
 
@@ -412,10 +420,16 @@ export default function StudentDashboardPage() {
     enabled: Ready,
   });
 
+  // the poster slide goes first as soon as it arrives
+  const CampaignId = Campaign?.id ?? null;
+  useEffect(() => {
+    if (CampaignId) setIntelIndex(0);
+  }, [CampaignId]);
+
   // Timers
   useEffect(() => {
     const intelTimer = setInterval(() => {
-      setIntelIndex((prev) => (prev + 1) % 4);
+      setIntelIndex((prev) => (prev + 1) % Math.max(1, IntelCount.current));
     }, 6000);
     return () => clearInterval(intelTimer);
   }, []);
@@ -733,7 +747,25 @@ export default function StudentDashboardPage() {
   // The four Live Intel Feed slides, same content and destinations as before,
   // described as data so every slide shares one layout.
   const recentBadgeName = recentBadge ? String(recentBadge.name || "").replace(/^the\s+/i, "") : "";
-  const intelSlides: Array<{ tone: string; icon: any; title: string; text: ReactNode; cta: string; route: string }> = [
+  const intelSlides: Array<{ tone: string; icon: any; title: string; text: ReactNode; cta: string; route: string; poster?: Announcement }> = [
+    ...(Campaign
+      ? [
+          {
+            tone: "poster",
+            icon: null,
+            title: Campaign.title,
+            text: (
+              <span className="mp-annc-slide-line">
+                <CountdownPill item={Campaign} />
+                {Campaign.tagline ? <span>{Campaign.tagline}</span> : null}
+              </span>
+            ),
+            cta: "View Poster",
+            route: "",
+            poster: Campaign,
+          },
+        ]
+      : []),
     {
       tone: "indigo",
       icon: RecentBadgeIcon,
@@ -773,6 +805,7 @@ export default function StudentDashboardPage() {
       route: "/student/competition/leaderboard",
     },
   ];
+  IntelCount.current = intelSlides.length;
   const activeIntel = intelSlides[intelIndex] || intelSlides[0];
   const ActiveIntelIcon = activeIntel.icon;
 
@@ -848,14 +881,18 @@ export default function StudentDashboardPage() {
                      <motion.button
                        key={`slide-${intelIndex}`}
                        type="button"
-                       onClick={() => Router.push(activeIntel.route)}
+                       onClick={() => (activeIntel.poster ? SetPosterOpen(activeIntel.poster) : Router.push(activeIntel.route))}
                        initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.5 }}
                        className="se-intel-slide relative z-10"
                        data-tone={activeIntel.tone}
                      >
-                       <span className="se-intel-icon">
-                         <ActiveIntelIcon size={28} />
-                       </span>
+                       {activeIntel.poster ? (
+                         <PosterSlideArt item={activeIntel.poster} />
+                       ) : (
+                         <span className="se-intel-icon">
+                           <ActiveIntelIcon size={28} />
+                         </span>
+                       )}
                        <span className="se-intel-copy">
                          <span className="se-intel-title">{activeIntel.title}</span>
                          <span className="se-intel-text">{activeIntel.text}</span>
@@ -1318,6 +1355,9 @@ export default function StudentDashboardPage() {
 
           </div>
         ) : null}
+
+        {AnnouncementsQuery.data?.length ? <StudentSpotlight items={AnnouncementsQuery.data} onViewPoster={SetPosterOpen} /> : null}
+        <PosterViewer item={PosterOpen} open={Boolean(PosterOpen)} onClose={() => SetPosterOpen(null)} role="student" />
       </main>
     </AppShell>
   );

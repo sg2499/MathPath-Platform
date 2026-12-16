@@ -1,5 +1,6 @@
 "use client";
 
+import { DashboardAnnouncements } from "@/components/announcements/Announcements";
 import { AppShell } from "@/components/common/AppShell";
 import {
   uniqueAwaitingApprovalCount,
@@ -138,6 +139,9 @@ export default function TeacherDashboardPage() {
             </div>
           </div>
         </section>
+
+        {/* 2026-12-16: the current campaign poster (Admin › Announcements) */}
+        <DashboardAnnouncements role="teacher" enabled={Ready} />
 
         <section aria-labelledby="te-today-title" className="math-card grid gap-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

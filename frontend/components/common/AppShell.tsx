@@ -69,6 +69,7 @@ import {
   Sparkles,
   PackageOpen,
   Gift,
+  Megaphone,
   Sun,
   Target,
   TrendingUp,
@@ -559,6 +560,13 @@ export function AppShell({
           href: "/admin/rewards",
           icon: Gift,
           tooltip: "Rewards students unlock with their MathCoins",
+        },
+        {
+          // 2026-12-16: posters on the dashboards (Parent Referral Program first).
+          label: "Announcements",
+          href: "/admin/announcements",
+          icon: Megaphone,
+          tooltip: "Posters on the student, teacher and admin dashboards",
         },
       ],
     },
