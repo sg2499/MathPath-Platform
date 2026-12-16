@@ -1,7 +1,7 @@
 "use client";
 
 import { AppShell } from "@/components/common/AppShell";
-import { CountdownPill, PosterSlideArt, PosterViewer, StudentSpotlight, useCurrentAnnouncements } from "@/components/announcements/Announcements";
+import { CountdownPill, PosterQuoteToggle, PosterSlideArt, PosterViewer, StudentPosterCard, StudentSpotlight, useCurrentAnnouncements } from "@/components/announcements/Announcements";
 import type { Announcement } from "@/lib/api/announcements";
 import { StudentFeesCard } from "@/components/fees/StudentFeesCard";
 import { StudentAssessmentPill, assessmentIsForToday, assessmentLink, assessmentWhenText, unfinishedAssessments } from "@/components/student/StudentAssessmentPill";
@@ -326,6 +326,10 @@ export default function StudentDashboardPage() {
   const Campaign = AnnouncementsQuery.data?.find((Item) => Item.imageUrl) ?? null;
   const [PosterOpen, SetPosterOpen] = useState<Announcement | null>(null);
   const IntelCount = useRef(4);
+  // While a campaign runs, its poster card takes the quote card's place; the
+  // toggle on it brings the quotes back (Shailesh, 16 Dec). Without a campaign
+  // the lobby is exactly as before.
+  const [ShowQuotes, SetShowQuotes] = useState(false);
   const [conquestIndex, setConquestIndex] = useState(0);
   const [heatmapInfoOpen, setHeatmapInfoOpen] = useState(false);
 
@@ -805,11 +809,416 @@ export default function StudentDashboardPage() {
       route: "/student/competition/leaderboard",
     },
   ];
+  // the poster card already shows it; the feed carries it only while the quotes are showing
+  if (Campaign && !ShowQuotes) intelSlides.splice(0, 1);
   IntelCount.current = intelSlides.length;
   const activeIntel = intelSlides[intelIndex] || intelSlides[0];
   const ActiveIntelIcon = activeIntel.icon;
 
   if (!Ready) return null;
+
+  // The quote and conquest flip card (the usual view).
+  const QuoteCard = (
+    <TiltCard className="group w-full flex-1 min-h-0 perspective-1000" isFlipped={quoteIsFlipped}>
+      <motion.div
+        className="se-flip grid w-full h-full"
+        style={{ transformStyle: "preserve-3d" }}
+        animate={{ rotateY: quoteIsFlipped ? 180 : 0 }}
+        transition={{ duration: 0.8, ease: [0.23, 1, 0.32, 1] }}
+        onClick={() => setQuoteIsFlipped(!quoteIsFlipped)}
+      >
+        {/* FRONT FACE (Inspiration) */}
+        <div
+          data-face-active={quoteIsFlipped ? "false" : "true"}
+          className="col-start-1 row-start-1 w-full h-full min-h-0"
+          style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
+        >
+          <div className="se-quote relative overflow-hidden h-full flex flex-col justify-center cursor-pointer">
+            <AnimatePresence mode="wait">
+               <motion.div
+                 key={quoteIndex}
+                 initial={{ opacity: 0, scale: 0.97 }}
+                 animate={{ opacity: 1, scale: 1 }}
+                 exit={{ opacity: 0, scale: 1.03 }}
+                 transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+                 className="absolute inset-0 flex items-stretch justify-stretch"
+               >
+                  {(() => {
+                    const activeQuote = GAMER_MOTIVATIONS[quoteIndex % Math.max(1, GAMER_MOTIVATIONS.length)];
+                    if (!activeQuote) return null;
+                    const style = generateGodTierStyle(quoteIndex, isDark);
+                    return (
+                      <div className="w-full h-full flex flex-col justify-center items-center relative px-8 sm:px-12 pt-8 pb-16 transition-all duration-700" style={{ background: style.bg }}>
+                         {/* Ambient Glow Orbs */}
+                         <div className="absolute -top-32 -left-32 w-80 h-80 rounded-full mp-soft-glow scale-[1.5] pointer-events-none transition-colors duration-1000" style={{ background: style.orb1 }} />
+                         <div className="absolute -bottom-32 -right-32 w-80 h-80 rounded-full mp-soft-glow scale-[1.5] pointer-events-none transition-colors duration-1000" style={{ background: style.orb2 }} />
+
+                         <div className="z-20 text-center w-full max-w-5xl flex flex-col items-center">
+                           <h3
+                             className={`se-quote-text ${style.fontFamily}
+                               ${activeQuote.text.length < 60 ? "se-quote-lg" :
+                                 activeQuote.text.length < 120 ? "se-quote-md" :
+                                 "se-quote-sm"}
+                             `}
+                           >
+                              "{activeQuote.text}"
+                           </h3>
+                           {activeQuote.author && (
+                              <motion.div
+                               initial={{ opacity: 0, y: 15 }}
+                               animate={{ opacity: 1, y: 0 }}
+                               transition={{ delay: 0.4, duration: 0.8, ease: "easeOut" }}
+                               className="mt-5 shrink-0"
+                              >
+                                <span className="se-quote-author">
+                                   — {activeQuote.author}
+                                </span>
+                              </motion.div>
+                           )}
+                         </div>
+                      </div>
+                    );
+                  })()}
+               </motion.div>
+            </AnimatePresence>
+
+            <span className="se-btn se-btn-sm se-btn-glass se-flip-cta absolute bottom-4 right-4 z-30">
+              Reveal Conquest <Sparkles size={15} />
+            </span>
+            <div className="se-quote-edge" />
+          </div>
+        </div>
+
+        {/* BACK FACE (Conquest Matrix) */}
+        <div
+          data-face-active={quoteIsFlipped ? "true" : "false"}
+          className="col-start-1 row-start-1 w-full h-full min-h-0"
+          style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
+        >
+          <div className="se-card se-matrix relative overflow-visible h-full cursor-pointer">
+            <div className="se-matrix-grid z-20 h-full relative">
+               {/* LEFT: Grind Heatmap */}
+               <div className="se-heat flex flex-col min-w-0 min-h-0">
+                  <div className="se-heat-head">
+                    <h4 className="se-matrix-title">
+                       <Activity size={18} /> Grind Heatmap (This Week)
+                    </h4>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setHeatmapInfoOpen((prev) => !prev); }}
+                        className="se-icon-btn"
+                        aria-label="What does the Grind Heatmap show?"
+                        title="What Is The Grind Heatmap?"
+                      >
+                        <Info size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openMonthView(); }}
+                        className="se-icon-btn"
+                        aria-label="Browse past months of activity"
+                        title="Browse Past Months"
+                      >
+                        <Calendar size={16} />
+                      </button>
+                    </div>
+                  </div>
+                  <span className="se-matrix-sub">{heatmapMonthYearLabel}</span>
+
+                  <div className="se-heat-bars">
+                     {grindData.map((d, i) => {
+                       const pct = d.count > 0 ? (d.flowState / 100) * 80 + 20 : 10;
+                       return (
+                         <div key={i} className="se-heat-col group/bar relative">
+                           {/* Tooltip on hover */}
+                           <div className={`se-heat-tip ${i > 3 ? "se-heat-tip-left" : ""} ${i < 2 ? "se-heat-tip-start" : i > 4 ? "se-heat-tip-end" : ""}`}>
+                             <div className="flex justify-between items-center border-b border-white/10 dark:border-slate-200 pb-1.5 font-black text-[13px]">
+                               <span className="text-rose-400 dark:text-rose-600">{d.count > 0 ? `${d.flowState}% ${tierLabel(d.tier)}` : 'Rest Day'}</span>
+                               <span className="text-[11px] text-slate-300 dark:text-slate-500 font-black">{d.day}</span>
+                             </div>
+                             {d.count > 0 ? (
+                               <>
+                                 <div className="flex justify-between leading-none text-[11px] mt-0.5">
+                                   <span className="opacity-80">Accuracy: <span className="opacity-100 text-emerald-400 dark:text-emerald-600">{d.accuracy}%</span></span>
+                                   <span className="opacity-80">Time: <span className="opacity-100">{d.timeSpent}m</span></span>
+                                 </div>
+                                 <p className="text-[11px] opacity-90 leading-tight text-center border-t border-white/10 dark:border-slate-300 pt-2 font-semibold italic whitespace-normal mt-1">
+                                   "{d.insight}"
+                                 </p>
+                               </>
+                             ) : (
+                               <span className="text-[12px] opacity-70 text-center py-2">No conquests attempted</span>
+                             )}
+                           </div>
+                           {/* Fixed-height bar track: the bar's height:X% below needs an
+                               explicit-height ancestor to resolve against, otherwise it
+                               collapses to zero (a "ghost" bar that only shows via tooltip). */}
+                           <div className="se-heat-track">
+                             <div
+                               style={{ height: `${pct}%` }}
+                               className={`w-full rounded-t-[6px] transition-all duration-300 hover:scale-y-105 origin-bottom ${TIER_BAR_CLASSES[d.tier] || REST_BAR_CLASSES}`}
+                             />
+                           </div>
+                           <div className="flex flex-col items-center gap-1 mt-2">
+                             <span className="se-heat-day">{d.day}</span>
+                             <span className="se-heat-date">{parseInt(d.date.split("-")[2], 10)}</span>
+                           </div>
+                         </div>
+                       );
+                     })}
+                  </div>
+                  <p className="se-matrix-note">
+                     {weeklyConsistencyLabel}
+                  </p>
+               </div>
+
+               {/* RIGHT: Next Conquest */}
+               <div className="se-next flex flex-col min-w-0 min-h-0">
+                  <div className="se-heat-head">
+                    <h4 className="se-matrix-title se-matrix-title-ink">
+                       <Target size={18} className="text-red-500" /> Next Conquest {conquests.length > 1 && `(${conquestIndex + 1}/${conquests.length})`}
+                    </h4>
+                    {conquests.length > 1 && (
+                      <div className="flex items-center gap-2 relative z-40 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConquestIndex((prev) => (prev - 1 + conquests.length) % conquests.length);
+                          }}
+                          className="se-icon-btn"
+                          aria-label="Previous conquest"
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConquestIndex((prev) => (prev + 1) % conquests.length);
+                          }}
+                          className="se-icon-btn"
+                          aria-label="Next conquest"
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="se-next-body">
+                    <h5 className="se-next-title">
+                      {activeConquest.title}
+                    </h5>
+                    <p className="se-next-detail">
+                      {activeConquest.detail}
+                    </p>
+                  </div>
+                  <div className="se-next-actions">
+                    <button
+                       type="button"
+                       onClick={(e) => {
+                         e.stopPropagation();
+                         Router.push(activeConquest.route);
+                       }}
+                       className="se-btn group/btn"
+                    >
+                       {activeConquest.buttonText} <ArrowRight size={16} className="group-hover/btn:translate-x-1 transition-transform" />
+                    </button>
+                    <span className="se-btn se-btn-quiet se-flip-cta">
+                      Back To Inspiration
+                    </span>
+                  </div>
+               </div>
+
+               {/* Grind Heatmap explainer -- portal-mounted straight to
+                   document.body (see modalPortalReady above) so it opens
+                   as a proper full-viewport overlay instead of being
+                   squeezed inside this card's own 3D flip transform.
+                   The panel's own onClick still stops clicks on it from
+                   reaching the backdrop's close handler. */}
+               {modalPortalReady && heatmapInfoOpen && createPortal(
+                 <div
+                   className="se-portal fixed inset-0 z-[9999] flex items-center justify-center p-6 sm:p-10 bg-black/60 backdrop-blur-sm"
+                   onClick={() => setHeatmapInfoOpen(false)}
+                 >
+                   <div
+                     className="se-sheet max-w-md w-full text-[13px] leading-relaxed p-6 font-medium"
+                     onClick={(e) => e.stopPropagation()}
+                   >
+                     <div className="flex items-center justify-between mb-3">
+                       <p className="se-sheet-title">What Is The Grind Heatmap?</p>
+                       <button
+                         type="button"
+                         onClick={() => setHeatmapInfoOpen(false)}
+                         className="se-icon-btn"
+                         aria-label="Close"
+                       >
+                         <X size={16} />
+                       </button>
+                     </div>
+                     <p className="mb-2 opacity-80">Each bar is one day. It combines every practice sheet, assessment, and mock exam you completed that day — every attempt counts, not just your last one.</p>
+                     <p className="mb-2 opacity-80">The tier (S/A/B/C/D) reflects both your <span className="text-emerald-600 dark:text-emerald-400">accuracy</span> and your <span className="text-amber-600 dark:text-amber-400">pace</span> against each task's own allotted time — finishing accurately and within your time earns the highest tiers.</p>
+                     <p className="opacity-60">Bar color shows the tier earned that day; a gray, flat bar means no activity.</p>
+                   </div>
+                 </div>,
+                 document.body
+               )}
+
+               {/* Grind Heatmap month-browse view (2026-09-03, reworked
+                   2026-09-04) -- portal-mounted to document.body for the
+                   same reason as the explainer above: `fixed inset-0`
+                   inside a transformed ancestor (the flip card's
+                   rotateY(180deg), TiltCard's tilt) is NOT
+                   viewport-relative, it's scoped to that ancestor, which
+                   is exactly why this used to render squeezed inside the
+                   small card and force scrolling. */}
+               {modalPortalReady && monthViewOpen && createPortal(
+                 <div
+                   className="se-portal fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-8 bg-black/70 backdrop-blur-sm"
+                   onClick={closeMonthView}
+                 >
+                   <div
+                     className="se-sheet w-full max-w-md p-5 max-h-[85vh] overflow-y-auto"
+                     onClick={(e) => e.stopPropagation()}
+                   >
+                     <div className="flex items-center justify-between mb-4">
+                       <div className="flex items-center gap-2">
+                         <button
+                           type="button"
+                           onClick={goToPreviousMonth}
+                           className="se-icon-btn"
+                           aria-label="Previous month"
+                         >
+                           <ChevronLeft size={16} />
+                         </button>
+                         <p className="se-sheet-title w-40 text-center">
+                           {monthCursor ? `${MONTH_NAMES[monthCursor.getMonth()]} ${monthCursor.getFullYear()}` : ""}
+                         </p>
+                         <button
+                           type="button"
+                           onClick={goToNextMonth}
+                           disabled={isCurrentBrowsedMonth}
+                           className="se-icon-btn"
+                           aria-label="Next month"
+                         >
+                           <ChevronRight size={16} />
+                         </button>
+                       </div>
+                       <button
+                         type="button"
+                         onClick={closeMonthView}
+                         className="se-icon-btn"
+                         aria-label="Back to this week"
+                       >
+                         <X size={16} />
+                       </button>
+                     </div>
+
+                     {monthRangeQuery.isLoading ? (
+                       <div className="flex items-center justify-center gap-2 py-10 opacity-70 text-[13px] font-bold">
+                         <Loader2 size={16} className="animate-spin" /> Loading Month...
+                       </div>
+                     ) : monthRangeQuery.isError ? (
+                       <p className="text-center py-10 text-[13px] font-bold text-rose-600 dark:text-rose-400">
+                         Couldn't load this month. Try again in a moment.
+                       </p>
+                     ) : (
+                       <>
+                         <div className="grid grid-cols-7 gap-1.5 mb-2 pb-2 border-b border-slate-200 dark:border-white/10">
+                           {WEEKDAY_LABELS.map((label, i) => (
+                             <div key={i} className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                               {label}
+                             </div>
+                           ))}
+                         </div>
+                         <div className="grid grid-cols-7 gap-1.5">
+                           {Array.from({ length: monthCalendarData.leadingBlanks }).map((_, i) => (
+                             <div key={`blank-${i}`} />
+                           ))}
+                           {monthCalendarData.days.map((d) => {
+                             const isActive = hoveredMonthDay === d.date;
+                             return (
+                               <button
+                                 key={d.date}
+                                 type="button"
+                                 onMouseEnter={() => setHoveredMonthDay(d.date)}
+                                 onFocus={() => setHoveredMonthDay(d.date)}
+                                 onClick={() => setHoveredMonthDay((prev) => (prev === d.date ? null : d.date))}
+                                 aria-label={
+                                   d.count > 0
+                                     ? `${formatCalendarDetailDate(d.date)}: ${d.flowState}% ${d.tier}, ${d.accuracy}% accuracy, ${d.timeSpent} minutes spent`
+                                     : `${formatCalendarDetailDate(d.date)}: Rest day, no activity`
+                                 }
+                                 className={`se-cal-day aspect-square rounded-lg flex items-center justify-center text-[12px] font-black transition-all ${
+                                   d.count > 0 ? TIER_BAR_CLASSES[d.tier] || REST_BAR_CLASSES : "bg-slate-100 dark:bg-white/5"
+                                 } ${d.count > 0 ? "text-white" : "text-slate-500 dark:text-slate-400"} ${
+                                   isActive
+                                     ? "ring-2 ring-[var(--mp-role-primary)] ring-offset-1 ring-offset-white dark:ring-offset-slate-900 scale-105"
+                                     : "hover:scale-105"
+                                 }`}
+                               >
+                                 {d.day}
+                               </button>
+                             );
+                           })}
+                         </div>
+
+                         {/* Detail panel -- replaces the old plain native
+                             `title` attribute (hard to read, and doesn't
+                             work at all on touch) with one clearly
+                             formatted panel that updates on hover,
+                             keyboard focus, or tap. */}
+                         <div className="mt-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-3 min-h-[74px] flex flex-col justify-center">
+                           {activeMonthDay ? (
+                             activeMonthDay.count > 0 ? (
+                               <>
+                                 <div className="flex items-center justify-between mb-1.5">
+                                   <span className="font-black text-[13px]">{formatCalendarDetailDate(activeMonthDay.date)}</span>
+                                   <span className={`text-[11px] font-black px-2 py-0.5 rounded-full text-white ${TIER_BAR_CLASSES[activeMonthDay.tier] || REST_BAR_CLASSES}`}>
+                                     {activeMonthDay.flowState}% {tierLabel(activeMonthDay.tier)}
+                                   </span>
+                                 </div>
+                                 <div className="flex items-center gap-4 text-[12px] font-bold opacity-80">
+                                   <span className="flex items-center gap-1">
+                                     <CheckCircle size={12} className="text-emerald-600 dark:text-emerald-400" /> {activeMonthDay.accuracy}% accuracy
+                                   </span>
+                                   <span className="flex items-center gap-1">
+                                     <Clock size={12} /> {activeMonthDay.timeSpent}m
+                                   </span>
+                                 </div>
+                                 {activeMonthDay.insight && (
+                                   <p className="text-[12px] opacity-70 italic mt-1.5 leading-snug">"{activeMonthDay.insight}"</p>
+                                 )}
+                               </>
+                             ) : (
+                               <div className="flex items-center justify-between">
+                                 <span className="font-black text-[13px]">{formatCalendarDetailDate(activeMonthDay.date)}</span>
+                                 <span className="text-[11px] font-bold opacity-60">Rest Day</span>
+                               </div>
+                             )
+                           ) : (
+                             <p className="text-[12px] font-semibold opacity-60 text-center">
+                               Hover or tap a day to see details
+                             </p>
+                           )}
+                         </div>
+
+                         <p className="text-[12px] font-bold opacity-70 mt-4 text-center">
+                           {monthConsistencyLabel}
+                         </p>
+                       </>
+                     )}
+                   </div>
+                 </div>,
+                 document.body
+               )}
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    </TiltCard>
+  );
 
   return (
     <AppShell>
@@ -920,405 +1329,14 @@ export default function StudentDashboardPage() {
                </TiltCard>
 
                {/* 2. Massive Wisdom Prism Canvas (Dynamic Height) */}
-               <TiltCard className="group w-full flex-1 min-h-0 perspective-1000" isFlipped={quoteIsFlipped}>
-                 <motion.div
-                   className="se-flip grid w-full h-full"
-                   style={{ transformStyle: "preserve-3d" }}
-                   animate={{ rotateY: quoteIsFlipped ? 180 : 0 }}
-                   transition={{ duration: 0.8, ease: [0.23, 1, 0.32, 1] }}
-                   onClick={() => setQuoteIsFlipped(!quoteIsFlipped)}
-                 >
-                   {/* FRONT FACE (Inspiration) */}
-                   <div
-                     data-face-active={quoteIsFlipped ? "false" : "true"}
-                     className="col-start-1 row-start-1 w-full h-full min-h-0"
-                     style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
-                   >
-                     <div className="se-quote relative overflow-hidden h-full flex flex-col justify-center cursor-pointer">
-                       <AnimatePresence mode="wait">
-                          <motion.div
-                            key={quoteIndex}
-                            initial={{ opacity: 0, scale: 0.97 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 1.03 }}
-                            transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-                            className="absolute inset-0 flex items-stretch justify-stretch"
-                          >
-                             {(() => {
-                               const activeQuote = GAMER_MOTIVATIONS[quoteIndex % Math.max(1, GAMER_MOTIVATIONS.length)];
-                               if (!activeQuote) return null;
-                               const style = generateGodTierStyle(quoteIndex, isDark);
-                               return (
-                                 <div className="w-full h-full flex flex-col justify-center items-center relative px-8 sm:px-12 pt-8 pb-16 transition-all duration-700" style={{ background: style.bg }}>
-                                    {/* Ambient Glow Orbs */}
-                                    <div className="absolute -top-32 -left-32 w-80 h-80 rounded-full mp-soft-glow scale-[1.5] pointer-events-none transition-colors duration-1000" style={{ background: style.orb1 }} />
-                                    <div className="absolute -bottom-32 -right-32 w-80 h-80 rounded-full mp-soft-glow scale-[1.5] pointer-events-none transition-colors duration-1000" style={{ background: style.orb2 }} />
-
-                                    <div className="z-20 text-center w-full max-w-5xl flex flex-col items-center">
-                                      <h3
-                                        className={`se-quote-text ${style.fontFamily}
-                                          ${activeQuote.text.length < 60 ? "se-quote-lg" :
-                                            activeQuote.text.length < 120 ? "se-quote-md" :
-                                            "se-quote-sm"}
-                                        `}
-                                      >
-                                         "{activeQuote.text}"
-                                      </h3>
-                                      {activeQuote.author && (
-                                         <motion.div
-                                          initial={{ opacity: 0, y: 15 }}
-                                          animate={{ opacity: 1, y: 0 }}
-                                          transition={{ delay: 0.4, duration: 0.8, ease: "easeOut" }}
-                                          className="mt-5 shrink-0"
-                                         >
-                                           <span className="se-quote-author">
-                                              — {activeQuote.author}
-                                           </span>
-                                         </motion.div>
-                                      )}
-                                    </div>
-                                 </div>
-                               );
-                             })()}
-                          </motion.div>
-                       </AnimatePresence>
-
-                       <span className="se-btn se-btn-sm se-btn-glass se-flip-cta absolute bottom-4 right-4 z-30">
-                         Reveal Conquest <Sparkles size={15} />
-                       </span>
-                       <div className="se-quote-edge" />
-                     </div>
-                   </div>
-
-                   {/* BACK FACE (Conquest Matrix) */}
-                   <div
-                     data-face-active={quoteIsFlipped ? "true" : "false"}
-                     className="col-start-1 row-start-1 w-full h-full min-h-0"
-                     style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
-                   >
-                     <div className="se-card se-matrix relative overflow-visible h-full cursor-pointer">
-                       <div className="se-matrix-grid z-20 h-full relative">
-                          {/* LEFT: Grind Heatmap */}
-                          <div className="se-heat flex flex-col min-w-0 min-h-0">
-                             <div className="se-heat-head">
-                               <h4 className="se-matrix-title">
-                                  <Activity size={18} /> Grind Heatmap (This Week)
-                               </h4>
-                               <div className="flex items-center gap-2 shrink-0">
-                                 <button
-                                   type="button"
-                                   onClick={(e) => { e.stopPropagation(); setHeatmapInfoOpen((prev) => !prev); }}
-                                   className="se-icon-btn"
-                                   aria-label="What does the Grind Heatmap show?"
-                                   title="What Is The Grind Heatmap?"
-                                 >
-                                   <Info size={16} />
-                                 </button>
-                                 <button
-                                   type="button"
-                                   onClick={(e) => { e.stopPropagation(); openMonthView(); }}
-                                   className="se-icon-btn"
-                                   aria-label="Browse past months of activity"
-                                   title="Browse Past Months"
-                                 >
-                                   <Calendar size={16} />
-                                 </button>
-                               </div>
-                             </div>
-                             <span className="se-matrix-sub">{heatmapMonthYearLabel}</span>
-
-                             <div className="se-heat-bars">
-                                {grindData.map((d, i) => {
-                                  const pct = d.count > 0 ? (d.flowState / 100) * 80 + 20 : 10;
-                                  return (
-                                    <div key={i} className="se-heat-col group/bar relative">
-                                      {/* Tooltip on hover */}
-                                      <div className={`se-heat-tip ${i > 3 ? "se-heat-tip-left" : ""} ${i < 2 ? "se-heat-tip-start" : i > 4 ? "se-heat-tip-end" : ""}`}>
-                                        <div className="flex justify-between items-center border-b border-white/10 dark:border-slate-200 pb-1.5 font-black text-[13px]">
-                                          <span className="text-rose-400 dark:text-rose-600">{d.count > 0 ? `${d.flowState}% ${tierLabel(d.tier)}` : 'Rest Day'}</span>
-                                          <span className="text-[11px] text-slate-300 dark:text-slate-500 font-black">{d.day}</span>
-                                        </div>
-                                        {d.count > 0 ? (
-                                          <>
-                                            <div className="flex justify-between leading-none text-[11px] mt-0.5">
-                                              <span className="opacity-80">Accuracy: <span className="opacity-100 text-emerald-400 dark:text-emerald-600">{d.accuracy}%</span></span>
-                                              <span className="opacity-80">Time: <span className="opacity-100">{d.timeSpent}m</span></span>
-                                            </div>
-                                            <p className="text-[11px] opacity-90 leading-tight text-center border-t border-white/10 dark:border-slate-300 pt-2 font-semibold italic whitespace-normal mt-1">
-                                              "{d.insight}"
-                                            </p>
-                                          </>
-                                        ) : (
-                                          <span className="text-[12px] opacity-70 text-center py-2">No conquests attempted</span>
-                                        )}
-                                      </div>
-                                      {/* Fixed-height bar track: the bar's height:X% below needs an
-                                          explicit-height ancestor to resolve against, otherwise it
-                                          collapses to zero (a "ghost" bar that only shows via tooltip). */}
-                                      <div className="se-heat-track">
-                                        <div
-                                          style={{ height: `${pct}%` }}
-                                          className={`w-full rounded-t-[6px] transition-all duration-300 hover:scale-y-105 origin-bottom ${TIER_BAR_CLASSES[d.tier] || REST_BAR_CLASSES}`}
-                                        />
-                                      </div>
-                                      <div className="flex flex-col items-center gap-1 mt-2">
-                                        <span className="se-heat-day">{d.day}</span>
-                                        <span className="se-heat-date">{parseInt(d.date.split("-")[2], 10)}</span>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                             </div>
-                             <p className="se-matrix-note">
-                                {weeklyConsistencyLabel}
-                             </p>
-                          </div>
-
-                          {/* RIGHT: Next Conquest */}
-                          <div className="se-next flex flex-col min-w-0 min-h-0">
-                             <div className="se-heat-head">
-                               <h4 className="se-matrix-title se-matrix-title-ink">
-                                  <Target size={18} className="text-red-500" /> Next Conquest {conquests.length > 1 && `(${conquestIndex + 1}/${conquests.length})`}
-                               </h4>
-                               {conquests.length > 1 && (
-                                 <div className="flex items-center gap-2 relative z-40 shrink-0">
-                                   <button
-                                     type="button"
-                                     onClick={(e) => {
-                                       e.stopPropagation();
-                                       setConquestIndex((prev) => (prev - 1 + conquests.length) % conquests.length);
-                                     }}
-                                     className="se-icon-btn"
-                                     aria-label="Previous conquest"
-                                   >
-                                     <ChevronLeft size={16} />
-                                   </button>
-                                   <button
-                                     type="button"
-                                     onClick={(e) => {
-                                       e.stopPropagation();
-                                       setConquestIndex((prev) => (prev + 1) % conquests.length);
-                                     }}
-                                     className="se-icon-btn"
-                                     aria-label="Next conquest"
-                                   >
-                                     <ChevronRight size={16} />
-                                   </button>
-                                 </div>
-                               )}
-                             </div>
-                             <div className="se-next-body">
-                               <h5 className="se-next-title">
-                                 {activeConquest.title}
-                               </h5>
-                               <p className="se-next-detail">
-                                 {activeConquest.detail}
-                               </p>
-                             </div>
-                             <div className="se-next-actions">
-                               <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    Router.push(activeConquest.route);
-                                  }}
-                                  className="se-btn group/btn"
-                               >
-                                  {activeConquest.buttonText} <ArrowRight size={16} className="group-hover/btn:translate-x-1 transition-transform" />
-                               </button>
-                               <span className="se-btn se-btn-quiet se-flip-cta">
-                                 Back To Inspiration
-                               </span>
-                             </div>
-                          </div>
-
-                          {/* Grind Heatmap explainer -- portal-mounted straight to
-                              document.body (see modalPortalReady above) so it opens
-                              as a proper full-viewport overlay instead of being
-                              squeezed inside this card's own 3D flip transform.
-                              The panel's own onClick still stops clicks on it from
-                              reaching the backdrop's close handler. */}
-                          {modalPortalReady && heatmapInfoOpen && createPortal(
-                            <div
-                              className="se-portal fixed inset-0 z-[9999] flex items-center justify-center p-6 sm:p-10 bg-black/60 backdrop-blur-sm"
-                              onClick={() => setHeatmapInfoOpen(false)}
-                            >
-                              <div
-                                className="se-sheet max-w-md w-full text-[13px] leading-relaxed p-6 font-medium"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="flex items-center justify-between mb-3">
-                                  <p className="se-sheet-title">What Is The Grind Heatmap?</p>
-                                  <button
-                                    type="button"
-                                    onClick={() => setHeatmapInfoOpen(false)}
-                                    className="se-icon-btn"
-                                    aria-label="Close"
-                                  >
-                                    <X size={16} />
-                                  </button>
-                                </div>
-                                <p className="mb-2 opacity-80">Each bar is one day. It combines every practice sheet, assessment, and mock exam you completed that day — every attempt counts, not just your last one.</p>
-                                <p className="mb-2 opacity-80">The tier (S/A/B/C/D) reflects both your <span className="text-emerald-600 dark:text-emerald-400">accuracy</span> and your <span className="text-amber-600 dark:text-amber-400">pace</span> against each task's own allotted time — finishing accurately and within your time earns the highest tiers.</p>
-                                <p className="opacity-60">Bar color shows the tier earned that day; a gray, flat bar means no activity.</p>
-                              </div>
-                            </div>,
-                            document.body
-                          )}
-
-                          {/* Grind Heatmap month-browse view (2026-09-03, reworked
-                              2026-09-04) -- portal-mounted to document.body for the
-                              same reason as the explainer above: `fixed inset-0`
-                              inside a transformed ancestor (the flip card's
-                              rotateY(180deg), TiltCard's tilt) is NOT
-                              viewport-relative, it's scoped to that ancestor, which
-                              is exactly why this used to render squeezed inside the
-                              small card and force scrolling. */}
-                          {modalPortalReady && monthViewOpen && createPortal(
-                            <div
-                              className="se-portal fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-8 bg-black/70 backdrop-blur-sm"
-                              onClick={closeMonthView}
-                            >
-                              <div
-                                className="se-sheet w-full max-w-md p-5 max-h-[85vh] overflow-y-auto"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="flex items-center justify-between mb-4">
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={goToPreviousMonth}
-                                      className="se-icon-btn"
-                                      aria-label="Previous month"
-                                    >
-                                      <ChevronLeft size={16} />
-                                    </button>
-                                    <p className="se-sheet-title w-40 text-center">
-                                      {monthCursor ? `${MONTH_NAMES[monthCursor.getMonth()]} ${monthCursor.getFullYear()}` : ""}
-                                    </p>
-                                    <button
-                                      type="button"
-                                      onClick={goToNextMonth}
-                                      disabled={isCurrentBrowsedMonth}
-                                      className="se-icon-btn"
-                                      aria-label="Next month"
-                                    >
-                                      <ChevronRight size={16} />
-                                    </button>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={closeMonthView}
-                                    className="se-icon-btn"
-                                    aria-label="Back to this week"
-                                  >
-                                    <X size={16} />
-                                  </button>
-                                </div>
-
-                                {monthRangeQuery.isLoading ? (
-                                  <div className="flex items-center justify-center gap-2 py-10 opacity-70 text-[13px] font-bold">
-                                    <Loader2 size={16} className="animate-spin" /> Loading Month...
-                                  </div>
-                                ) : monthRangeQuery.isError ? (
-                                  <p className="text-center py-10 text-[13px] font-bold text-rose-600 dark:text-rose-400">
-                                    Couldn't load this month. Try again in a moment.
-                                  </p>
-                                ) : (
-                                  <>
-                                    <div className="grid grid-cols-7 gap-1.5 mb-2 pb-2 border-b border-slate-200 dark:border-white/10">
-                                      {WEEKDAY_LABELS.map((label, i) => (
-                                        <div key={i} className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                                          {label}
-                                        </div>
-                                      ))}
-                                    </div>
-                                    <div className="grid grid-cols-7 gap-1.5">
-                                      {Array.from({ length: monthCalendarData.leadingBlanks }).map((_, i) => (
-                                        <div key={`blank-${i}`} />
-                                      ))}
-                                      {monthCalendarData.days.map((d) => {
-                                        const isActive = hoveredMonthDay === d.date;
-                                        return (
-                                          <button
-                                            key={d.date}
-                                            type="button"
-                                            onMouseEnter={() => setHoveredMonthDay(d.date)}
-                                            onFocus={() => setHoveredMonthDay(d.date)}
-                                            onClick={() => setHoveredMonthDay((prev) => (prev === d.date ? null : d.date))}
-                                            aria-label={
-                                              d.count > 0
-                                                ? `${formatCalendarDetailDate(d.date)}: ${d.flowState}% ${d.tier}, ${d.accuracy}% accuracy, ${d.timeSpent} minutes spent`
-                                                : `${formatCalendarDetailDate(d.date)}: Rest day, no activity`
-                                            }
-                                            className={`se-cal-day aspect-square rounded-lg flex items-center justify-center text-[12px] font-black transition-all ${
-                                              d.count > 0 ? TIER_BAR_CLASSES[d.tier] || REST_BAR_CLASSES : "bg-slate-100 dark:bg-white/5"
-                                            } ${d.count > 0 ? "text-white" : "text-slate-500 dark:text-slate-400"} ${
-                                              isActive
-                                                ? "ring-2 ring-[var(--mp-role-primary)] ring-offset-1 ring-offset-white dark:ring-offset-slate-900 scale-105"
-                                                : "hover:scale-105"
-                                            }`}
-                                          >
-                                            {d.day}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-
-                                    {/* Detail panel -- replaces the old plain native
-                                        `title` attribute (hard to read, and doesn't
-                                        work at all on touch) with one clearly
-                                        formatted panel that updates on hover,
-                                        keyboard focus, or tap. */}
-                                    <div className="mt-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-3 min-h-[74px] flex flex-col justify-center">
-                                      {activeMonthDay ? (
-                                        activeMonthDay.count > 0 ? (
-                                          <>
-                                            <div className="flex items-center justify-between mb-1.5">
-                                              <span className="font-black text-[13px]">{formatCalendarDetailDate(activeMonthDay.date)}</span>
-                                              <span className={`text-[11px] font-black px-2 py-0.5 rounded-full text-white ${TIER_BAR_CLASSES[activeMonthDay.tier] || REST_BAR_CLASSES}`}>
-                                                {activeMonthDay.flowState}% {tierLabel(activeMonthDay.tier)}
-                                              </span>
-                                            </div>
-                                            <div className="flex items-center gap-4 text-[12px] font-bold opacity-80">
-                                              <span className="flex items-center gap-1">
-                                                <CheckCircle size={12} className="text-emerald-600 dark:text-emerald-400" /> {activeMonthDay.accuracy}% accuracy
-                                              </span>
-                                              <span className="flex items-center gap-1">
-                                                <Clock size={12} /> {activeMonthDay.timeSpent}m
-                                              </span>
-                                            </div>
-                                            {activeMonthDay.insight && (
-                                              <p className="text-[12px] opacity-70 italic mt-1.5 leading-snug">"{activeMonthDay.insight}"</p>
-                                            )}
-                                          </>
-                                        ) : (
-                                          <div className="flex items-center justify-between">
-                                            <span className="font-black text-[13px]">{formatCalendarDetailDate(activeMonthDay.date)}</span>
-                                            <span className="text-[11px] font-bold opacity-60">Rest Day</span>
-                                          </div>
-                                        )
-                                      ) : (
-                                        <p className="text-[12px] font-semibold opacity-60 text-center">
-                                          Hover or tap a day to see details
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <p className="text-[12px] font-bold opacity-70 mt-4 text-center">
-                                      {monthConsistencyLabel}
-                                    </p>
-                                  </>
-                                )}
-                              </div>
-                            </div>,
-                            document.body
-                          )}
-                       </div>
-                     </div>
-                   </div>
-                 </motion.div>
-               </TiltCard>
+               {Campaign ? (
+                 <div className="mp-annc-card-slot relative flex w-full flex-1 min-h-0 flex-col">
+                   <PosterQuoteToggle showingQuotes={ShowQuotes} onChange={SetShowQuotes} />
+                   {ShowQuotes ? QuoteCard : <StudentPosterCard item={Campaign} onView={() => SetPosterOpen(Campaign)} />}
+                 </div>
+               ) : (
+                 QuoteCard
+               )}
 
             </div>
 

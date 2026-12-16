@@ -8,7 +8,7 @@
 // poster. Admin › Announcements manages them.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, Expand, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { CalendarClock, Check, Expand, Maximize2, Megaphone, Quote, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
@@ -172,7 +172,7 @@ export function PosterViewer({ item, open, onClose, role }: { item: Announcement
 
 // ---------- admin and teacher: the campaign banner ---------------------------------------
 
-export function AnnouncementBannerView({ item, role, onView, preview = false }: { item: Announcement; role: "admin" | "teacher"; onView: () => void; preview?: boolean }) {
+export function AnnouncementBannerView({ item, role, onView, preview = false }: { item: Announcement; role: AnnouncementRole; onView: () => void; preview?: boolean }) {
   const Thumb = posterSrc(item.thumbUrl || item.imageUrl);
   return (
     <section className="mp-annc mp-annc-banner" data-role={role} data-preview={preview ? "1" : undefined} aria-label={`${item.title}, ${item.countdown}`}>
@@ -400,5 +400,62 @@ export function PosterSlideArt({ item }: { item: Announcement }) {
         {Thumb ? <img src={Thumb} alt="" draggable={false} /> : null}
       </span>
     </span>
+  );
+}
+
+/** The student dashboard's own poster card: the poster on the light of its own
+ *  colours, with the countdown, key points and View Poster beside it. */
+export function StudentPosterCard({ item, onView }: { item: Announcement; onView: () => void }) {
+  const Thumb = posterSrc(item.thumbUrl || item.imageUrl);
+  return (
+    <section className="mp-annc mp-annc-card" data-role="student" aria-label={`${item.title}, ${item.countdown}`}>
+      <button type="button" className="mp-annc-card-art" onClick={onView} aria-label={`View the ${item.title} poster`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {Thumb ? <img src={Thumb} alt="" className="mp-annc-spot-ambient" aria-hidden draggable={false} /> : null}
+        <span className="mp-annc-card-poster" style={{ "--annc-ratio": String(Ratio(item)) } as CSSProperties}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {Thumb ? <img src={Thumb} alt="" draggable={false} /> : null}
+        </span>
+      </button>
+      <div className="mp-annc-card-body">
+        <div className="mp-annc-meta">
+          <CountdownPill item={item} />
+          <span className="mp-annc-dates">{announcementDates(item)}</span>
+        </div>
+        <h2 className="mp-annc-card-title">{item.title}</h2>
+        {item.tagline ? <p className="mp-annc-card-tagline">{item.tagline}</p> : null}
+        {item.points.length ? (
+          <ul className="mp-annc-points" aria-label="Key points">
+            {item.points.map((Point) => (
+              <li key={Point}>
+                <Check size={13} strokeWidth={3} aria-hidden />
+                {Point}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <button type="button" className="mp-annc-action mp-annc-card-cta" onClick={onView}>
+          <Expand size={16} />
+          View Poster
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Student lobby: switch between the campaign poster and the usual quotes.
+ *  Shown only while a campaign is live. */
+export function PosterQuoteToggle({ showingQuotes, onChange }: { showingQuotes: boolean; onChange: (ShowQuotes: boolean) => void }) {
+  return (
+    <div className="mp-annc-toggle" role="group" aria-label="Show the poster or the quotes">
+      <button type="button" aria-pressed={!showingQuotes} onClick={() => onChange(false)}>
+        <Megaphone size={14} aria-hidden />
+        Poster
+      </button>
+      <button type="button" aria-pressed={showingQuotes} onClick={() => onChange(true)}>
+        <Quote size={14} aria-hidden />
+        Quotes
+      </button>
+    </div>
   );
 }
