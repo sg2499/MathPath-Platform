@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
@@ -34,6 +34,28 @@ class AnnouncementError(Exception):
 
 def Today() -> date:
     return datetime.now(INDIA).date()
+
+
+def UtcNow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _IndiaDay(Moment: datetime | None) -> date | None:
+    if Moment is None:
+        return None
+    if Moment.tzinfo is None:  # SQLite hands back UTC without its zone
+        Moment = Moment.replace(tzinfo=timezone.utc)
+    return Moment.astimezone(INDIA).date()
+
+
+def _StillDismissed(Item: Announcement, On: date, DismissedAt: datetime | None) -> bool:
+    """A "Don't show again" ticked during the teaser holds until the start day
+    only: on the start day everyone sees the launch spotlight once more, and a
+    tick from then on holds to the end (Shailesh, 16 Dec)."""
+    if Phase(Item, On) == "UPCOMING":
+        return True
+    Day = _IndiaDay(DismissedAt)
+    return Day is None or Day >= Item.starts_on
 
 
 def AudienceFor(Role: str | None) -> str | None:
@@ -132,24 +154,29 @@ def Current(Db: Session, UserItem: User) -> list[dict[str, Any]]:
         .all()
     )
     Shown = [Row for Row in Rows if Audience in _List(Row.audiences_json) and Phase(Row, On)]
-    Dismissed = {
-        Id for (Id,) in Db.query(AnnouncementDismissal.announcement_id).filter(
+    DismissedAt = {
+        Id: At for (Id, At) in Db.query(AnnouncementDismissal.announcement_id, AnnouncementDismissal.created_at).filter(
             AnnouncementDismissal.user_id == UserItem.id, AnnouncementDismissal.announcement_id.in_([Row.id for Row in Shown] or [""])
         ).all()
     }
-    return [Payload(Row, On, Row.id in Dismissed) for Row in Shown]
+    return [Payload(Row, On, Row.id in DismissedAt and _StillDismissed(Row, On, DismissedAt[Row.id])) for Row in Shown]
 
 
 def Dismiss(Db: Session, UserItem: User, AnnouncementId: str) -> None:
     """'Don't show again' for the student spotlight. Safe to repeat."""
     if Db.get(Announcement, AnnouncementId) is None:
         raise AnnouncementError(404, "NOT_FOUND", "That announcement no longer exists.")
-    try:
-        with Db.begin_nested():
-            Db.add(AnnouncementDismissal(announcement_id=AnnouncementId, user_id=UserItem.id))
-            Db.flush()
-    except IntegrityError:
-        pass
+    Filter = (AnnouncementDismissal.announcement_id == AnnouncementId, AnnouncementDismissal.user_id == UserItem.id)
+    Existing = Db.query(AnnouncementDismissal).filter(*Filter).first()
+    if Existing is None:
+        try:
+            with Db.begin_nested():
+                Db.add(AnnouncementDismissal(announcement_id=AnnouncementId, user_id=UserItem.id, created_at=UtcNow()))
+                Db.flush()
+        except IntegrityError:  # ticked twice at once
+            Existing = Db.query(AnnouncementDismissal).filter(*Filter).first()
+    if Existing is not None:
+        Existing.created_at = UtcNow()  # a fresh tick, so it counts for the current phase
     Db.commit()
 
 

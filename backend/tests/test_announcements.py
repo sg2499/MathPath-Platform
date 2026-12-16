@@ -150,6 +150,55 @@ def test_dont_show_again_is_per_user_and_safe_to_repeat(db, monkeypatch):
         A.Dismiss(db, student, "gone")
 
 
+def test_a_teaser_dismissal_comes_back_once_on_the_start_day(db, monkeypatch):
+    """Ticked during the teaser: hidden until 19 Dec, shown again on 20 Dec
+    (launch day), and a fresh tick then holds to the end."""
+    from datetime import datetime, timezone
+
+    admin, student = db.get(User, "admin"), db.get(User, "student")
+    _today(monkeypatch, date(2026, 12, 16))
+    Item = _referral(db, admin)
+    monkeypatch.setattr(A, "UtcNow", lambda: datetime(2026, 12, 16, 6, 0, tzinfo=timezone.utc))
+    A.Dismiss(db, student, Item.id)
+    assert A.Current(db, student)[0]["dismissed"] is True
+    _today(monkeypatch, date(2026, 12, 19))
+    assert A.Current(db, student)[0]["dismissed"] is True
+    _today(monkeypatch, date(2026, 12, 20))
+    assert A.Current(db, student)[0]["dismissed"] is False
+    # ticked again on launch day (late evening, India time, still 20 Dec)
+    monkeypatch.setattr(A, "UtcNow", lambda: datetime(2026, 12, 20, 17, 0, tzinfo=timezone.utc))
+    A.Dismiss(db, student, Item.id)
+    assert db.query(AnnouncementDismissal).count() == 1
+    for Day in (date(2026, 12, 20), date(2026, 12, 31), date(2027, 1, 15)):
+        _today(monkeypatch, Day)
+        assert A.Current(db, student)[0]["dismissed"] is True
+
+
+def test_a_tick_just_before_midnight_india_time_is_still_the_teaser(db, monkeypatch):
+    from datetime import datetime, timezone
+
+    admin, student = db.get(User, "admin"), db.get(User, "student")
+    _today(monkeypatch, date(2026, 12, 19))
+    Item = _referral(db, admin)
+    # 23:50 on 19 Dec in India is 18:20 UTC
+    monkeypatch.setattr(A, "UtcNow", lambda: datetime(2026, 12, 19, 18, 20, tzinfo=timezone.utc))
+    A.Dismiss(db, student, Item.id)
+    _today(monkeypatch, date(2026, 12, 20))
+    assert A.Current(db, student)[0]["dismissed"] is False
+
+
+def test_a_dismissal_after_the_start_holds_to_the_end(db, monkeypatch):
+    from datetime import datetime, timezone
+
+    admin, student = db.get(User, "admin"), db.get(User, "student")
+    _today(monkeypatch, date(2026, 12, 21))
+    monkeypatch.setattr(A, "UtcNow", lambda: datetime(2026, 12, 21, 4, 0, tzinfo=timezone.utc))
+    Item = _referral(db, admin)
+    A.Dismiss(db, student, Item.id)
+    _today(monkeypatch, date(2027, 1, 2))
+    assert A.Current(db, student)[0]["dismissed"] is True
+
+
 def test_deleting_one_removes_its_dismissals_and_is_audited(db, monkeypatch):
     admin = db.get(User, "admin")
     _today(monkeypatch, date(2026, 12, 16))
