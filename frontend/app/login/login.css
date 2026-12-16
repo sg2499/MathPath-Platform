@@ -366,6 +366,17 @@ html.dark .mp-si {
   display: none;
 }
 
+/* 2026-12-16: teacher and admin have no challenge button, so the readout takes its column and
+   the empty column's gap goes back to the headline. With the real date in the readout, a long
+   one ("Wednesday, 16 December") wrapped "Lead The MathPath Learning System." at 1280 wide. */
+.mp-si:not([data-role="student"]) .mp-si-title {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mp-si:not([data-role="student"]) .mp-si-readout {
+  grid-column: 2;
+}
+
 .mp-si-chal {
   min-height: 32px;
   padding: 4px 14px;
