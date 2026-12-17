@@ -12,10 +12,11 @@ For PL-2 and above (portal levels whose content is PL-2 to MM-2), where
 Brain Smart is on for the student's level at their centre, once the student
 has submitted a DPS of that level. Optional and unlimited.
 
-The server keeps the clock and the board and checks the taps it is sent:
-each number in order, inside the two minutes, at a time when that number was
-under the finger, not faster than a person can tap, and never later than
-the server's own clock allows. The score is the highest number reached in
+The server keeps the clock and the board and replays every tap it is sent,
+found or not, with its time and board position (CheckTaps): each find in
+order, inside the two minutes, at a time when that number was under the
+finger, not faster than a person can tap, and never later than the server's
+own clock allows; misses and wrong numbers are kept in the run's log. The score is the highest number reached in
 order out of 50; the time is kept only when all 50 are found. First and
 personal-best results are kept per level and shown to the student and their
 teacher. No ranking.
@@ -123,32 +124,85 @@ def Position(BoardData: dict[str, Any], Number: int, AtMs: float) -> tuple[float
     return BoardData["centerX"] + Cell["radius"] * math.cos(Angle), BoardData["centerY"] + Cell["radius"] * math.sin(Angle)
 
 
+def _NumberAt(BoardData: dict[str, Any], X: float, Y: float, AtMs: float) -> int | None:
+    """The number under (X, Y) at AtMs, if any (the page's hit size)."""
+    Best, Nearest = None, float(BoardData["hitRadius"])
+    for Cell in BoardData["cells"]:
+        PX, PY = Position(BoardData, Cell["number"], AtMs)
+        Distance = math.hypot(X - PX, Y - PY)
+        if Distance <= Nearest:
+            Best, Nearest = int(Cell["number"]), Distance
+    return Best
+
+
 def CheckTaps(BoardData: dict[str, Any], Taps: Any, ServerElapsedMs: float) -> tuple[int, int | None, list[dict[str, Any]]]:
-    """(highest number reached in order, time for all 50 or None, the taps
-    kept). Stops at the first tap that doesn't hold up."""
-    Kept: list[dict[str, Any]] = []
+    """(highest number reached in order, time for all 50 or None, the full
+    tap log). Every tap is sent, found or not (the client's p10, 17 Dec
+    2026): each with its time from the start of the hunt and where it
+    landed on the board (720 x 1280 board space). The server replays them in
+    order on the same turning board:
+
+    - a tap the page counted ("hit": true) must be the next number, under
+      the finger at that moment, not quicker than a person can tap after
+      the last find, inside 0 <= t < the hunt, and never later than the
+      server's own clock allows; the first one that doesn't hold up ends
+      the run there;
+    - any other tap is logged as "wrong" (another number) or "miss"
+      (nothing there), and never counts.
+
+    The pack's log marks a find with "result": "hit". A tap from an older
+    page has neither: it counted when its "n" was the next number."""
+    Log: list[dict[str, Any]] = []
     if not isinstance(Taps, list):
-        return 0, None, Kept
+        return 0, None, Log
     Limit = min(float(BoardData["huntMs"]), ServerElapsedMs + GRACE_MS)
     Reach = float(BoardData["hitRadius"]) * HIT_SLACK
-    Last = -math.inf
-    for Expected, Tap in enumerate(Taps, start=1):
-        if Expected > BoardData["lastNumber"] or not isinstance(Tap, dict):
+    Found = 0
+    LastFind = -math.inf
+    LastTap = -math.inf
+    Stopped = False
+    for Tap in Taps:
+        if not isinstance(Tap, dict):
             break
         try:
-            Number, At, X, Y = int(Tap.get("n")), float(Tap.get("t")), float(Tap.get("x")), float(Tap.get("y"))
+            At, X, Y = float(Tap.get("t")), float(Tap.get("x")), float(Tap.get("y"))
         except (TypeError, ValueError):
             break
-        if Number != Expected or not (0 <= At <= Limit) or At - Last < MIN_GAP_MS:
+        if not (math.isfinite(At) and math.isfinite(X) and math.isfinite(Y)):
             break
-        PX, PY = Position(BoardData, Number, At)
-        if math.hypot(X - PX, Y - PY) > Reach:
-            break
-        Kept.append({"n": Number, "t": round(At), "x": round(X, 1), "y": round(Y, 1)})
-        Last = At
-    Highest = len(Kept)
-    Done = Kept[-1]["t"] if Highest == BoardData["lastNumber"] else None
-    return Highest, Done, Kept
+        Entry: dict[str, Any] = {"t": round(At), "x": round(X, 1), "y": round(Y, 1)}
+        if Stopped or At < LastTap or not (0 <= At < Limit):
+            # out of time order, or outside the hunt: nothing more counts
+            Stopped = True
+            Log.append({**Entry, "result": "not_counted"})
+            continue
+        LastTap = At
+        Expected = Found + 1
+        if "hit" in Tap:
+            Claimed = Tap.get("hit") is True
+        elif "result" in Tap:  # the pack's own log (number-quest.js results().log)
+            Claimed = Tap.get("result") == "hit"
+        else:
+            try:
+                Claimed = int(Tap.get("n")) == Expected
+            except (TypeError, ValueError):
+                Claimed = False
+        if Claimed:
+            PX, PY = Position(BoardData, Expected, At) if Expected <= BoardData["lastNumber"] else (math.inf, math.inf)
+            if Expected > BoardData["lastNumber"] or At - LastFind < MIN_GAP_MS or math.hypot(X - PX, Y - PY) > Reach:
+                Stopped = True
+                Log.append({**Entry, "n": Expected, "result": "not_counted"})
+                continue
+            Found = Expected
+            LastFind = At
+            Log.append({**Entry, "n": Expected, "result": "hit"})
+            if Found == BoardData["lastNumber"]:
+                Stopped = True
+            continue
+        Under = _NumberAt(BoardData, X, Y, At)
+        Log.append({**Entry, "n": Under, "result": "wrong" if Under is not None else "miss"})
+    Done = next((Entry["t"] for Entry in reversed(Log) if Entry["result"] == "hit"), None) if Found == BoardData["lastNumber"] else None
+    return Found, Done, Log
 
 
 # ---------------------------------------------------------------- who can play
@@ -279,8 +333,8 @@ def Finish(Db: Session, StudentItem: Student, RunId: str, Taps: Any) -> dict[str
         At = play.Now()
         HuntStart = play._Aware(Row.started_at) + timedelta(milliseconds=BoardData["readyMs"])
         Elapsed = (At - HuntStart).total_seconds() * 1000
-        Highest, Done, Kept = CheckTaps(BoardData, Taps, Elapsed)
-        Row.taps_json = json.dumps(Kept)
+        Highest, Done, Log = CheckTaps(BoardData, Taps, Elapsed)
+        Row.taps_json = json.dumps(Log)
         Row.highest_in_order = Highest
         Row.completion_ms = Done
         Row.status = FINISHED

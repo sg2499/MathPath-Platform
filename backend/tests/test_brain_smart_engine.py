@@ -67,14 +67,19 @@ def test_short_text(Accepted, Given, Right):
 
 def test_clean_responses_keeps_only_this_activitys_fields():
     Public = {"fields": [
-        {"id": "count", "type": "integer"},
+        {"id": "count", "type": "integer", "min": 0, "max": 10},
         {"id": "answer", "type": "single_choice"},
         {"id": "order", "type": "ordered_tokens"},
         {"id": "word", "type": "short_text", "max_length": 5},
     ]}
-    Clean = grading.CleanResponses(Public, {"count": 4.0, "answer": "B", "order": ["a", "b"], "word": "abcdefgh", "extra": "x"})
+    Clean = grading.CleanResponses(Public, {"count": 4, "answer": "B", "order": ["a", "b"], "word": "abcdefgh", "extra": "x"})
     assert Clean == {"count": 4, "answer": "B", "order": ["a", "b"], "word": "abcde"}
     assert grading.CleanResponses(Public, {"count": True, "answer": 3, "order": "ab"}) == {}
+    # whole numbers inside the field's own inclusive bounds only; nothing coerced (guide p8, 17 Dec 2026)
+    for Bad in (4.0, 4.5, "4", -1, 11, None):
+        assert "count" not in grading.CleanResponses(Public, {"count": Bad}), Bad
+    for Good in (0, 10):
+        assert grading.CleanResponses(Public, {"count": Good}) == {"count": Good}
     assert grading.CleanResponses(Public, "nonsense") == {}
 
 

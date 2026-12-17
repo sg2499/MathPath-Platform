@@ -11,6 +11,7 @@ was turned on (`enabled_at`); sheets done before are left as they are.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -35,8 +36,9 @@ class Switches:
         Row = _Effective(self.Rows.get(LevelId or "", []), CentreId) if LevelId else None
         return bool(Row is not None and Row.enabled)
 
-    def EnabledSince(self, LevelId: str | None, CentreId: str | None) -> datetime | None:
-        return _Since(_Effective(self.Rows.get(LevelId or "", []), CentreId) if LevelId else None)
+    def EnabledSince(self, LevelId: str | None, CentreId: str | None, Band: str | None = None) -> datetime | None:
+        Rows = self.Rows.get(LevelId or "", []) if LevelId else []
+        return _WithBand(_Since(_Effective(Rows, CentreId)), Rows, Band)
 
 
 def _Effective(Rows: list[BrainSmartSetting], CentreId: str | None) -> BrainSmartSetting | None:
@@ -59,19 +61,52 @@ def _Since(Row: BrainSmartSetting | None) -> datetime | None:
     return At if At.tzinfo else At.replace(tzinfo=timezone.utc)
 
 
-def IsEnabled(Db: Session, LevelId: str | None, CentreId: str | None) -> bool:
+def BandSwitches(Row: BrainSmartSetting | None) -> dict[str, dict]:
+    """The level's band switches ({} when none)."""
+    try:
+        Data = json.loads(Row.band_switches_json or "{}") if Row is not None else {}
+    except ValueError:
+        return {}
+    return Data if isinstance(Data, dict) else {}
+
+
+def _WithBand(Since: datetime | None, Rows: list[BrainSmartSetting], Band: str | None) -> datetime | None:
+    """A band switched off on the level's everywhere row closes it at every
+    centre; switched back on, it counts from that moment."""
+    if Since is None or not Band:
+        return Since
+    Everywhere = next((Row for Row in Rows if Row.centre_id is None), None)
+    Entry = BandSwitches(Everywhere).get(Band)
+    if not isinstance(Entry, dict):
+        return Since
+    if not Entry.get("on"):
+        return None
+    try:
+        At = datetime.fromisoformat(str(Entry.get("at"))) if Entry.get("at") else None
+    except ValueError:
+        At = None
+    if At is None:
+        return Since
+    At = At if At.tzinfo else At.replace(tzinfo=timezone.utc)
+    return max(Since, At)
+
+
+def IsEnabled(Db: Session, LevelId: str | None, CentreId: str | None, Band: str | None = None) -> bool:
     if not LevelId:
         return False
+    if Band:
+        return EnabledSince(Db, LevelId, CentreId, Band) is not None
     Row = _Effective(_Rows(Db, LevelId), CentreId)
     return bool(Row is not None and Row.enabled)
 
 
-def EnabledSince(Db: Session, LevelId: str | None, CentreId: str | None) -> datetime | None:
-    """When Brain Smart was switched on for this level at this centre, or
-    None when it is off."""
+def EnabledSince(Db: Session, LevelId: str | None, CentreId: str | None, Band: str | None = None) -> datetime | None:
+    """When Brain Smart was switched on for this level at this centre (and,
+    for Master, this content band), or None when it is off."""
     if not LevelId:
         return None
-    return _Since(_Effective(_Rows(Db, LevelId), CentreId))
+    Rows = _Rows(Db, LevelId)
+    return _WithBand(_Since(_Effective(Rows, CentreId)), Rows, Band)
 
 
 def ExtraTime(Db: Session, LevelId: str | None) -> tuple[int, int]:

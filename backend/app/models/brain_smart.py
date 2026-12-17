@@ -120,6 +120,11 @@ class BrainSmartSetting(Base):
     # When this switch was last turned on (cleared when off). Only a DPS first
     # submitted at or after it gets an activity (Shailesh, 15 Dec 2026).
     enabled_at = Column(DateTime(timezone=True), nullable=True)
+    # Master's two content bands on their own (the guide's E4, 17 Dec 2026),
+    # on the level's everywhere row only: {"MM-2": {"on": false, "at": null}}.
+    # A band with no entry follows the level; switched back on, only sheets
+    # from then on get activities, as for the level.
+    band_switches_json = Column(Text, nullable=True)
     updated_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     __table_args__ = (UniqueConstraint("level_id", "centre_id", name="uq_brain_smart_setting"),)

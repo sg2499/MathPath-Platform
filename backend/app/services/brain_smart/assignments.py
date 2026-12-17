@@ -158,15 +158,15 @@ def EnsureAssignments(Db: Session, StudentItem: Student, LessonIds: Iterable[str
     First = FirstSubmissions(Db, StudentItem.id)
     Wanted = [DpsId for DpsId in First if DpsId not in Have]
     if Wanted:
-        SinceCache: dict[str, datetime | None] = {}
+        SinceCache: dict[tuple[str, str], datetime | None] = {}
         for DpsItem, LessonItem, LevelItem in DpsQuery.filter(DPS.id.in_(Wanted)).all():
             Band = levels.BandFor(LevelItem.level_code, int(LessonItem.lesson_number or 0))
             Sheet = levels.SheetFor(int(DpsItem.dps_number or 0))
             if not Band or not Sheet:
                 continue
-            if LevelItem.id not in SinceCache:
-                SinceCache[LevelItem.id] = settings.EnabledSince(Db, LevelItem.id, StudentItem.centre_id)
-            Since = SinceCache[LevelItem.id]
+            if (LevelItem.id, Band) not in SinceCache:
+                SinceCache[(LevelItem.id, Band)] = settings.EnabledSince(Db, LevelItem.id, StudentItem.centre_id, Band)
+            Since = SinceCache[(LevelItem.id, Band)]
             AttemptId, UnlockedAt = First[DpsItem.id]
             if Since is None or UnlockedAt < Since:
                 continue  # off, or a sheet first done before the switch-on
@@ -221,7 +221,7 @@ def EnsureForStudents(Db: Session, Students: Iterable[Student]) -> int:
             .all()
         )
     }
-    Since: dict[tuple[str, str | None], datetime | None] = {}
+    Since: dict[tuple[str, str | None, str], datetime | None] = {}
     Made = 0
     for (StudentId, DpsId), (AttemptId, UnlockedAt) in sorted(First.items(), key=lambda Pair: Pair[1][1]):
         if DpsId not in Rows:
@@ -232,9 +232,9 @@ def EnsureForStudents(Db: Session, Students: Iterable[Student]) -> int:
         Sheet = levels.SheetFor(int(DpsItem.dps_number or 0))
         if not Band or not Sheet:
             continue
-        Switch = (LevelItem.id, StudentItem.centre_id)
+        Switch = (LevelItem.id, StudentItem.centre_id, Band)
         if Switch not in Since:
-            Since[Switch] = settings.EnabledSince(Db, LevelItem.id, StudentItem.centre_id)
+            Since[Switch] = settings.EnabledSince(Db, LevelItem.id, StudentItem.centre_id, Band)
         if Since[Switch] is None or UnlockedAt < Since[Switch]:
             continue  # off, or a sheet first done before the switch-on
         if _Freeze(Db, StudentItem, LevelItem, LessonItem, DpsItem, Band, Sheet, AttemptId, UnlockedAt) is not None:

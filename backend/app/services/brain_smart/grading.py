@@ -8,8 +8,9 @@ Checked against the pack on every activity (tests/test_brain_smart_grading.py).
 
 Short-text answers (the A-Z quiz, schema 4) follow the pack's rule in
 challenges.js normaliseText/textMatches exactly: accents removed (every
-combining mark dropped after NFKD), lower case, anything that is not a
-letter, digit or underscore becomes a space, spaces collapsed and trimmed,
+combining mark dropped after NFKD), lower case, typographic apostrophes and
+dashes made plain, an apostrophe inside a word removed, anything else that
+is not a letter or digit becomes a space, spaces collapsed and trimmed,
 one leading "the "/"a "/"an " dropped if anything follows. Plurals match only
 when listed. A single-character response never scores unless an accepted
 answer is a single character. A field is short text when the key lists it in
@@ -41,7 +42,13 @@ def NormaliseShortText(Value: Any) -> str:
         return ""
     Text = unicodedata.normalize("NFKD", Value)
     Text = "".join(Char for Char in Text if not unicodedata.category(Char).startswith("M")).lower()
-    Text = re.sub(r"[^\w\s]", " ", Text)
+    # Typographic apostrophes and dashes to plain ones; an apostrophe inside
+    # a word is removed (don't = dont); every other mark, the underscore
+    # too, becomes a space (the guide's p8, 17 Dec 2026).
+    Text = re.sub(r"[\u2018\u2019\u201B\u02BC\u2032`\u00B4]", "'", Text)
+    Text = re.sub(r"[\u2010-\u2015\u2212]", "-", Text)
+    Text = re.sub(r"(?<=[^\W_])'(?=[^\W_])", "", Text)
+    Text = re.sub(r"[^\w\s]|_", " ", Text)
     Text = re.sub(r"\s+", " ", Text).strip()
     for Article in _ARTICLES:
         if Text.startswith(Article) and len(Text) > len(Article):
@@ -94,9 +101,17 @@ def CleanResponses(PublicData: dict[str, Any], Responses: Any) -> dict[str, Any]
         Value = Responses[Name]
         Type = Field.get("type")
         if Type == "integer":
-            if isinstance(Value, bool) or not isinstance(Value, (int, float)) or abs(Value) > 10**9:
+            # A whole number inside the field's own inclusive bounds (the
+            # guide's p8, 17 Dec 2026); anything else is not an answer and
+            # scores zero. Nothing is coerced: 3.5, "3" or true are dropped.
+            if isinstance(Value, bool) or not isinstance(Value, int) or abs(Value) > 10**9:
                 continue
-            Clean[Name] = int(Value) if float(Value).is_integer() else Value
+            Low, High = Field.get("min"), Field.get("max")
+            if isinstance(Low, int) and not isinstance(Low, bool) and Value < Low:
+                continue
+            if isinstance(High, int) and not isinstance(High, bool) and Value > High:
+                continue
+            Clean[Name] = Value
         elif Type == "single_choice":
             if isinstance(Value, str) and len(Value) <= 8:
                 Clean[Name] = Value

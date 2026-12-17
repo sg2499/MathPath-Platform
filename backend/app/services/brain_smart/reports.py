@@ -51,6 +51,16 @@ def _India(Value: datetime | None) -> datetime | None:
     return Value.astimezone(INDIA) if Value else None
 
 
+def _BandOptions(Db: Session) -> list[str]:
+    """Content bands to filter by, with Bridge's BRG after PL-1 (B3)."""
+    Out = []
+    for Band in levels.BandsWithContent(Db):
+        Out.append(Band)
+        if Band == levels.BandFor(levels.BRIDGE_LEVEL, 1):
+            Out.append(levels.BRIDGE_LABEL)
+    return Out
+
+
 def Options(Db: Session) -> dict[str, Any]:
     """What the report can be filtered by."""
     Centres = Db.query(PaymentCentre).filter(PaymentCentre.is_active.is_(True)).order_by(PaymentCentre.display_order, PaymentCentre.name).all()
@@ -65,7 +75,7 @@ def Options(Db: Session) -> dict[str, Any]:
     return {
         "centres": [{"id": Row.id, "name": Row.name} for Row in Centres],
         "levels": [{"id": Row.id, "code": Row.level_code} for Row in LevelRows],
-        "bands": levels.BandsWithContent(Db),
+        "bands": _BandOptions(Db),
         "teachers": [{"id": TeacherItem.id, "name": UserItem.full_name} for TeacherItem, UserItem in Teachers],
         "statuses": list(STATUSES),
     }
@@ -108,7 +118,7 @@ def Report(
     Status = (Status or "ALL").upper()
     if Status not in STATUSES:
         api_error(422, "BRAIN_SMART_REPORT_STATUS", "Choose a status.")
-    if Band and Band not in levels.BANDS:
+    if Band and Band not in levels.BANDS and Band != levels.BRIDGE_LABEL:
         api_error(422, "BRAIN_SMART_BAND", "Choose a content level.")
     StartDay, EndDay = _Day(Start, "Start"), _Day(End, "End")
     People = _Students(Db, CentreId, TeacherId, Search)
@@ -124,8 +134,13 @@ def Report(
         Query = Db.query(BrainSmartAssignment).filter(BrainSmartAssignment.student_id.in_(Ids[Index:Index + 400]), BrainSmartAssignment.withdrawn_at.is_(None))
         if LevelId:
             Query = Query.filter(BrainSmartAssignment.level_id == LevelId)
-        if Band:
+        if Band == levels.BRIDGE_LABEL:
+            # Bridge's own name for its PL-1 content (B3)
+            Query = Query.filter(BrainSmartAssignment.level_code == levels.BRIDGE_LEVEL)
+        elif Band:
             Query = Query.filter(BrainSmartAssignment.band == Band)
+            if Band == levels.BandFor(levels.BRIDGE_LEVEL, 1):
+                Query = Query.filter(BrainSmartAssignment.level_code != levels.BRIDGE_LEVEL)
         if Lesson:
             Query = Query.filter(BrainSmartAssignment.lesson_number == int(Lesson))
         Rows.extend(Query.all())
@@ -167,7 +182,7 @@ def Report(
             "centre": Centres.get(StudentItem.centre_id or "", ""),
             "teacher": TeacherNames.get(StudentItem.teacher_id or "", "") or (StudentItem.teacher or ""),
             "levelCode": Assignment.level_code,
-            "band": Assignment.band,
+            "band": levels.BandLabel(Assignment.level_code, Assignment.band),
             "lessonNumber": Assignment.lesson_number,
             "dpsNumber": Assignment.dps_number,
             "title": Assignment.title,

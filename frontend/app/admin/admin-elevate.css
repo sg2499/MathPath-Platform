@@ -4680,6 +4680,10 @@ html.mp-admin .ad-bs-band-chip span { color: var(--ad-ink-soft); font-size: 0.76
 html.mp-admin .ad-bs-band-chip i { grid-column: 1 / -1; color: var(--ad-rw-good); font-size: 0.76rem; font-style: normal; font-weight: 800; }
 html.mp-admin .ad-bs-band-chip i.is-none { color: var(--ad-rw-warn); }
 html.mp-admin .ad-bs-band-list + .ad-bs-cell-note { margin-top: 6px; }
+/* 2026-12-17: Master's MM-1 / MM-2 switched on their own (the guide's E4) */
+html.mp-admin .ad-bs-band-item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+html.mp-admin .ad-bs-band-chip.is-off { opacity: 0.6; border-style: dashed; }
+html.mp-admin .ad-bs-band-switch { min-height: 30px; padding-block: 3px; font-size: 0.78rem; }
 html.mp-admin .ad-bs-centres-toggle {
   display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ad-line); border-radius: 9999px;
   background: var(--ad-surface); color: var(--ad-ink); font-size: 0.8rem; font-weight: 700; cursor: pointer; text-align: left;

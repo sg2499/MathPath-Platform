@@ -2118,3 +2118,18 @@ def ensure_brain_smart_enabled_at_column() -> None:
             text("UPDATE brain_smart_settings SET enabled_at = updated_at WHERE enabled = :on AND enabled_at IS NULL"),
             {"on": True},
         )
+
+
+def ensure_brain_smart_band_switches_column() -> None:
+    """2026-12-17 (Brain Smart, the guide's E4): Master's MM-1 / MM-2 can be
+    switched on their own. A missing value means every band follows its
+    level, so nothing changes until an admin uses it. See Alembic
+    e5f7b3c9d1a2."""
+    inspector = inspect(engine)
+    if "brain_smart_settings" not in set(inspector.get_table_names()):
+        return
+    existing = {item["name"] for item in inspector.get_columns("brain_smart_settings")}
+    if "band_switches_json" in existing:
+        return
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE brain_smart_settings ADD COLUMN band_switches_json TEXT"))

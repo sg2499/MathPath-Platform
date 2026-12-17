@@ -82,7 +82,7 @@ def test_each_role_reaches_only_its_own_routes(db, world, client):
     assert Admin.get("/api/teacher/brain-smart").status_code == 403
     # Number Quest: too many taps is refused before it reaches the check.
     Run = _As(client, W["asha_user"]).post("/api/student/brain-smart/number-quest/start").json()
-    assert _As(client, W["asha_user"]).post(f"/api/student/brain-smart/number-quest/{Run['runId']}/finish", json={"taps": [{}] * 500}).status_code == 422
+    assert _As(client, W["asha_user"]).post(f"/api/student/brain-smart/number-quest/{Run['runId']}/finish", json={"taps": [{}] * 700}).status_code == 422
 
 
 def test_a_second_start_before_the_round_begins_is_the_same_round(db, world):

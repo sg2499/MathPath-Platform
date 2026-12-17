@@ -143,7 +143,7 @@ function TokenField({ Field, Value, Active, Challenge, Engine, OnChange }: { Fie
 // A typed answer (the pack's short_text): letters, digits, spaces, hyphens and
 // apostrophes, at most max_length. The child types the whole answer; when the
 // question shows its starting letter, the placeholder says so.
-const TEXT_NOT_ALLOWED = /[^\p{L}\p{N} '’-]/gu;
+const TEXT_NOT_ALLOWED = /[^\p{L}\p{N} '‘’ʼ\-‐‑‒–—]/gu; // pasted typographic apostrophes and dashes are kept; the server makes them plain
 function TextField({ Field, Value, Active, OnChange }: { Field: BrainSmartField; Value: string | null; Active: boolean; OnChange: (Value: string | null) => void }) {
   const Start = Field.starts_with;
   return (

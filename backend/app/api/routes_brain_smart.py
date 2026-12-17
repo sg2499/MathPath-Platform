@@ -91,6 +91,8 @@ class SettingBody(BaseModel):
     enabled: bool | None = None
     extraWatchSeconds: int | None = None
     extraAnswerSeconds: int | None = None
+    band: str | None = None  # Master's MM-1 / MM-2 on their own (E4)
+    bandEnabled: bool | None = None
 
 
 class ReviewBody(BaseModel):
@@ -114,7 +116,7 @@ def admin_brain_smart_overview(db: Session = Depends(get_db), user: User = Depen
 
 @admin_router.put("/settings")
 def admin_brain_smart_setting(payload: SettingBody, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
-    return admin.SaveSetting(db, payload.levelId, payload.centreId, payload.enabled, payload.extraWatchSeconds, payload.extraAnswerSeconds, user)
+    return admin.SaveSetting(db, payload.levelId, payload.centreId, payload.enabled, payload.extraWatchSeconds, payload.extraAnswerSeconds, user, payload.band, payload.bandEnabled)
 
 
 @admin_router.get("/review")
@@ -160,7 +162,7 @@ def admin_brain_smart_preview_check(payload: PreviewCheckBody, db: Session = Dep
 # ---------- Number Quest (phase 6) ------------------------------------------------------
 
 class TapsBody(BaseModel):
-    taps: list[dict[str, Any]] = Field(default_factory=list, max_length=120)
+    taps: list[dict[str, Any]] = Field(default_factory=list, max_length=600)  # every tap, misses too
 
 
 @student_router.get("/number-quest")

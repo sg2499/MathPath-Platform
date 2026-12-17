@@ -226,7 +226,7 @@ export function RoundReviewDialog({
               {HasVideo(Videos.data, Data.band, Data.lessonNumber, Data.dpsNumber, Data.format ?? "") ? (
                 <VideoClip key={Data.assignmentId} Band={Data.band} Lesson={Data.lessonNumber} Sheet={Data.dpsNumber} Label="Watch this activity's video" />
               ) : null}
-              <p className="bs-rv-sub">Activity {Data.challengeId} · content {Data.band} {Data.version}</p>
+              <p className="bs-rv-sub">Activity {Data.challengeId} · content {Data.bandLabel && Data.bandLabel !== Data.band ? `${Data.bandLabel} (${Data.band})` : Data.band} {Data.version}</p>
             </>
           )}
         </div>

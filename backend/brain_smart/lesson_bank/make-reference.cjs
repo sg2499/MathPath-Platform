@@ -58,10 +58,18 @@ for (const q of all.filter((q) => q.answer_type === "short_text")) {
   add(q, main.split(" ").join("   "), "repeated spaces inside");
   add(q, main + "!", "punctuation");
   add(q, "the " + main, "leading 'the'");
+  add(q, "An " + main, "leading 'an'");
+  const accented = main.replace(/[aeiou]/i, (c) => ({ a: "á", e: "é", i: "í", o: "ó", u: "ú", A: "Á", E: "É", I: "Í", O: "Ó", U: "Ú" })[c]);
+  if (accented !== main) add(q, accented, "an accent added");
+  if (main.length > 2) add(q, main.slice(0, 1) + "\u2019" + main.slice(1), "a typographic apostrophe inside the word (removed)");
+  add(q, main.replace(/ /g, "-"), "hyphens for spaces");
+  add(q, main + "_", "an underscore (punctuation)");
   const other = all.find((x) => x.level === q.level && x.answer_type === "short_text" && x.id !== q.id && !q.accepted_answers.map(bank.normaliseText).includes(bank.normaliseText(x.accepted_answers[0])));
   if (other) add(q, other.accepted_answers[0], "wrong answer (another question's)");
   if (q.letter) add(q, q.letter, "the starting letter alone");
   add(q, "", "empty");
+  add(q, 7, "not text (a number)");
+  add(q, null, "not text (nothing)");
   add(q, main.slice(0, -1), "missing last letter (a spelling slip is not accepted)");
 }
 const perLevel = Object.fromEntries(LEVELS.map((l) => [l, vectors.filter((v) => v.level === l).length]));
@@ -101,16 +109,18 @@ function play(seed, level, plan) {
   const board = quest.createBoard(seed, level);
   let state = quest.start(board);
   for (const step of plan(board)) state = quest.tap(state, step.x, step.y, step.ms).state;
-  return { seed, level, board, tap_log: quest.results(state).taps, expected: { highest: quest.results(state).highest, completion_ms: quest.results(state).completionMs } };
+  // Every tap, found or not (guide p10): result hit / wrong / miss / late.
+  return { seed, level, board, tap_log: quest.results(state).log, expected: { highest: quest.results(state).highest, completion_ms: quest.results(state).completionMs } };
 }
 const at = (board, n, huntMs) => ({ ...quest.position(board, n, huntMs), ms: board.readyMs + huntMs });
 write("number-quest-samples.json", {
   ...meta,
-  note: "tap_log times are ms from the start of the 60 s hunt. Rebuild the board from the seed with createBoard(seed, level) and replay the taps to get the same results.",
+  note: "tap_log has every tap, found or not, with its time in ms from the start of the 60 s hunt, its board-space x/y, the number under it (n) and the result (hit, wrong, miss, or late at or after the end). Rebuild the board from the seed with createBoard(seed, level) and replay the taps to get the same results. Taps count only for 0 <= t < huntMs.",
   samples: [
     play("sample-seed-1", "PL-2", (b) => Array.from({ length: 50 }, (_, i) => at(b, i + 1, 1200 + i * 950))),
     play("sample-seed-2", "IM-3", (b) => Array.from({ length: 23 }, (_, i) => at(b, i + 1, 2000 + i * 2400))),
-    play("sample-seed-3", "MM-2", (b) => [at(b, 1, 900), at(b, 2, 2100), { x: b.centerX, y: b.centerY - 252, ms: b.readyMs + 3000 }, at(b, 3, 4200), at(b, 4, 61000)]),
+    // wrong number, a miss, out of order, just before the end (found) and exactly at the end (late)
+    play("sample-seed-3", "MM-2", (b) => [at(b, 1, 900), at(b, 2, 2100), at(b, 9, 2600), { x: 4, y: 4, ms: b.readyMs + 3000 }, at(b, 4, 3500), at(b, 3, 4200), at(b, 4, 59999), at(b, 5, 60000)]),
   ],
 });
 
