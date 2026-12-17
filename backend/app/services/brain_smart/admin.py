@@ -24,7 +24,7 @@ from app.core.errors import api_error
 from app.models import Lesson, Level, User
 from app.models.brain_smart import BrainSmartAudit, BrainSmartContentVersion, BrainSmartItem, BrainSmartPracticeItem, BrainSmartSetting
 from app.models.payments import PaymentCentre
-from app.services.brain_smart import assignments, content, grading, levels, play
+from app.services.brain_smart import assignments, content, grading, levels, play, settings
 
 MAX_EXTRA_SECONDS = 30
 REVIEW_STATUSES = (content.APPROVED, content.PENDING, content.VOID)
@@ -40,15 +40,25 @@ def _Iso(Value: datetime | None) -> str | None:
     return (Value if Value.tzinfo else Value.replace(tzinfo=timezone.utc)).isoformat()
 
 
-def BandsForLevel(LevelCode: str) -> list[dict[str, Any]]:
-    """The content bands a portal level uses, with their lesson ranges."""
+def BandsForLevel(LevelCode: str, Switches: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The content bands a portal level uses, with their lesson ranges, the
+    name shown (BRG for Bridge's PL-1) and, for Master's two bands, whether
+    each is on (the guide's B3, E4)."""
+    Switches = Switches or {}
     if str(LevelCode).upper() == "MM-L1":
-        return [
+        Out = [
             {"band": "MM-1", "lessons": f"1–{levels.MM_TWO_FROM_LESSON - 1}"},
             {"band": "MM-2", "lessons": f"{levels.MM_TWO_FROM_LESSON} onward"},
         ]
-    Band = levels.BandFor(LevelCode, 1)
-    return [{"band": Band, "lessons": "all"}] if Band else []
+    else:
+        Band = levels.BandFor(LevelCode, 1)
+        Out = [{"band": Band, "lessons": "all"}] if Band else []
+    for Row in Out:
+        Row["label"] = levels.BandLabel(LevelCode, Row["band"])
+        Row["switchable"] = Row["band"] in levels.SwitchableBands(LevelCode)
+        Entry = Switches.get(Row["band"])
+        Row["enabled"] = bool(Entry.get("on")) if isinstance(Entry, dict) else True
+    return Out
 
 
 def _ApprovedSlots(Db: Session) -> dict[str, int]:
@@ -76,7 +86,7 @@ def Overview(Db: Session) -> dict[str, Any]:
     for Row in LevelRows:
         Own = Settings.get(Row.id, [])
         Everywhere = next((Setting for Setting in Own if Setting.centre_id is None), None)
-        Bands = BandsForLevel(Row.level_code)
+        Bands = BandsForLevel(Row.level_code, settings.BandSwitches(Everywhere))
         for Band in Bands:
             Band["approvedSlots"] = Approved.get(Band["band"], 0)
         LevelsOut.append({
@@ -121,10 +131,12 @@ def Versions(Db: Session) -> list[dict[str, Any]]:
     return Out
 
 
-def SaveSetting(Db: Session, LevelId: str, CentreId: str | None, Enabled: bool | None, ExtraWatchSeconds: int | None, ExtraAnswerSeconds: int | None, Actor: User) -> dict[str, Any]:
+def SaveSetting(Db: Session, LevelId: str, CentreId: str | None, Enabled: bool | None, ExtraWatchSeconds: int | None, ExtraAnswerSeconds: int | None, Actor: User, Band: str | None = None, BandEnabled: bool | None = None) -> dict[str, Any]:
     LevelRow = Db.get(Level, LevelId)
     if LevelRow is None or not levels.IsMapped(LevelRow.level_code):
         api_error(404, "BRAIN_SMART_LEVEL_NOT_FOUND", "Brain Smart is not available for this level.")
+    if Band is not None:
+        return _SaveBand(Db, LevelRow, CentreId, Band, BandEnabled, Actor)
     if CentreId and Db.get(PaymentCentre, CentreId) is None:
         api_error(404, "CENTRE_NOT_FOUND", "Centre not found.")
     if CentreId and (ExtraWatchSeconds is not None or ExtraAnswerSeconds is not None):
@@ -154,6 +166,33 @@ def SaveSetting(Db: Session, LevelId: str, CentreId: str | None, Enabled: bool |
         Row.extra_watch_ms = int(ExtraWatchSeconds) * 1000
     if ExtraAnswerSeconds is not None:
         Row.extra_answer_ms = int(ExtraAnswerSeconds) * 1000
+    Row.updated_by_user_id = Actor.id if Actor else None
+    Db.commit()
+    return Overview(Db)
+
+
+def _SaveBand(Db: Session, LevelRow: Level, CentreId: str | None, Band: str, Enabled: bool | None, Actor: User) -> dict[str, Any]:
+    """Master's MM-1 / MM-2 on or off on their own, everywhere (E4). Off
+    stops new activities in that band's lessons and pauses its rounds;
+    back on, only sheets from then on get activities. Results stay."""
+    if Band not in levels.SwitchableBands(LevelRow.level_code):
+        api_error(422, "BRAIN_SMART_BAND_SWITCH", "Only Master's MM-1 and MM-2 can be switched on their own.")
+    if CentreId:
+        api_error(422, "BRAIN_SMART_BAND_SWITCH", "A band is switched for the whole level, not per centre.")
+    if Enabled is None:
+        api_error(422, "BRAIN_SMART_BAND_SWITCH", "Say whether the band is on or off.")
+    Row = Db.query(BrainSmartSetting).filter(BrainSmartSetting.level_id == LevelRow.id, BrainSmartSetting.centre_id.is_(None)).first()
+    if Row is None:
+        Row = BrainSmartSetting(level_id=LevelRow.id, centre_id=None, enabled=False, extra_watch_ms=0, extra_answer_ms=0)
+        Db.add(Row)
+    Switches = settings.BandSwitches(Row)
+    Was = Switches.get(Band)
+    WasOn = bool(Was.get("on")) if isinstance(Was, dict) else True
+    if bool(Enabled) != WasOn or not isinstance(Was, dict):
+        Switches[Band] = {"on": bool(Enabled), "at": datetime.now(timezone.utc).isoformat() if Enabled else None}
+        if Enabled and not isinstance(Was, dict):
+            Switches[Band]["at"] = None  # never switched off: nothing changes
+        Row.band_switches_json = json.dumps(Switches, separators=(",", ":"))
     Row.updated_by_user_id = Actor.id if Actor else None
     Db.commit()
     return Overview(Db)

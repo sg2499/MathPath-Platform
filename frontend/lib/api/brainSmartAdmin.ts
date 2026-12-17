@@ -12,7 +12,8 @@ export type BrainSmartAdminLevel = {
   levelCode: string;
   levelName: string;
   lessonCount: number;
-  bands: { band: string; lessons: string; approvedSlots: number }[];
+  /** label: the name shown (BRG for Bridge); switchable: Master's MM-1 / MM-2 can be turned on or off on their own */
+  bands: { band: string; label?: string; lessons: string; approvedSlots: number; switchable?: boolean; enabled?: boolean }[];
   enabled: boolean;
   centres: Record<string, boolean>;
   extraWatchSeconds: number;
@@ -98,6 +99,8 @@ export async function saveBrainSmartSetting(body: {
   enabled?: boolean | null;
   extraWatchSeconds?: number;
   extraAnswerSeconds?: number;
+  band?: string;
+  bandEnabled?: boolean;
 }): Promise<BrainSmartOverview> {
   const { data } = await api.put<BrainSmartOverview>(`${Base}/settings`, body);
   return data;

@@ -207,6 +207,7 @@ function LevelsTab({ onReview }: { onReview: (Band: string) => void }) {
                 OnSwitch={(On) => SwitchLevel(Level, On)}
                 OnCentre={(CentreId, Value) => Save.mutate({ levelId: Level.levelId, centreId: CentreId, enabled: Value })}
                 OnExtra={(Watch, Answer) => Save.mutate({ levelId: Level.levelId, extraWatchSeconds: Watch, extraAnswerSeconds: Answer })}
+                OnBand={(Band, On) => Save.mutate({ levelId: Level.levelId, band: Band, bandEnabled: On })}
                 OnReview={onReview}
               />
             ))}
@@ -235,6 +236,7 @@ function LevelRow({
   OnSwitch,
   OnCentre,
   OnExtra,
+  OnBand,
   OnReview,
 }: {
   Level: BrainSmartAdminLevel;
@@ -243,6 +245,7 @@ function LevelRow({
   OnSwitch: (On: boolean) => void;
   OnCentre: (CentreId: string, Value: boolean | null) => void;
   OnExtra: (Watch: number, Answer: number) => void;
+  OnBand: (Band: string, On: boolean) => void;
   OnReview: (Band: string) => void;
 }) {
   const [Watch, SetWatch] = useState(String(Level.extraWatchSeconds));
@@ -271,11 +274,27 @@ function LevelRow({
         <td data-label="Content">
           <div className="ad-bs-band-list">
             {Level.bands.map((Band) => (
-              <button key={Band.band} type="button" className="ad-bs-band-chip" onClick={() => OnReview(Band.band)} title="Open in Content Review">
-                <b>{Band.band}</b>
-                <span>{Band.lessons === "all" ? "All lessons" : `Lessons ${Band.lessons}`}</span>
-                <i className={Band.approvedSlots ? "" : "is-none"}>{Band.approvedSlots ? `${Band.approvedSlots} approved` : "None approved"}</i>
-              </button>
+              <div key={Band.band} className="ad-bs-band-item">
+                <button type="button" className={`ad-bs-band-chip ${Band.switchable && Band.enabled === false ? "is-off" : ""}`} onClick={() => OnReview(Band.band)} title="Open in Content Review">
+                  <b>{Band.label && Band.label !== Band.band ? Band.label : Band.band}</b>
+                  <span>{Band.label && Band.label !== Band.band ? `${Band.band} content · ` : ""}{Band.lessons === "all" ? "All lessons" : `Lessons ${Band.lessons}`}</span>
+                  <i className={Band.approvedSlots ? "" : "is-none"}>{Band.approvedSlots ? `${Band.approvedSlots} approved` : "None approved"}</i>
+                </button>
+                {Band.switchable ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Band.enabled !== false}
+                    aria-label={`${Band.band} (lessons ${Band.lessons}) on or off`}
+                    className={`ad-bs-switch ad-bs-band-switch ${Band.enabled !== false ? "is-on" : ""}`}
+                    disabled={Busy}
+                    onClick={() => OnBand(Band.band, Band.enabled === false)}
+                  >
+                    <span className="ad-bs-switch-knob" aria-hidden="true" />
+                    <span>{Band.enabled !== false ? "On" : "Off"}</span>
+                  </button>
+                ) : null}
+              </div>
             ))}
           </div>
           {Gaps ? <p className="ad-bs-cell-note">{Plural(Slots, "DPS", "DPS")} in all; a DPS without an approved activity has no Brain Smart.</p> : null}

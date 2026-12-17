@@ -573,7 +573,11 @@
   function normaliseText(value) {
     if (typeof value !== "string") return "";
     let text = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-    text = text.replace(/[^\p{L}\p{N}_\s]/gu, " ").replace(/\s+/g, " ").trim();
+    // Typographic apostrophes and dashes to plain ones; an apostrophe inside a
+    // word is removed (don't = dont); every other mark becomes a space.
+    text = text.replace(/[\u2018\u2019\u201B\u02BC\u2032`\u00B4]/g, "'").replace(/[\u2010-\u2015\u2212]/g, "-");
+    text = text.replace(/(?<=[\p{L}\p{N}])'(?=[\p{L}\p{N}])/gu, "");
+    text = text.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
     for (const article of ["the ", "a ", "an "]) {
       if (text.startsWith(article) && text.length > article.length) { text = text.slice(article.length); break; }
     }

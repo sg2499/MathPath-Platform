@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 17 December 2026 (same pack version, bs4-2026-12-11)
+
+Brought in line with the client's *Consolidated developer guide* (11 December 2026). No activity, key, timing or ID changes.
+
+| File | Change |
+| --- | --- |
+| `challenges.js` | `normaliseText` (guide p8, step 3): typographic apostrophes and dashes become plain ones; an apostrophe inside a word is removed (`don't` = `dont`); every other mark, the underscore included, becomes a space. No current accepted answer has an apostrophe, so every existing result stays the same. |
+| `number-quest.js` | Every tap is logged, found or not (guide p10): `state.log` and `results().log`, each tap with its time, board x/y, the number under it and `hit`, `wrong`, `miss` or `late`. Taps count only for 0 <= t < the hunt (exactly at the end is `late`). |
+| `make-reference.cjs` | Short-text vectors add accents, a leading "an", a typographic apostrophe inside the word, hyphens for spaces, an underscore and two non-text responses. Number Quest samples now carry the full tap log; seed 3 has a wrong number, a miss, an out-of-order tap, a find at 59,999 ms and a tap exactly at 60,000 ms. |
+
 ## bs4-2026-12-11 (schema 4)
 
 Follows *MathPath Brain Smart: requirements for the updated pack* (11 December 2026). See `PACK_NOTES.md` for how each requirement is met.

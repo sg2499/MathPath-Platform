@@ -49,7 +49,10 @@ export type NumberQuestStart = {
   board: NumberQuestBoard;
 };
 
-export type NumberQuestTap = { n: number; t: number; x: number; y: number };
+/** Every tap is sent, found or not (the guide's p10): its time from the
+ *  start of the hunt and where it landed on the 720 x 1280 board. "hit" is
+ *  the page's own judgement; the server replays and checks it. */
+export type NumberQuestTap = { t: number; x: number; y: number; hit: boolean; n?: number };
 
 export type NumberQuestResult = NumberQuestRun & { lastNumber: number; isFirst: boolean; isBest: boolean; record: NumberQuestRecord | null };
 

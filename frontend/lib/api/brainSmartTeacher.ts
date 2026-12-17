@@ -71,6 +71,8 @@ export type TeacherBrainSmartRoundDetail = {
   challengeId: string;
   format?: string | null;
   band: string;
+  /** the band as shown: BRG for Bridge's PL-1 content */
+  bandLabel?: string;
   maxPoints: number;
   durationSeconds: number;
   unlockedAt: string | null;

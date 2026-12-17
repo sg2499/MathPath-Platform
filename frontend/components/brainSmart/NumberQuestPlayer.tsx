@@ -164,6 +164,8 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
   const CanvasRef = useRef<HTMLCanvasElement | null>(null);
   const OffsetRef = useRef(0);
   const TapsRef = useRef<NumberQuestTap[]>([]);
+  const FoundRef = useRef(0);
+  const LastFindRef = useRef(-1_000_000);
   const FlashesRef = useRef<Flash[]>([]);
   const DoneRef = useRef(false);
 
@@ -194,6 +196,8 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
       const Data = await startNumberQuest();
       OffsetRef.current = ServerOffsetMs(Data.serverNow, Sent, Date.now());
       TapsRef.current = [];
+      FoundRef.current = 0;
+      LastFindRef.current = -1_000_000;
       FlashesRef.current = [];
       DoneRef.current = false;
       SetFound(0);
@@ -228,8 +232,8 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
       Ctx.fillStyle = "#10162a";
       Ctx.fillRect(0, 0, Width, Height);
       Ctx.setTransform(Scale, 0, 0, Scale, (Width - Run.board.width * Scale) / 2, (Height - Run.board.height * Scale) / 2);
-      const Hunt = DoneRef.current && TapsRef.current.length >= Run.board.lastNumber ? TapsRef.current[TapsRef.current.length - 1].t : Math.min(HuntNow(), Run.board.huntMs);
-      Draw(Ctx, Run.board, Hunt, TapsRef.current.length, FlashesRef.current, Engine?.logo ?? null, performance.now());
+      const Hunt = DoneRef.current && FoundRef.current >= Run.board.lastNumber ? LastFindRef.current : Math.min(HuntNow(), Run.board.huntMs);
+      Draw(Ctx, Run.board, Hunt, FoundRef.current, FlashesRef.current, Engine?.logo ?? null, performance.now());
       if (!DoneRef.current && HuntNow() >= Run.board.huntMs) Finish();
       Frame = requestAnimationFrame(Tick);
     };
@@ -240,17 +244,21 @@ export function NumberQuestPlayer({ Overview }: { Overview: NumberQuestOverview 
   function Tap(Event: React.PointerEvent<HTMLCanvasElement>) {
     if (!Run || DoneRef.current || Stage_ !== "playing") return;
     const At = HuntNow();
-    if (At < 0 || At > Run.board.huntMs) return;
+    if (At < 0 || At >= Run.board.huntMs) return;
     const Rect = Event.currentTarget.getBoundingClientRect();
     const Scale = Math.min(Rect.width / Run.board.width, Rect.height / Run.board.height);
     const X = (Event.clientX - Rect.left - (Rect.width - Run.board.width * Scale) / 2) / Scale;
     const Y = (Event.clientY - Rect.top - (Rect.height - Run.board.height * Scale) / 2) / Scale;
-    const Next = TapsRef.current.length + 1;
+    const Next = FoundRef.current + 1;
     const Spot = Place(Run.board, Next, At);
-    const Good = Math.hypot(X - Spot.x, Y - Spot.y) <= Run.board.hitRadius * 1.25;
+    const Good = Math.hypot(X - Spot.x, Y - Spot.y) <= Run.board.hitRadius * 1.25 && At - LastFindRef.current >= 120;
     FlashesRef.current = [...FlashesRef.current.filter((Item) => performance.now() - Item.at < 400), { x: Good ? Spot.x : X, y: Good ? Spot.y : Y, at: performance.now(), good: Good }];
+    // Every tap goes to the server, misses too, so it can replay the round.
+    const Tapped: NumberQuestTap = { t: Math.round(At), x: Math.round(X * 10) / 10, y: Math.round(Y * 10) / 10, hit: Good };
+    TapsRef.current = [...TapsRef.current, Good ? { ...Tapped, n: Next } : Tapped].slice(0, 600);
     if (!Good) return;
-    TapsRef.current = [...TapsRef.current, { n: Next, t: Math.round(At), x: Math.round(X * 10) / 10, y: Math.round(Y * 10) / 10 }];
+    FoundRef.current = Next;
+    LastFindRef.current = Math.round(At);
     SetFound(Next);
     if (Next >= Run.board.lastNumber) Finish();
   }

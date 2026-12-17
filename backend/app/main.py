@@ -458,6 +458,8 @@ def _EnsureSchema():
     # every level starts OFF, so nothing reaches students until admin says so.
     from app.services.schema_migration import ensure_brain_smart_enabled_at_column
     ensure_brain_smart_enabled_at_column()
+    from app.services.schema_migration import ensure_brain_smart_band_switches_column
+    ensure_brain_smart_band_switches_column()
     from app.services.brain_smart.content import ensure_brain_smart_content
     _Db = SessionLocal()
     try:

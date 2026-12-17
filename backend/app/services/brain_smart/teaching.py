@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import api_error
 from app.models import Level, Student, User
 from app.models.brain_smart import BrainSmartAssignment, BrainSmartAttempt, BrainSmartAudit
-from app.services.brain_smart import assignments, number_quest, play, settings
+from app.services.brain_smart import assignments, levels, number_quest, play, settings
 
 RESET = "RESET"
 MIN_REASON = 5
@@ -179,7 +179,7 @@ def RoundDetail(Db: Session, StudentItem: Student, AssignmentId: str) -> dict[st
         .all()
     )
     Actors = {Row.id: Row.full_name for Row in Db.query(User).filter(User.id.in_({Row.actor_user_id for Row in Audit if Row.actor_user_id})).all()} if Audit else {}
-    Enabled = settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id)
+    Enabled = settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id, Assignment.band)
     return {
         "assignmentId": Assignment.id,
         "levelCode": Assignment.level_code,
@@ -192,6 +192,7 @@ def RoundDetail(Db: Session, StudentItem: Student, AssignmentId: str) -> dict[st
         "challengeId": Assignment.challenge_id,
         "format": Public.get("format"),
         "band": Assignment.band,
+        "bandLabel": levels.BandLabel(Assignment.level_code, Assignment.band),
         "maxPoints": Assignment.max_points,
         "durationSeconds": round(Assignment.duration_ms / 1000),
         "unlockedAt": play._Iso(Assignment.unlocked_at),

@@ -86,11 +86,15 @@
     const a=(cell.angle+(huntMs/1000)*board.degreesPerSecond)*Math.PI/180;
     return {x:board.centerX+cell.radius*Math.cos(a),y:board.centerY+cell.radius*Math.sin(a)};
   }
-  function start(board){return {board,found:0,taps:[],misses:0,flashes:[]};}
+  function start(board){return {board,found:0,taps:[],log:[],misses:0,flashes:[]};}
   function tap(state,x,y,ms){
     const b=state.board;
     const huntMs=ms-b.readyMs;
-    if(huntMs<0||huntMs>b.huntMs||state.found>=b.last)return {correct:false,number:null,state};
+    if(huntMs<0||state.found>=b.last)return {correct:false,number:null,state};
+    if(huntMs>=b.huntMs){
+      // At or after the end (0 <= t < hunt): logged, never counted.
+      return {correct:false,number:null,state:{...state,log:[...(state.log||[]),{t:Math.round(huntMs),x:+x.toFixed(1),y:+y.toFixed(1),n:null,result:"late"}]}};
+    }
     // The number under the finger, if any (the nearest within reach).
     let under=null,best=Infinity;
     for(const c of b.cells){
@@ -101,14 +105,17 @@
     const wanted=b.first+state.found;
     const correct=under===wanted;
     const flash={x,y,ms,good:correct};
+    // Every tap is logged, found or not (guide p10), for the server's replay.
+    const entry={t:Math.round(huntMs),x:+x.toFixed(1),y:+y.toFixed(1),n:correct?wanted:under,result:correct?"hit":under===null?"miss":"wrong"};
+    const log=[...(state.log||[]),entry];
     const next=correct
-      ?{...state,found:state.found+1,taps:[...state.taps,{n:wanted,t:Math.round(huntMs),x:+x.toFixed(1),y:+y.toFixed(1)}],flashes:[...state.flashes.slice(-5),flash]}
-      :{...state,misses:state.misses+1,flashes:[...state.flashes.slice(-5),flash]};
+      ?{...state,found:state.found+1,taps:[...state.taps,{n:wanted,t:entry.t,x:entry.x,y:entry.y}],log,flashes:[...state.flashes.slice(-5),flash]}
+      :{...state,misses:state.misses+1,log,flashes:[...state.flashes.slice(-5),flash]};
     return {correct,number:under,state:next};
   }
   function results(state){
     const highest=state.found;
-    return {highest,completionMs:highest===state.board.last?state.taps[state.taps.length-1].t:null,taps:state.taps.slice()};
+    return {highest,completionMs:highest===state.board.last?state.taps[state.taps.length-1].t:null,taps:state.taps.slice(),log:(state.log||[]).slice()};
   }
 
   function roundRect(ctx,x,y,w,h,r){

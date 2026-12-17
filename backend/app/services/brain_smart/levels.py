@@ -39,6 +39,11 @@ CHECK_BEFORE_ENABLING: dict[str, str] = {
     "YLM-L0": "Bloomers uses the pack's easier BLM profile. Check it with the Bloomers teachers first.",
 }
 
+# Bridge (BM-L1) uses the PL-1 content under its own name (the guide's B3):
+# shown as BRG wherever a band is shown; the content itself stays PL-1.
+BRIDGE_LEVEL = "BM-L1"
+BRIDGE_LABEL = "BRG"
+
 BANDS = ("BLM", "YLP", "PL-1", "PL-2", "PL-3", "PL-4", "IM-1", "IM-2", "IM-3", "IM-4", "MM-1", "MM-2")
 
 
@@ -59,6 +64,18 @@ def BandFor(LevelCode: str | None, LessonNumber: int | None) -> str | None:
     if Code == "MM-L1":
         return "MM-2" if LessonNumber >= MM_TWO_FROM_LESSON else "MM-1"
     return _FIXED.get(Code)
+
+
+def BandLabel(LevelCode: str | None, Band: str | None) -> str | None:
+    """The band as shown: BRG for Bridge's PL-1 content, else the band."""
+    if str(LevelCode or "").strip().upper() == BRIDGE_LEVEL and Band == _FIXED[BRIDGE_LEVEL]:
+        return BRIDGE_LABEL
+    return Band
+
+
+def SwitchableBands(LevelCode: str | None) -> tuple[str, ...]:
+    """Content bands that can be switched on their own: Master's two."""
+    return ("MM-1", "MM-2") if str(LevelCode or "").strip().upper() == "MM-L1" else ()
 
 
 def SheetFor(DpsNumber: int | None) -> int | None:

@@ -185,7 +185,7 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
     LessonRows = {Item.id: Item for Item in Db.query(Lesson).filter(Lesson.id.in_(LessonIdsSeen)).all()}
     LevelRows = {Item.id: Item for Item in Db.query(Level).filter(Level.id.in_({Item.level_id for Item in LessonRows.values()})).all()}
     DpsRows = Db.query(DPS).filter(DPS.lesson_id.in_(LessonIdsSeen), DPS.is_active.is_(True)).all()
-    Enabled = {LevelId: settings.IsEnabled(Db, LevelId, StudentItem.centre_id) for LevelId in LevelRows}
+    Enabled: dict[tuple[str, str | None], bool] = {}
     # Which locked slots have approved content to show: one query per band.
     ByBand: dict[str, set[int]] = {}
     for Id in LessonIdsSeen:
@@ -209,7 +209,9 @@ def LessonRounds(Db: Session, StudentItem: Student, LessonIds: list[str] | None 
         LessonItem = LessonRows[LessonId]
         LevelItem = LevelRows[LessonItem.level_id]
         Band = levels.BandFor(LevelItem.level_code, LessonItem.lesson_number)
-        On = Enabled.get(LevelItem.id, False)
+        if (LevelItem.id, Band) not in Enabled:
+            Enabled[(LevelItem.id, Band)] = settings.IsEnabled(Db, LevelItem.id, StudentItem.centre_id, Band)
+        On = Enabled[(LevelItem.id, Band)]
         ByDps = {Row.dps_id: Row for Row in Assigned}
         Rounds = []
         for DpsItem in sorted((Item for Item in DpsRows if Item.lesson_id == LessonId), key=lambda Item: Item.dps_number):
@@ -250,7 +252,7 @@ def CardForDps(Db: Session, StudentItem: Student, DpsId: str) -> dict[str, Any]:
     Rows = _Attempts(Db, [Assignment.id])[Assignment.id]
     if _Settle(Db, Assignment, Rows, At):
         Db.commit()
-    Enabled = settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id)
+    Enabled = settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id, Assignment.band)
     return {"available": True, "levelCode": Assignment.level_code, "lessonNumber": Assignment.lesson_number, **_Round(Assignment, Rows, Enabled, At)}
 
 
@@ -315,7 +317,7 @@ def ActivityPayload(Db: Session, StudentItem: Student, AssignmentId: str) -> dic
     Rows = _Attempts(Db, [Assignment.id])[Assignment.id]
     if _Settle(Db, Assignment, Rows, At):
         Db.commit()
-    Enabled = settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id)
+    Enabled = settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id, Assignment.band)
     return {
         "levelCode": Assignment.level_code,
         "lessonNumber": Assignment.lesson_number,
@@ -398,7 +400,7 @@ def Start(Db: Session, StudentItem: Student, AssignmentId: str, Kind: str = SCOR
     if First is not None:
         Db.commit()
         api_error(409, "BRAIN_SMART_ALREADY_DONE", "This Brain Smart round is done. You can play it again as practice.")
-    if not settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id):
+    if not settings.IsEnabled(Db, Assignment.level_id, StudentItem.centre_id, Assignment.band):
         Db.commit()
         api_error(409, "BRAIN_SMART_PAUSED", "Brain Smart is paused for this level.")
     Open = _Open(Rows, SCORED)

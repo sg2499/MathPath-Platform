@@ -175,6 +175,34 @@ def test_taps_are_checked_on_the_server():
     assert number_quest.CheckTaps(Board, "nope", 60000)[0] == 0
 
 
+def test_every_tap_is_logged_and_misses_never_count():
+    """The guide's p10 (17 Dec 2026): the page sends every tap with "hit";
+    misses and wrong numbers are logged; a claimed find that isn't there
+    ends the run; taps count only while 0 <= t < the hunt."""
+    Board = number_quest.Board("seed")
+    Taps = []
+    for Number in range(1, 6):
+        T = 300 + (Number - 1) * 400
+        X, Y = number_quest.Position(Board, Number, T)
+        Taps.append({"t": T, "x": X, "y": Y, "hit": True, "n": Number})
+        Taps.append({"t": T + 150, "x": 5, "y": 5, "hit": False})  # a miss after each find
+    Other = next(Cell["number"] for Cell in Board["cells"] if Cell["number"] == 9)
+    OX, OY = number_quest.Position(Board, Other, 2500)
+    Taps.append({"t": 2500, "x": OX, "y": OY, "hit": False})  # the wrong number
+    Highest, Done, Log = number_quest.CheckTaps(Board, Taps, 60000)
+    assert (Highest, Done) == (5, None)
+    assert [Entry["result"] for Entry in Log] == ["hit", "miss"] * 5 + ["wrong"]
+    assert Log[-1]["n"] == 9
+    Liar = Taps[:2] + [{"t": 900, "x": 5, "y": 5, "hit": True}] + Taps[2:]
+    assert number_quest.CheckTaps(Board, Liar, 60000)[0] == 1  # a claimed find that wasn't there stops the count
+    X, Y = number_quest.Position(Board, 1, 120000)
+    assert number_quest.CheckTaps(Board, [{"t": 120000, "x": X, "y": Y, "hit": True}], 130000)[0] == 0  # exactly at the end
+    X, Y = number_quest.Position(Board, 1, 119999)
+    assert number_quest.CheckTaps(Board, [{"t": 119999, "x": X, "y": Y, "hit": True}], 130000)[0] == 1  # just before
+    Back = [Taps[0], {**Taps[2], "t": 100}]
+    assert number_quest.CheckTaps(Board, Back, 60000)[0] == 1  # out of time order: nothing more counts
+
+
 def test_runs_keep_first_and_best_and_a_new_start_abandons_the_old(db, world):
     W = world
     _Submit(db, W["asha"], _Dps(db, W, "PM-L2", 9, 1), NOW)
@@ -254,5 +282,10 @@ def test_number_quest_boards_and_taps_match_the_packs_module():
     for Sample in Samples:
         Board = number_quest.Board(Sample["seed"])
         assert Board["cells"] == Sample["board"]["cells"], Sample["seed"]
-        Highest, Done, _Kept = number_quest.CheckTaps(Board, Sample["tap_log"], 60_000)
+        Board["huntMs"] = Sample["board"]["huntMs"]  # the pack's samples are on its 60 s board
+        Highest, Done, Log = number_quest.CheckTaps(Board, Sample["tap_log"], 60_000)
         assert (Highest, Done) == (Sample["expected"]["highest"], Sample["expected"]["completion_ms"]), Sample["seed"]
+        # every tap is kept in the log, found or not, with the same outcome as the pack
+        assert len(Log) == len(Sample["tap_log"]), Sample["seed"]
+        Outcome = {"hit": "hit", "wrong": "wrong", "miss": "miss", "late": "not_counted"}
+        assert [Entry["result"] for Entry in Log] == [Outcome[Tap["result"]] for Tap in Sample["tap_log"]], Sample["seed"]
