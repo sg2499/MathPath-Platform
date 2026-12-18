@@ -70,7 +70,7 @@ def test_opening_catalogue_is_seeded_once_with_photos_and_never_overwrites(db, t
     assert SeedRewardItems(db) == 16
     items = R.ListItems(db)
     assert [i.price_coins for i in items] == [p for *_, p in OPENING_ITEMS]
-    assert items[0].price_coins == 2000 and items[-1].price_coins == 6800
+    assert items[0].price_coins == 3000 and items[-1].price_coins == 12500  # 18 Dec 2026 ladder
     prices = [i.price_coins for i in items]
     assert prices == sorted(prices) and len(set(prices)) == 16  # a gradual climb, no two alike
     assert all(i.image_url and i.image_url.startswith("/uploads/rewards/starter-") for i in items)

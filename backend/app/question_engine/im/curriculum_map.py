@@ -564,11 +564,18 @@ _IM_L3_MAP: dict[int, dict[int, list[dict]]] = {
 #     a real sample to measure from.
 # =============================================================================
 
+# IM-L2 Skill Stacker (teachers' and students' complaints, 18 Dec 2026, via
+# Shailesh: "children cannot double 6 digit number 5 times, impossible ... For
+# intermediate level 1 digit to a maximum of 3 digits only to be given in
+# skill stacker activity"). Was the workbook's 100,000-999,999 x 5/6.
+_IM_SKILL_STACKER_GIVEN_DIGITS = (1, 3)
+
+
 _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
     1: {
         1: [_AL("Decimal Number Add/Less (Visual)", decimal=True, visual=True,
                 row_count=4, magnitude_min=1, magnitude_max=9),
-            _SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+            _SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(150000, 550000), whole_less_range=(10000, 55000),
                 decimal_from_range=(150, 3200), decimal_less_range=(10, 380))],
         2: [_MUL(3, 1, visual=True), _DIV(4, 1, visual=True)],
@@ -581,7 +588,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
     2: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=10, magnitude_max=246),
-            _SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+            _SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(150000, 550000), whole_less_range=(10000, 55000),
                 decimal_from_range=(150, 3200), decimal_less_range=(10, 380))],
         2: [_MUL(3, 1, visual=True), _DIV(4, 1, visual=True)],
@@ -595,7 +602,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
     3: {
         1: [_AL("Add/Less (Abacus)", decimal=False, visual=False,
                 row_count=4, magnitude_min=1000, magnitude_max=9999),
-            _SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+            _SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(150000, 550000), whole_less_range=(10000, 55000),
                 decimal_from_range=(150, 3200), decimal_less_range=(10, 380))],
         2: [_MUL(2, 1, visual=True), _DIV(3, 2, visual=False)],
@@ -611,7 +618,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
     4: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=31, magnitude_max=3769),
-            _SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+            _SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(150000, 550000), whole_less_range=(10000, 55000),
                 decimal_from_range=(150, 3200), decimal_less_range=(10, 380))],
         2: [_MUL(2, 1, visual=False), _DIV(4, 1, visual=True)],
@@ -641,7 +648,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
     6: {
         1: [_AL("Decimal Number Add/Less (Abacus)", decimal=True, visual=False,
                 row_count=4, magnitude_min=49, magnitude_max=811),
-            _SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+            _SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(3000, 7000), whole_less_range=(400, 700),
                 decimal_from_range=(150, 250), decimal_less_range=(5, 15))],
         2: [_MUL(3, 1, visual=True), _DIV(3, 2, visual=False)],
@@ -659,7 +666,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
                 row_count=4, magnitude_min=11, magnitude_max=99),
             _BM(count=5, template="EXACT_DIVISION_TEMPLATE", division_digits=(3, 1),
                 multiplier_left_range=(20, 99))],
-        4: [_SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+        4: [_SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(3000, 7000), whole_less_range=(400, 700),
                 decimal_from_range=(250, 350), decimal_less_range=(20, 30))],
         5: [_MUL(4, 1, visual=False), _DIV(3, 2, visual=False)],
@@ -668,7 +675,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
         1: [_MUL(3, 1, visual=True), _DIV(3, 2, visual=False)],
         2: [_AL("Borrowing Sums with Positive Answers (Abacus)", borrowing="POSITIVE", visual=False,
                 row_count=3, magnitude_min=1000, magnitude_max=9999),
-            _SS(fixed_times=5, linear=True, add_range=(100000, 999999)),
+            _SS(fixed_times=5, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(3000, 7000), whole_less_range=(400, 700),
                 decimal_from_range=(350, 450), decimal_less_range=(25, 40))],
         3: [_AL("Decimal Add/Less (Visual)", decimal=True, visual=True,
@@ -683,7 +690,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
         1: [_DIV(3, 2, visual=False)],
         2: [_MUL(3, 1, visual=True), _MUL(4, 1, visual=False)],
         3: [_DIV(3, 2, visual=False), _DIV(4, 1, visual=True)],
-        4: [_SS(fixed_times=6, linear=True, add_range=(100000, 999999)),
+        4: [_SS(fixed_times=6, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(3000, 7000), whole_less_range=(400, 700),
                 decimal_from_range=(450, 600), decimal_less_range=(35, 55))],
         5: [_MUL(2, 1, visual=True), _DIV(4, 1, visual=True)],
@@ -694,7 +701,7 @@ _IM_L2_MAP: dict[int, dict[int, list[dict]]] = {
             _DIV(3, 2, visual=False)],
         2: [_MUL(3, 1, visual=True), _MUL(4, 1, visual=False)],
         3: [_DIV(3, 1, visual=True), _DIV(4, 1, visual=True)],
-        4: [_SS(fixed_times=6, linear=True, add_range=(100000, 999999)),
+        4: [_SS(fixed_times=6, linear=True, add_digits=_IM_SKILL_STACKER_GIVEN_DIGITS),
             _CD(whole_from_range=(3000, 7000), whole_less_range=(400, 700),
                 decimal_from_range=(550, 700), decimal_less_range=(45, 65))],
         5: [_AL("Decimal Add/Less (Abacus)", decimal=True, visual=False,

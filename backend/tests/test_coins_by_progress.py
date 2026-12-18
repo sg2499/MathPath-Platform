@@ -233,8 +233,8 @@ def test_a_level_passed_pays_400_or_600_once(db):
 
 def test_a_promotion_opening_the_goals_tier_tells_the_student(db):
     _since(db, NOW - timedelta(days=30))
-    Student_ = _student(db, 1, "PM-L2", coins=3500)
-    Item = R.CreateItem(db, Name="Brush Pens", Price=3600, UserId="admin")  # tier 2, opens at PM-L3
+    Student_ = _student(db, 1, "PM-L2", coins=5000)
+    Item = R.CreateItem(db, Name="Brush Pens", Price=5200, UserId="admin")  # tier 2, opens at PM-L3 (18 Dec ladder)
     assert Item.tier == 2
     R.SetGoal(db, Student_, Item.id)
     Student_.current_level_id = "lv-PM-L3"
@@ -244,7 +244,7 @@ def test_a_promotion_opening_the_goals_tier_tells_the_student(db):
     Note = db.query(Notification).filter_by(recipient_user_id="u1", type="REWARD_GOAL_REACHED").all()
     assert [N.title for N in Note] == ["You Can Unlock Your Goal!"]  # the level coins crossed the price: one message, not two
     # a student who already had the coins hears that the goal is open now
-    Rich = _student(db, 2, "PM-L2", coins=5000)
+    Rich = _student(db, 2, "PM-L2", coins=6000)
     R.SetGoal(db, Rich, Item.id)
     Rich.current_level_id = "lv-PM-L3"
     db.commit()
@@ -387,11 +387,12 @@ def test_a_student_with_no_level_sees_tier_one_and_every_opening_level(db):
 
 
 def test_prices_take_their_tier_and_the_store_locks_higher_tiers(db):
-    assert [C.TierForPrice(P) for P in (2000, 2800, 3000, 3900, 4200, 5300, 5700, 6800)] == [1, 1, 2, 2, 3, 3, 4, 4]
-    Student_ = _student(db, 1, "BM-L1", coins=7000)
-    Cheap = R.CreateItem(db, Name="Writing Kit", Price=2000, UserId="admin")
-    Top = R.CreateItem(db, Name="Backpack", Price=6800, UserId="admin")
-    Mid = R.CreateItem(db, Name="Bottle", Price=4500, Tier=1, UserId="admin")  # an admin can put any reward in any tier
+    # 18 Dec 2026 ladder: 3,000-4,000 / 4,800-6,000 / 7,000-8,800 / 10,000-12,500.
+    assert [C.TierForPrice(P) for P in (3000, 4000, 4800, 6000, 7000, 8800, 10000, 12500)] == [1, 1, 2, 2, 3, 3, 4, 4]
+    Student_ = _student(db, 1, "BM-L1", coins=8000)
+    Cheap = R.CreateItem(db, Name="Writing Kit", Price=3000, UserId="admin")
+    Top = R.CreateItem(db, Name="Backpack", Price=12500, UserId="admin")
+    Mid = R.CreateItem(db, Name="Bottle", Price=7600, Tier=1, UserId="admin")  # an admin can put any reward in any tier
     Store = R.StorePayload(db, Student_)
     ByName = {Item["name"]: Item for Item in Store["items"]}
     assert ByName["Writing Kit"]["locked"] is False and ByName["Writing Kit"]["canUnlock"] is True
@@ -401,7 +402,7 @@ def test_prices_take_their_tier_and_the_store_locks_higher_tiers(db):
     with pytest.raises(R.RewardError) as Problem:
         R.UnlockReward(db, Student_, Top.id, "k1")
     assert Problem.value.code == "TIER_LOCKED" and "IM-L4" in Problem.value.message
-    assert _coins(db, "u1") == 7000  # nothing spent
+    assert _coins(db, "u1") == 8000  # nothing spent
     Order, Created = R.UnlockReward(db, Student_, Cheap.id, "k2")
     assert Created and _coins(db, "u1") == 5000
     R.SetGoal(db, Student_, Top.id)  # a locked reward can still be the goal
@@ -463,18 +464,18 @@ def test_award_coins_once_never_pays_twice(db):
 
 
 def test_the_budget_counts_coins_and_who_can_unlock_by_tier(db):
-    _student(db, 1, "PM-L1", coins=2500)
-    _student(db, 2, "IM-L2", coins=5000)
+    _student(db, 1, "PM-L1", coins=3500)
+    _student(db, 2, "IM-L2", coins=8000)
     _student(db, 3, "MM-L1", coins=100)
     _student(db, 4, "MM-L1", coins=9000, demo=True)  # never counted
-    for Name, Price in (("Kit", 2000), ("Pens", 3000), ("Bottle", 4500), ("Backpack", 6800)):
+    for Name, Price in (("Kit", 3000), ("Pens", 4800), ("Bottle", 7600), ("Backpack", 12500)):
         R.CreateItem(db, Name=Name, Price=Price, UserId="admin")
     Budget = R.AdminBudget(db)
-    assert Budget["students"] == 3 and Budget["held"] == {"coins": 7600, "rupees": 2280}
+    assert Budget["students"] == 3 and Budget["held"] == {"coins": 11600, "rupees": 3480}
     Tiers = {Row["tier"]: Row for Row in Budget["tiers"]}
     assert Tiers[1]["canUnlockNow"] == 2 and Tiers[2]["canUnlockNow"] == 1 and Tiers[3]["canUnlockNow"] == 1 and Tiers[4]["canUnlockNow"] == 0
     assert Tiers[4]["studentsOpen"] == 1 and Tiers[3]["opensAt"] == ["IM-L2"]
-    assert Budget["thisMonth"]["sheets"] + Budget["lastMonth"]["sheets"] == 7600
+    assert Budget["thisMonth"]["sheets"] + Budget["lastMonth"]["sheets"] == 11600
 
 
 def test_coin_history_names_the_milestones(db):
@@ -517,7 +518,7 @@ def test_admin_can_read_and_change_the_rules_and_see_the_budget(client, db):
     Saved = Http.put("/api/admin/rewards/coin-rules", json={"rules": {"lessonCoins": 30}}).json()
     assert Saved["rules"]["lessonCoins"] == 30 and Saved["updatedBy"] == "Office Admin"
     assert Http.get("/api/admin/rewards/budget").status_code == 200
-    Item = Http.post("/api/admin/rewards/items", json={"name": "Football", "price": 5300}).json()["item"]
+    Item = Http.post("/api/admin/rewards/items", json={"name": "Football", "price": 8800}).json()["item"]
     assert Item["tier"] == 3
     assert Http.patch(f"/api/admin/rewards/items/{Item['id']}", json={"tier": 4}).json()["item"]["tier"] == 4
 

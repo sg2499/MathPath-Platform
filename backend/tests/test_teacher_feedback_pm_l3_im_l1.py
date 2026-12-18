@@ -228,7 +228,8 @@ def test_im_l1_mocks_and_assessments_follow_the_rule(db):
 
 def test_other_im_levels_keep_their_skill_stacker():
     l2 = [s for sheets in IM_CURRICULUM_MAP["IM-L2"].values() for sections in sheets.values() for s in sections if s["conceptFamily"] == "SKILL_STACKER"]
-    assert l2 and all(s.get("fixedTimes") in (5, 6) and s.get("addRange") == (100000, 999999) for s in l2)
+    # 2026-12-18: IM-L2 now gives a 1-3 digit number (was 100,000-999,999).
+    assert l2 and all(s.get("fixedTimes") in (5, 6) and s.get("addDigits") == (1, 3) and not s.get("addRange") for s in l2)
     l3 = [s for sheets in IM_CURRICULUM_MAP["IM-L3"].values() for sections in sheets.values() for s in sections if s["conceptFamily"] == "SKILL_STACKER"]
     assert l3 and all(s.get("fixedTimes") == 10 for s in l3)
 

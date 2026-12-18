@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.services.generation_service import generate_preview
 from app.question_engine.mm import MMConfig, GenerateMmQuestionSet, OperationFocusForConcept
+from app.question_engine.mm.operands import PERCENT_ONE_DIGIT_CHOICES as _MM_MOCK_ONE_DIGIT_PERCENTS
 from app.question_engine.im import IMConfig, GenerateImQuestionSet, OperationFocusForConcept as ImOperationFocusForConcept
 from app.question_engine.number_format import PlainNumberString
 # PM's own dedicated mock section registry/collector -- see that module's
@@ -319,8 +320,8 @@ IM_L2_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
         {"conceptFamily": "BODMAS", "title": "BODMAS", "bodmasTemplate": "EXACT_DIVISION_TEMPLATE", "bodmasDivisionDigits": (3, 1), "bodmasAdditiveRange": (60, 99)},
     ],
     "IM_L2_SKILL_DRILL": [
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 5, "addRange": (100000, 999999), "skillStackerLinear": True},
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 6, "addRange": (100000, 999999), "skillStackerLinear": True},
+        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 5, "addDigits": (1, 3), "skillStackerLinear": True},
+        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 6, "addDigits": (1, 3), "skillStackerLinear": True},
         {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (150000, 550000), "wholeLessRange": (10000, 55000), "decimalFromRange": (150, 3200), "decimalLessRange": (10, 380)},
         {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (3000, 7000), "wholeLessRange": (400, 700), "decimalFromRange": (150, 700), "decimalLessRange": (5, 65)},
     ],
@@ -1001,6 +1002,12 @@ def _DivisiblePairForBodmas(Rng: random.Random, *, MinDivisor: int = 12, MaxDivi
     return Divisor * Quotient, Divisor, Quotient
 
 
+# 2026-12-18 (Shailesh: "the % sums in MM should limit to 4d x 1d maximum"):
+# the % part of a mock BODMAS sum is one digit, 1% to 9% or a round ten, like
+# the practice sheets (mm/operands.PERCENT_ONE_DIGIT_CHOICES). Bases stay at
+# 4 digits or fewer.
+
+
 def _BuildMmCompetitionBodmasChallengeQuestion(*, Seed: str, VariantIndex: int = 0) -> dict[str, Any]:
     """Generate MM competition-only BODMAS with mixed challenge operands.
 
@@ -1031,7 +1038,7 @@ def _BuildMmCompetitionBodmasChallengeQuestion(*, Seed: str, VariantIndex: int =
     if Template == 0:
         SquareRadicand, SquareRoot = _PerfectSquareAtOrBelow(9801, Rng, 18)
         PercentBase = Rng.randrange(1200, 9000, 100)
-        Percent = Rng.choice([12, 15, 18, 20, 24, 25, 30, 35, 40, 45, 50, 60, 75])
+        Percent = Rng.choice(_MM_MOCK_ONE_DIGIT_PERCENTS)
         SubtractValue = Rng.randint(121, 987)
         Answer = Decimal(MultLeft * MultRight) + Decimal(SquareRoot) - Decimal(Quotient) + (Decimal(PercentBase) * Decimal(Percent) / Decimal(100)) - Decimal(SubtractValue)
         Expression = f"{MultLeft}×{MultRight} + √{SquareRadicand} - {Dividend}÷{Divisor} + {PercentBase}×{Percent}% - {SubtractValue} = ?"
@@ -1046,12 +1053,12 @@ def _BuildMmCompetitionBodmasChallengeQuestion(*, Seed: str, VariantIndex: int =
         SquareBase = Rng.randint(34, 98)
         CubeBase = Rng.randint(9, 21)
         PercentBase = Rng.randrange(1600, 9600, 100)
-        Percent = Rng.choice([12, 15, 20, 24, 25, 30, 40, 45, 50, 60])
+        Percent = Rng.choice(_MM_MOCK_ONE_DIGIT_PERCENTS)
         Answer = Decimal(SquareBase ** 2) + Decimal(CubeBase ** 3) + Decimal(MultLeft * MultRight) - Decimal(Quotient) + (Decimal(PercentBase) * Decimal(Percent) / Decimal(100))
         Expression = f"{SquareBase}² + {CubeBase}³ + {MultLeft}×{MultRight} - {Dividend}÷{Divisor} + {PercentBase}×{Percent}% = ?"
     elif Template == 3:
         Base = Rng.randrange(1800, 9800, 100)
-        LessPercent = Rng.choice([10, 12, 15, 20, 25, 30, 35, 40, 50])
+        LessPercent = Rng.choice([Value for Value in _MM_MOCK_ONE_DIGIT_PERCENTS if Value <= 50])
         SquareRadicand, SquareRoot = _PerfectSquareAtOrBelow(9801, Rng, 20)
         CubeRadicand, CubeRoot = _PerfectCubeAtOrBelow(9261, Rng, 8)
         Answer = (Decimal(Base) - (Decimal(Base) * Decimal(LessPercent) / Decimal(100))) + Decimal(MultLeft * MultRight) - Decimal(Quotient) - Decimal(SquareRoot) + Decimal(CubeRoot)
@@ -1063,7 +1070,7 @@ def _BuildMmCompetitionBodmasChallengeQuestion(*, Seed: str, VariantIndex: int =
         Expression = f"{MultLeft}×{MultRight} - {Dividend}÷{Divisor} + {AddValue} - √{SquareRadicand} = ?"
     else:
         PercentBase = Rng.randrange(1100, 9900, 100)
-        Percent = Rng.choice([15, 20, 25, 30, 35, 40, 45, 50, 60])
+        Percent = Rng.choice(_MM_MOCK_ONE_DIGIT_PERCENTS)
         CubeRadicand, CubeRoot = _PerfectCubeAtOrBelow(9261, Rng, 8)
         SubtractValue = Rng.randint(121, 987)
         Answer = Decimal(MultLeft * MultRight) + (Decimal(PercentBase) * Decimal(Percent) / Decimal(100)) - Decimal(Quotient) + Decimal(CubeRoot) - Decimal(SubtractValue)

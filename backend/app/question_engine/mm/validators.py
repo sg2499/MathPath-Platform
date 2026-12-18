@@ -304,7 +304,7 @@ def _ValidateDecimalDivisionPattern(Config: MMConfig, Operands: list[int | float
     return CorrectAnswer.quantize(QuantizeUnit) == ExpectedAnswer.quantize(QuantizeUnit)
 
 
-def _ValidatePercentageAddLess(Operands: list[int | float | str], Operators: list[str], CorrectAnswer: Decimal) -> bool:
+def _ValidatePercentageAddLess(Operands: list[int | float | str], Operators: list[str], CorrectAnswer: Decimal, Config: MMConfig | None = None) -> bool:
     if len(Operands) != 2 or Operators[0] != "":
         return False
     if Operators[1] not in {"×%", "-%"}:
@@ -320,6 +320,13 @@ def _ValidatePercentageAddLess(Operands: list[int | float | str], Operators: lis
         return False
     if Operators[1] == "-%" and (Base != Base.to_integral_value() or Percent != Percent.to_integral_value()):
         return False
+    # 2026-12-18: 4-digit base x 1-digit percent, except in Annual
+    # Competition papers (they keep the client's own rules).
+    from app.question_engine.mm.operands import PERCENT_MAX_BASE_DIGITS, IsAnnualCompetitionConfig, IsOneDigitPercent, _TrimmedNumericDigitCount
+
+    if Config is not None and not IsAnnualCompetitionConfig(Config):
+        if _TrimmedNumericDigitCount(Base) > PERCENT_MAX_BASE_DIGITS or not IsOneDigitPercent(Percent):
+            return False
     PercentValue = Base * Percent / Decimal(100)
     ExpectedAnswer = PercentValue if Operators[1] == "×%" else Base - PercentValue
     ExpectedAnswer = ExpectedAnswer.quantize(Decimal("0.01"))
@@ -662,11 +669,25 @@ def _ValidatePackage5Special(Config: MMConfig, Operands: list[int | float | str]
         if len(Operands) != 2 or Operators != ["Add", "Times"]:
             return False
         AddValue, Times = [_DecimalValue(Value) for Value in Operands]
-        if AddValue != AddValue.to_integral_value() or Times != Times.to_integral_value():
+        if AddValue <= 0 or Times != Times.to_integral_value():
             return False
-        if AddValue < 10 or AddValue > 50 or Times < 8 or Times > 12:
+        # 2026-12-18: the number given has 2-4 digits (decimal digits
+        # counted) and the answer never more than 5 digits.
+        from app.question_engine.mm.operands import (
+            SKILL_STACKER_MAX_ANSWER_DIGITS,
+            SKILL_STACKER_MAX_GIVEN_DIGITS,
+            SKILL_STACKER_MIN_GIVEN_DIGITS,
+            SKILL_STACKER_TIMES_LIMITS,
+            SkillStackerDigits,
+        )
+
+        if not SKILL_STACKER_MIN_GIVEN_DIGITS <= SkillStackerDigits(AddValue) <= SKILL_STACKER_MAX_GIVEN_DIGITS:
+            return False
+        if not SKILL_STACKER_TIMES_LIMITS[0] <= int(Times) <= SKILL_STACKER_TIMES_LIMITS[1]:
             return False
         ExpectedAnswer = AddValue * (Decimal(2) ** (int(Times) - 1))
+        if SkillStackerDigits(ExpectedAnswer) > SKILL_STACKER_MAX_ANSWER_DIGITS:
+            return False
         return CorrectAnswer == ExpectedAnswer
 
     if Config.ConceptFamily == "CONCEPT_DRILL":
@@ -814,7 +835,7 @@ def ValidateMmQuestion(Config: MMConfig, Operands: list[int | float | str], Oper
         return _ValidateDecimalDivisionPattern(Config, Operands, Operators, CorrectAnswer) and CorrectAnswer >= 0
 
     if Config.ConceptFamily == "PERCENTAGE_ADD_LESS":
-        return _ValidatePercentageAddLess(Operands, Operators, CorrectAnswer)
+        return _ValidatePercentageAddLess(Operands, Operators, CorrectAnswer, Config)
 
     if Config.ConceptFamily.startswith("PERCENTAGE") and any(_IsNumeric(Value) and Decimal(str(Value)) < 0 for Value in Operands):
         return False
