@@ -32,12 +32,15 @@ Mocks and assessments store their questions when the paper is made, so the
   1. A paper nobody has opened -> fixed in place. Only the old questions are
      swapped (same row ids, position, section and marks); everything else --
      title, code, waiting students, schedule -- stays exactly as it was.
-  2. A paper some students finished while others are still waiting -> the
-     waiting students get a corrected copy (a new mock, or a new published
-     version of the assessment), and their assignments move to it. Finished
-     students keep the original, untouched.
-  3. A paper everyone has finished -> closed to new assignments (mock status
-     CLOSED; assessment version paused). Nothing a student submitted changes.
+  2. A paper at least one student has finished -> a corrected copy (a new
+     mock with the same title, or a new published version of the
+     assessment), ready to assign again; any students still waiting move to
+     it. The original keeps every finished student's attempt and result
+     untouched and is closed to new assignments (mock status CLOSED;
+     assessment version paused), so teachers only see the corrected paper to
+     give out. Shailesh, 18 Dec 23:04-23:05: "we need to change the old
+     papaers as well whwerever relevant as creating so many mocks again is a
+     tedious job" -- option 1, copy and close the original.
 
 Never touched: submitted attempts, answers, results, marks; a paper with an
 attempt in progress (reported instead); an assessment a student is down to
@@ -476,7 +479,7 @@ def PhaseMocks(Db, Apply: bool, Out: list[str]) -> Counter:
                     Out.append(f"  {Label}: nobody has opened it -> FIX IN PLACE: {dict(Done)}" + (f"; {len(State['waiting'])} waiting student(s) keep it" if State["waiting"] else ""))
                     Totals["mocks fixed in place"] += 1
                     Totals["mock questions replaced"] += sum(Done.values())
-                elif State["waiting"]:
+                else:
                     Copy = _CopyMock(Db, Exam, ModuleRecord, LevelRecord)
                     Done = _FixRows(Db, _MockRows(Db, Copy.id), LevelCode, ReplaceMockQuestion)
                     Codes = []
@@ -486,16 +489,13 @@ def PhaseMocks(Db, Apply: bool, Out: list[str]) -> Counter:
                         Codes.append(StudentRecord.student_code if StudentRecord else Assignment.student_id)
                     Exam.status = MOCK_CLOSED_STATUS
                     Out.append(
-                        f"  {Label}: {State['finished']} finished, {len(State['waiting'])} waiting -> CORRECTED COPY [{Copy.mock_code}] {dict(Done)} "
-                        f"for {', '.join(Codes)}; original CLOSED to new assignments"
+                        f"  {Label}: {State['finished']} finished, {len(Codes)} waiting -> CORRECTED COPY [{Copy.mock_code}] {dict(Done)}"
+                        + (f" for {', '.join(Codes)}" if Codes else ", ready to assign")
+                        + "; original CLOSED to new assignments, finished results kept"
                     )
                     Totals["mock copies made"] += 1
                     Totals["students moved to a mock copy"] += len(Codes)
                     Totals["mock questions replaced"] += sum(Done.values())
-                    Totals["mocks closed"] += 1
-                else:
-                    Exam.status = MOCK_CLOSED_STATUS
-                    Out.append(f"  {Label}: everyone finished ({State['finished']}) -> CLOSED to new assignments ({dict(Old)} old questions kept as history)")
                     Totals["mocks closed"] += 1
                 if Apply:
                     Db.commit()
@@ -593,7 +593,7 @@ def PhaseAssessments(Db, Apply: bool, Out: list[str]) -> Counter:
                     Out.append(f"  {Label}: nobody has opened it -> FIX IN PLACE: {dict(Done)}" + (f"; {len(Waiting)} waiting student(s) keep it" if Waiting else ""))
                     Totals["assessment versions fixed in place"] += 1
                     Totals["assessment questions replaced"] += sum(Done.values())
-                elif Waiting:
+                else:
                     Copy = _CopyAssessmentVersion(Db, Version)
                     Done = _FixRows(Db, _AssessmentRows(Db, Copy.id), LevelCode, ReplaceAssessmentQuestion)
                     Codes = []
@@ -603,16 +603,13 @@ def PhaseAssessments(Db, Apply: bool, Out: list[str]) -> Counter:
                         Codes.append(StudentRecord.student_code if StudentRecord else Assignment.student_id)
                     Version.is_active = False
                     Out.append(
-                        f"  {Label}: {len(Started)} finished, {len(Waiting)} waiting -> CORRECTED COPY v{Copy.version_number} {dict(Done)} "
-                        f"for {', '.join(Codes)}; old version paused"
+                        f"  {Label}: {len(Started)} finished, {len(Codes)} waiting -> CORRECTED COPY v{Copy.version_number} {dict(Done)}"
+                        + (f" for {', '.join(Codes)}" if Codes else ", ready to assign")
+                        + "; old version PAUSED, finished results kept"
                     )
                     Totals["assessment copies made"] += 1
                     Totals["students moved to an assessment copy"] += len(Codes)
                     Totals["assessment questions replaced"] += sum(Done.values())
-                    Totals["assessment versions paused"] += 1
-                else:
-                    Version.is_active = False
-                    Out.append(f"  {Label}: everyone finished -> PAUSED ({dict(Old)} old questions kept as history)")
                     Totals["assessment versions paused"] += 1
                 if Apply:
                     Db.commit()
