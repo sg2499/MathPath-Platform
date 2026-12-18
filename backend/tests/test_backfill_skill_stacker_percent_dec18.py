@@ -2,9 +2,10 @@
 18 Dec 2026.
 
 Backfill (Shailesh, 18 Dec): mocks and assessments made before the release
-follow the 2 Dec rules -- nobody opened it: fixed in place; some finished,
-others waiting: a corrected copy for the waiting students; everyone
-finished: closed / paused. Annual Competition papers are never touched.
+-- nobody opened it: fixed in place; anyone finished: a corrected copy ready
+to assign (waiting students move to it), the original closed / paused with
+every finished result kept (23:05, option 1). Annual Competition papers are
+never touched.
 """
 from __future__ import annotations
 
@@ -255,9 +256,12 @@ def test_shared_mock_gives_waiting_students_a_corrected_copy(bf, db, SessionLoca
     CopyId = db.get(CompetitionMockAssignment, Waiting.id).mock_exam_id
     assert CopyId != Exam.id
     _all_follow(bf, "MM-L1", db.query(CompetitionMockQuestion).filter_by(mock_exam_id=CopyId).all())
+    # Run again: the original now has only its finished student, so nothing more changes.
+    Lines, Totals = _run(bf, SessionLocal)
+    assert not Totals["mock copies made"] and not Totals["mock questions replaced"], Lines
 
 
-def test_finished_mock_is_closed_and_in_progress_mock_left_alone(bf, db, SessionLocal):
+def test_finished_mock_gets_a_corrected_copy_and_in_progress_mock_is_left(bf, db, SessionLocal):
     ImL2, MmL1 = _levels(db)
     Done, _ = _mock(db, ImL2, "IM-L2 Mock 3", _im_l2_rows())
     _assign_mock(db, Done, _student(db, "MP-ST-F2"), status="SUBMITTED")
@@ -265,9 +269,16 @@ def test_finished_mock_is_closed_and_in_progress_mock_left_alone(bf, db, Session
     _assign_mock(db, Running, _student(db, "MP-ST-R1"), status="IN_PROGRESS")
 
     Lines, Totals = _run(bf, SessionLocal)
-    assert Totals["mocks closed"] == 1 and Totals["mocks with attempts in progress"] == 1, Lines
+    assert Totals["mock copies made"] == 1 and Totals["mocks closed"] == 1 and Totals["mocks with attempts in progress"] == 1, Lines
+    assert not Totals["students moved to a mock copy"]
     db.expire_all()
     assert db.get(CompetitionMockExam, Done.id).status == "CLOSED"
+    Copies = db.query(CompetitionMockExam).filter(CompetitionMockExam.title == "IM-L2 Mock 3", CompetitionMockExam.id != Done.id).all()
+    assert len(Copies) == 1 and Copies[0].status == "DRAFT" and Copies[0].is_active
+    assert "correctedCopyOf" in json.loads(Copies[0].generation_config_json or "{}")
+    _all_follow(bf, "IM-L2", db.query(CompetitionMockQuestion).filter_by(mock_exam_id=Copies[0].id).all())
+    # The finished student's attempt stays on the original.
+    assert db.query(CompetitionMockAttempt).filter_by(mock_exam_id=Done.id).count() == 1
     assert db.get(CompetitionMockExam, Running.id).status == "DRAFT"
     assert json.loads(db.get(CompetitionMockQuestion, RunningIds[0]).operands_json) == [50, 12]
 
@@ -422,3 +433,18 @@ def test_assessment_sat_on_paper_is_left_alone(bf, db, SessionLocal):
     db.expire_all()
     First = db.query(AssessmentQuestion).filter_by(assessment_version_id=Version.id, question_number=1).one()
     assert json.loads(First.operands_json) == [154387, 5]
+
+
+def test_finished_assessment_gets_a_corrected_version_ready_to_assign(bf, db, SessionLocal):
+    ImL2, _ = _levels(db)
+    _, Version, (Done,) = _assessment(db, ImL2, "IM2 Done", _im_l2_rows(), ["SUBMITTED"])
+    Lines, Totals = _run(bf, SessionLocal)
+    assert Totals["assessment copies made"] == 1 and Totals["assessment versions paused"] == 1, Lines
+    db.expire_all()
+    assert db.get(AssessmentVersion, Version.id).is_active is False
+    assert db.get(AssessmentAssignment, Done.id).assessment_version_id == Version.id
+    New = db.query(AssessmentVersion).filter(AssessmentVersion.blueprint_id == Version.blueprint_id, AssessmentVersion.id != Version.id).one()
+    assert New.status == "PUBLISHED" and New.is_active and New.version_number == 2
+    _all_follow(bf, "IM-L2", db.query(AssessmentQuestion).filter_by(assessment_version_id=New.id).all())
+    Lines, Totals = _run(bf, SessionLocal)
+    assert not Totals["assessment copies made"], Lines
