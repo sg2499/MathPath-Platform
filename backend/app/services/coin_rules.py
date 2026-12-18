@@ -338,9 +338,11 @@ def PassedBefore(Db: Session, Kind: str, AttemptRow, R: dict | None = None) -> b
 # ---------- reward tiers along the student's path ---------------------------------------
 
 def TierForPrice(Price: int) -> int:
-    """The tier a reward starts in, from its price (an admin can change it)."""
+    """The tier a reward starts in, from its price (an admin can change it).
+    18 Dec 2026 ladder: up to 4,000 tier 1, up to 6,000 tier 2, up to 8,800
+    tier 3, above that tier 4."""
     Price = int(Price or 0)
-    return 1 if Price <= 2800 else 2 if Price <= 3900 else 3 if Price <= 5300 else 4
+    return 1 if Price <= 4000 else 2 if Price <= 6000 else 3 if Price <= 8800 else 4
 
 
 def _Chain(Db: Session) -> tuple[dict[str, str | None], dict[str, str], dict[str, str]]:

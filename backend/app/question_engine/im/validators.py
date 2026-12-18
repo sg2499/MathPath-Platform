@@ -7,7 +7,7 @@ and the generator retries with a fresh seed if a check fails.
 from decimal import Decimal
 
 from app.question_engine.im.config import IMConfig, IsImConceptSupported
-from app.question_engine.im.operands import TruncateThenRoundQuotient
+from app.question_engine.im.operands import SKILL_STACKER_MAX_ANSWER_DIGITS, SKILL_STACKER_MAX_GIVEN_DIGITS, SkillStackerDigits, TruncateThenRoundQuotient
 
 
 def _IsNumericText(Value: object) -> bool:
@@ -81,6 +81,10 @@ def _ValidateSkillStacker(Config: IMConfig, Operands: list, Operators: list[str]
     Times = int(Operands[1])
     if AddValue <= 0 or Times <= 0:
         return False
+    # 2026-12-18: the number given has 1-3 digits at every IM level (decimal
+    # digits counted), and a doubling answer never more than 5 digits.
+    if SkillStackerDigits(AddValue) > SKILL_STACKER_MAX_GIVEN_DIGITS:
+        return False
     GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
     # IM-L1 (2026-12-01): a TIMES range and an ADD digit width are hard limits
     # wherever they are set -- a question outside them is rejected, never shown.
@@ -104,6 +108,8 @@ def _ValidateSkillStacker(Config: IMConfig, Operands: list, Operators: list[str]
     # 12 uses TIMES=15, POWER(2,15-1)) -- the old <=12 cap rejected every
     # valid Times=15 question the generator now produces (2026-07-17 audit).
     if Times < 8 or Times > 15:
+        return False
+    if SkillStackerDigits(CorrectAnswer) > SKILL_STACKER_MAX_ANSWER_DIGITS:
         return False
     return CorrectAnswer == AddValue * (Decimal(2) ** (Times - 1))
 

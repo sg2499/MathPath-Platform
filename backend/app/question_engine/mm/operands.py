@@ -1515,11 +1515,34 @@ def _BodmasSquareRootTerm(Rng: random.Random) -> tuple[str, Decimal]:
     return f"√{Root ** 2}", Decimal(Root)  # perfect square -> exact root, rule 8
 
 
-def _BodmasPercentTerm(Rng: random.Random) -> tuple[str, Decimal]:
+# 2026-12-18 (teachers' and students' complaints, via Shailesh): "the % sums
+# in MM should limit to 4d x 1d maximum". The base has at most 4 digits
+# (decimal digits counted) and the percent is one digit: 1% to 9%, or a round
+# ten, 10% to 90% (Shailesh chose the round tens too). It covers the Add and
+# Less Percentage sections and the % part of BODMAS in practice sheets, mocks
+# and assessments. The Annual Competition keeps the client's own rules
+# (Shailesh: "leaave the annual competition"), so annual papers (DigitPattern
+# ANNUAL_COMPETITION) still use the September rules below.
+PERCENT_MAX_BASE_DIGITS = 4
+PERCENT_ONE_DIGIT_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90]
+
+
+def IsAnnualCompetitionConfig(Config: MMConfig | None) -> bool:
+    return str(getattr(Config, "DigitPattern", "") or "") == "ANNUAL_COMPETITION"
+
+
+def IsOneDigitPercent(Percent: Decimal) -> bool:
+    return Percent == Percent.to_integral_value() and int(Percent) in PERCENT_ONE_DIGIT_CHOICES
+
+
+def _BodmasPercentTerm(Rng: random.Random, Legacy: bool = False) -> tuple[str, Decimal]:
     # Rule 7: percentage is straight multiplication by the percentage --
     # "640 x 25% = 160" -- never an additive increase/decrease of the base.
     Base = Rng.randrange(220, 9200, 10)
-    Percent = Rng.choice([5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90])
+    if Legacy:
+        Percent = Rng.choice([5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90])
+    else:
+        Percent = Rng.choice(PERCENT_ONE_DIGIT_CHOICES)
     Value = (Decimal(Base) * Decimal(Percent)) / Decimal(100)
     return f"{Base} × {Percent}%", Value
 
@@ -1610,7 +1633,7 @@ def _BuildBodmasQuestion(
             elif Candidate == "CUBE_ROOT":
                 Text, Value = _BodmasCubeRootTerm(Rng)
             elif Candidate == "PERCENT":
-                Text, Value = _BodmasPercentTerm(Rng)
+                Text, Value = _BodmasPercentTerm(Rng, Legacy=IsAnnualCompetitionConfig(Config))
             elif Candidate == "SQUARE_ROOT":
                 Text, Value = _BodmasSquareRootTerm(Rng)
             elif Candidate == "DECIMAL_MULT":
@@ -1718,6 +1741,10 @@ def GeneratePercentageAddLess(Config: MMConfig, Rng: random.Random, QuestionNumb
     else:
         Operator = Rng.choice(["×%", "-%"])
 
+    Legacy = IsAnnualCompetitionConfig(Config)
+    if not Legacy:
+        return _GenerateOneDigitPercentage(Config, Rng, Stage, Band, BaseMin, BaseMax, Operator)
+
     if Operator == "-%":
         PercentChoices = [5, 8, 10, 12, 15, 18, 20, 22, 25, 30, 35, 40, 45, 50]
     elif Stage in {"WARM_UP", "STANDARD"}:
@@ -1787,6 +1814,76 @@ def GeneratePercentageAddLess(Config: MMConfig, Rng: random.Random, QuestionNumb
         "less_percentage_whole_numbers_only": Operator == "-%",
         "correct_answer_max_total_digits": MaxTotalDigits,
     }
+
+
+def _PercentagePayload(Base: Decimal, Percent: Decimal, Operator: str, CorrectAnswer: Decimal, Band: int, LakhCap: Decimal, MaxTotalDigits: int, OneDigitRule: bool) -> tuple[list[int | float], list[str], Decimal, dict]:
+    Metadata = {
+        "percentage_mode": "ADD_PERCENTAGE" if Operator == "×%" else "LESS_PERCENTAGE",
+        "base_amount": _AsDisplayNumber(Base),
+        "percentage_operator": Operator,
+        "percentage_workbook_rule": "BASE_TIMES_PERCENT" if Operator == "×%" else "BASE_MINUS_PERCENT_OF_BASE",
+        "lakh_range_cap": int(LakhCap),
+        "two_part_only": True,
+        "lesson_band": Band,
+        "add_percentage_max_numeric_digits": (PERCENT_MAX_BASE_DIGITS if OneDigitRule else 6) if Operator == "×%" else None,
+        "less_percentage_whole_numbers_only": Operator == "-%",
+        "correct_answer_max_total_digits": MaxTotalDigits,
+    }
+    if OneDigitRule:
+        Metadata["percentage_rule"] = "BASE_4D_PERCENT_1D"
+    return [_AsDisplayNumber(Base), _AsDisplayNumber(Percent)], ["", Operator], CorrectAnswer, Metadata
+
+
+def _OneDigitPercentChoices(Operator: str, Stage: str) -> list[int]:
+    """1% to 9% and the round tens (2026-12-18). Warm-up sums keep to the
+    friendlier ones; Less keeps to 50% at most, as before."""
+    if Stage in {"WARM_UP", "STANDARD"}:
+        Choices = [2, 4, 5, 10, 20, 30, 40, 50]
+    elif Stage == "MIXED_STEP":
+        Choices = [2, 3, 4, 5, 6, 8, 10, 20, 30, 40, 50, 60]
+    else:
+        Choices = list(PERCENT_ONE_DIGIT_CHOICES)
+    if Operator == "-%":
+        Choices = [Value for Value in Choices if Value <= 50]
+    return Choices
+
+
+def _GenerateOneDigitPercentage(Config: MMConfig, Rng: random.Random, Stage: str, Band: int, BaseMin: int, BaseMax: int, Operator: str) -> tuple[list[int | float], list[str], Decimal, dict]:
+    """Base x percent (Add) or base - percent of base (Less) with a base of at
+    most 4 digits (decimal digits counted) and a one-digit percent
+    (2026-12-18). The percent of the base is exact to 2 decimal places, so the
+    answer a child works out is never rounded; the answer keeps the
+    September cap of 5 digits."""
+    LakhCap = Decimal("100000")
+    MaxTotalDigits = 5
+    WholeMax = min(BaseMax, 9999)
+    WholeMin = min(BaseMin, WholeMax)
+    Choices = _OneDigitPercentChoices(Operator, Stage)
+    for _Attempt in range(80):
+        Percent = Decimal(Rng.choice(Choices))
+        if Operator == "×%" and Band >= 3 and Rng.random() < 0.45:
+            # Decimal bases: 4 digits in all, 3 whole + 1 decimal or 2 + 2.
+            if Rng.random() < 0.5:
+                Base = Decimal(Rng.randint(1000, 9999)) / Decimal(10)
+            else:
+                Base = Decimal(Rng.randint(1000, 9999)) / Decimal(100)
+        else:
+            Step = 10 if WholeMax >= 1000 else 1
+            Base = Decimal(Rng.randrange(WholeMin, WholeMax + 1, Step))
+        if _TrimmedNumericDigitCount(Base) > PERCENT_MAX_BASE_DIGITS:
+            continue
+        PercentValue = Base * Percent / Decimal(100)
+        if PercentValue != PercentValue.quantize(Decimal("0.01")):
+            continue
+        CorrectAnswer = PercentValue if Operator == "×%" else Base - PercentValue
+        CorrectAnswer = _Quantize(CorrectAnswer, 2)
+        if Decimal(0) <= CorrectAnswer <= LakhCap and _TrimmedNumericDigitCount(CorrectAnswer) <= MaxTotalDigits:
+            return _PercentagePayload(Base, Percent, Operator, CorrectAnswer, Band, LakhCap, MaxTotalDigits, True)
+    # Vanishingly rare: a safe whole-number sum within every limit.
+    Base, Percent = Decimal(min(WholeMax, 2500)), Decimal(10)
+    PercentValue = Base * Percent / Decimal(100)
+    CorrectAnswer = _Quantize(PercentValue if Operator == "×%" else Base - PercentValue, 2)
+    return _PercentagePayload(Base, Percent, Operator, CorrectAnswer, Band, LakhCap, MaxTotalDigits, True)
 
 
 def GeneratePercentageValue(Config: MMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float], list[str], Decimal, dict]:
@@ -1968,63 +2065,75 @@ def GenerateFindCostPrice(Config: MMConfig, Rng: random.Random, QuestionNumber: 
 
 
 
-def _SkillStackerRanges(Config: MMConfig, Stage: str) -> tuple[tuple[int, int], tuple[int, int]]:
-    """Strict workbook-safe Skill Stacker range.
+# 2026-12-18 (teachers' and students' complaints, via Shailesh): "For MM 2 to 4
+# digits max and if it is decimal number too ensure including decimal it should
+# not go beyond 4 digits". The number given has 2 to 4 digits (decimal digits
+# counted), and bigger numbers are doubled fewer times so the answer never has
+# more than 5 digits (Shailesh, option 1). Was 10-50 doubled 8-12 times (up to
+# 102,400).
+SKILL_STACKER_MIN_GIVEN_DIGITS = 2
+SKILL_STACKER_MAX_GIVEN_DIGITS = 4
+SKILL_STACKER_MAX_ANSWER_DIGITS = 5
+SKILL_STACKER_TIMES_LIMITS = (3, 12)
+# per band: (lowest ADD, highest ADD, fewest times, most times)
+_SKILL_STACKER_BANDS = {
+    "SMALL": (10, 99, 8, 12),
+    "MEDIUM": (100, 999, 5, 10),
+    "LARGE": (1000, 9999, 3, 7),
+}
 
-    Skill Stacker ADD values must stay two-digit and never exceed 50. TIMES
-    is locked to 8–12 across MM so every visual repeated-doubling sum remains
-    challenging without leaking outside the confirmed workbook-safe band.
-    """
-    return (10, 50), (8, 12)
+
+def SkillStackerDigits(Value) -> int:
+    """Digits as the student sees the number: whole and decimal digits,
+    trailing decimal zeros dropped."""
+    Number = Decimal(str(Value))
+    Number = Number.to_integral_value() if Number == Number.to_integral_value() else Number.normalize()
+    return len("".join(Character for Character in format(abs(Number), "f") if Character.isdigit()))
 
 
-def _SkillStackerAnswer(AddValue: int, Times: int) -> Decimal:
-    return Decimal(AddValue * (2 ** (Times - 1)))
+def _SkillStackerAnswer(AddValue, Times: int) -> Decimal:
+    return Decimal(str(AddValue)) * (Decimal(2) ** (int(Times) - 1))
 
 
 def _SkillStackerMagnitudeBand(Config: MMConfig, QuestionNumber: int) -> str:
-    """Return the Skill Stacker difficulty band for two-digit ADD values.
-
-    The ADD value is always 10–50. Progression is created by pairing lower ADD
-    values with higher TIMES and higher ADD values with lower TIMES.
-    """
+    """Questions 1-2 give a 2-digit number, 3-4 a 3-digit number and 5 a
+    4-digit number (five sums per Skill Stacker section)."""
     NormalizedQuestionNumber = max(1, min(5, int(QuestionNumber or 1)))
     Pattern = ["SMALL", "SMALL", "MEDIUM", "MEDIUM", "LARGE"]
     return Pattern[NormalizedQuestionNumber - 1]
 
 
+def _SkillStackerTimesThatFit(AddValue: int, Band: str) -> list[int]:
+    _, _, FewestTimes, MostTimes = _SKILL_STACKER_BANDS[Band]
+    return [
+        Times for Times in range(MostTimes, FewestTimes - 1, -1)
+        if SkillStackerDigits(_SkillStackerAnswer(AddValue, Times)) <= SKILL_STACKER_MAX_ANSWER_DIGITS
+    ]
+
+
 def _SkillStackerPairFromBand(PairSlot: int, Band: str) -> tuple[int, int]:
-    """Return a deterministic unique ADD/TIMES pair for the selected band.
-
-    ADD is strictly two-digit and within 10–50 inclusive.
-    """
-    if Band == "SMALL":
-        AddCandidates = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
-        TimesCandidates = [12, 11, 10, 9, 8]
-    elif Band == "LARGE":
-        AddCandidates = [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]
-        TimesCandidates = [12, 11, 10, 9, 8]
-    else:
-        AddCandidates = [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38]
-        TimesCandidates = [12, 11, 10, 9, 8]
-
-    AddValue = AddCandidates[PairSlot % len(AddCandidates)]
-    Times = TimesCandidates[(PairSlot // len(AddCandidates)) % len(TimesCandidates)]
+    """A deterministic ADD/TIMES pair for the band: ADD spread across the
+    band's range by the slot, then the most doublings that keep the answer
+    within 5 digits, stepping down with the slot for variety."""
+    Lowest, Highest, _, _ = _SKILL_STACKER_BANDS[Band]
+    Span = Highest - Lowest + 1
+    AddValue = Lowest + ((PairSlot * 37 + 11) % Span)
+    Fits = _SkillStackerTimesThatFit(AddValue, Band)
+    Times = Fits[(PairSlot // 3) % min(len(Fits), 3)]
     return AddValue, Times
 
 
 def _SkillStackerUniquePair(Config: MMConfig, QuestionNumber: int) -> tuple[int, int]:
     """Return a deterministic ADD/TIMES pair for Skill Stacker.
 
-    Hard rules:
-    - ADD is always two-digit.
-    - ADD is always between 10 and 50 inclusive.
-    - TIMES is always between 8 and 12 inclusive.
+    Hard rules (2026-12-18):
+    - ADD has 2 to 4 digits: questions 1-2 two digits, 3-4 three, 5 four.
+    - The answer never has more than 5 digits; bigger numbers are doubled
+      fewer times (TIMES 3-12).
     - Question numbers are intentionally capped to 1–5 because every Skill
       Stacker section is limited to exactly five sums.
     - Pair selection includes lesson, DPS, section, and question slot so the five
-      rows inside a sheet stay unique and sheets avoid repeated pairs as much as
-      the finite 10–50 pool allows.
+      rows inside a sheet stay unique and sheets vary.
     """
     LessonNumber = max(1, min(30, int(Config.LessonNumber or 1)))
     DpsNumber = max(1, min(5, int(Config.DpsNumber or 1)))

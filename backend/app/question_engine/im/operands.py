@@ -420,6 +420,32 @@ def GenerateSquares(Config: IMConfig, Rng: random.Random, QuestionNumber: int) -
 # Skill Stacker: ADD x 2^(TIMES-1)
 # ---------------------------------------------------------------------------
 
+# 2026-12-18 (teachers' and students' complaints, via Shailesh): "For
+# intermediate level 1 digit to a maximum of 3 digits only to be given in skill
+# stacker activity". Every IM level: the number given (ADD) has 1 to 3 digits,
+# decimal digits counted (4.75 is 3 digits). Where the total doubles (IM-L3,
+# IM-L4) fewer doublings are used for bigger numbers, so the answer never has
+# more than 5 digits (decimal digits counted).
+SKILL_STACKER_MAX_GIVEN_DIGITS = 3
+SKILL_STACKER_MAX_ANSWER_DIGITS = 5
+
+
+def SkillStackerDigits(Value: Decimal | int | float | str) -> int:
+    """Digits in a number as the student sees it: whole and decimal digits,
+    trailing decimal zeros dropped (40.50 -> 40.5 -> 3 digits)."""
+    Number = Decimal(str(Value))
+    Number = Number.to_integral_value() if Number == Number.to_integral_value() else Number.normalize()
+    return len("".join(Character for Character in format(abs(Number), "f") if Character.isdigit()))
+
+
+def _DoublingAnswer(AddValue: Decimal, Times: int) -> Decimal:
+    return AddValue * (Decimal(2) ** (Times - 1))
+
+
+def _DoublingTimesThatFit(AddValue: Decimal, Choices: list[int]) -> list[int]:
+    return [Times for Times in Choices if SkillStackerDigits(_DoublingAnswer(AddValue, Times)) <= SKILL_STACKER_MAX_ANSWER_DIGITS]
+
+
 def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float], list[str], Decimal, dict]:
     GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
     FixedTimes = GeneratorConfig.get("fixedTimes")
@@ -452,6 +478,10 @@ def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: i
 
     AddRange = GeneratorConfig.get("addRange")
     AddDigits = GeneratorConfig.get("addDigits")
+    if AddRange and int(AddRange[1]) >= 10 ** SKILL_STACKER_MAX_GIVEN_DIGITS:
+        # An older saved setup (e.g. IM-L2's 100,000-999,999 before
+        # 2026-12-18) never reaches a student: the 1-3 digit rule wins.
+        AddRange, AddDigits = None, (1, SKILL_STACKER_MAX_GIVEN_DIGITS)
     if AddDigits:
         # IM-L1 (teachers' feedback, 2026-12-01): "max 3 digits, preferably 2
         # to 3 digits, never more" -- the digit count is picked first (2 or 3
@@ -462,15 +492,27 @@ def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: i
     elif AddRange:
         AddValue = Decimal(Rng.randint(int(AddRange[0]), int(AddRange[1])))
     elif Rng.random() < 0.4:
-        AddValue = Decimal(Rng.randint(400, 8000)) / Decimal(100)  # e.g. 4.00-80.00
-        AddValue = AddValue.quantize(Decimal("0.01"))
+        # IM-L4 decimals (was 4.00-80.00, up to 4 digits): at most 3 digits
+        # since 2026-12-18 -- x.25 / x.5 / x.75 (4-9) or xy.5 (10-80), so the
+        # decimal part clears after the first doublings.
+        if Rng.random() < 0.5:
+            AddValue = Decimal(Rng.randint(4, 9)) + Decimal(Rng.choice(["0.25", "0.5", "0.75"]))
+        else:
+            AddValue = Decimal(Rng.randint(10, 79)) + Decimal("0.5")
     else:
         AddValue = Decimal(Rng.randint(4, 80))
+
+    if not LinearFormula and not FixedTimes and not TimesRange:
+        # IM-L4: the workbook's 8-15 doublings, cut back for bigger numbers
+        # so the answer stays within 5 digits (80 -> at most 11).
+        Fits = _DoublingTimesThatFit(AddValue, [8, 9, 10, 11, 12, 15])
+        if Fits and Times not in Fits:
+            Times = Rng.choice(Fits)
 
     if LinearFormula:
         CorrectAnswer = AddValue * Decimal(Times)
     else:
-        CorrectAnswer = AddValue * (Decimal(2) ** (Times - 1))
+        CorrectAnswer = _DoublingAnswer(AddValue, Times)
     return [_Display(AddValue), Times], ["Add", "Times"], CorrectAnswer, {
         "question_text": "Skill Stacker",
     }
