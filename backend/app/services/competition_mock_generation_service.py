@@ -243,8 +243,9 @@ IM_L3_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
         {"conceptFamily": "ANSWER_POSITION", "title": "Find the Position of the First Natural Number", "answerPositionDirection": "FIND_POSITION", "positionRange": (-5, 6)},
     ],
     "IM_L3_SKILL_DRILL": [
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 10, "addRange": (1, 14)},
-        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (2000, 7000), "wholeLessRange": (100, 500), "decimalFromRange": (90, 290), "decimalLessRange": (6, 11)},
+        # 21 Dec 2026: sums follow the IM-L3 workbook (workbook_skill_drill).
+        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker"},
+        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill"},
     ],
 }
 
@@ -286,7 +287,7 @@ IM_L2_COMPETITION_SECTION_DEFINITIONS: list[dict[str, Any]] = [
     {"key": "IM_L2_MULTIPLICATION", "number": 3, "title": "Section 3 - Multiplication"},
     {"key": "IM_L2_DIVISION", "number": 4, "title": "Section 4 - Division"},
     {"key": "IM_L2_BODMAS", "number": 5, "title": "Section 5 - BODMAS"},
-    {"key": "IM_L2_SKILL_DRILL", "number": 6, "title": "Section 6 - Skill Stacker and Concept Drill"},
+    {"key": "IM_L2_SKILL_DRILL", "number": 6, "title": "Section 6 - Concept Drill"},
 ]
 
 IM_L2_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
@@ -320,10 +321,12 @@ IM_L2_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
         {"conceptFamily": "BODMAS", "title": "BODMAS", "bodmasTemplate": "EXACT_DIVISION_TEMPLATE", "bodmasDivisionDigits": (3, 1), "bodmasAdditiveRange": (60, 99)},
     ],
     "IM_L2_SKILL_DRILL": [
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 5, "addDigits": (1, 3), "skillStackerLinear": True},
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "fixedTimes": 6, "addDigits": (1, 3), "skillStackerLinear": True},
-        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (150000, 550000), "wholeLessRange": (10000, 55000), "decimalFromRange": (150, 3200), "decimalLessRange": (10, 380)},
-        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (3000, 7000), "wholeLessRange": (400, 700), "decimalFromRange": (150, 700), "decimalLessRange": (5, 65)},
+        # 21 Dec 2026 (Shailesh): every sum follows the IM-L2 workbook
+        # (workbook_skill_drill); Add x Times is "Concept Drill (Abacus)".
+        {"conceptFamily": "SKILL_STACKER", "title": "Concept Drill (Abacus)", "skillStackerLinear": True, "skillStackerMethod": "ABACUS"},
+        {"conceptFamily": "SKILL_STACKER", "title": "Concept Drill (Abacus)", "skillStackerLinear": True, "skillStackerMethod": "ABACUS"},
+        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill"},
+        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill"},
     ],
 }
 
@@ -349,7 +352,7 @@ IM_L1_COMPETITION_SECTION_DEFINITIONS: list[dict[str, Any]] = [
     {"key": "IM_L1_MULTIPLICATION", "number": 3, "title": "Section 3 - Multiplication"},
     {"key": "IM_L1_DIVISION", "number": 4, "title": "Section 4 - Division"},
     {"key": "IM_L1_BODMAS", "number": 5, "title": "Section 5 - BODMAS"},
-    {"key": "IM_L1_SKILL_DRILL", "number": 6, "title": "Section 6 - Skill Stacker and Concept Drill"},
+    {"key": "IM_L1_SKILL_DRILL", "number": 6, "title": "Section 6 - Concept Drill"},
 ]
 
 IM_L1_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
@@ -396,16 +399,16 @@ IM_L1_COMPETITION_SECTION_CONCEPT_POOLS: dict[str, list[dict[str, Any]]] = {
          "bodmasTailAddRange": (75, 260), "bodmasTailSubRange": (30, 350), "bodmasDivisionDigits": (2, 1)},
     ],
     "IM_L1_SKILL_DRILL": [
-        # 2026-12-01 (teachers' feedback): a 2- or 3-digit number added 5 to
-        # 10 times, the same rule as every IM-L1 practice sheet. Kept as three
-        # entries so Skill Stacker and Concept Drill share the section exactly
-        # as before.
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "addDigits": (2, 3), "timesRange": (5, 10), "skillStackerLinear": True},
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "addDigits": (2, 3), "timesRange": (5, 10), "skillStackerLinear": True},
-        {"conceptFamily": "SKILL_STACKER", "title": "Skill Stacker", "addDigits": (2, 3), "timesRange": (5, 10), "skillStackerLinear": True},
-        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (15000, 27000), "wholeLessRange": (1500, 5500)},
-        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (25500, 31500), "wholeLessRange": (6000, 8500)},
-        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill", "wholeFromRange": (34500, 37000), "wholeLessRange": (7500, 10000)},
+        # 21 Dec 2026 (Shailesh): every sum follows the IM-L1 workbook
+        # (app.question_engine.workbook_skill_drill), spread across the
+        # level's lessons. The workbook's Add x Times is "Concept Drill
+        # (Abacus)": 5-digit numbers x 5/6 on the abacus.
+        {"conceptFamily": "SKILL_STACKER", "title": "Concept Drill (Abacus)", "skillStackerLinear": True, "skillStackerMethod": "ABACUS"},
+        {"conceptFamily": "SKILL_STACKER", "title": "Concept Drill (Abacus)", "skillStackerLinear": True, "skillStackerMethod": "ABACUS"},
+        {"conceptFamily": "SKILL_STACKER", "title": "Concept Drill (Abacus)", "skillStackerLinear": True, "skillStackerMethod": "ABACUS"},
+        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill"},
+        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill"},
+        {"conceptFamily": "CONCEPT_DRILL", "title": "Concept Drill"},
     ],
 }
 

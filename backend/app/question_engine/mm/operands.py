@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from app.question_engine.mm.config import MMConfig
+from app.question_engine import workbook_skill_drill as Workbook
 
 
 def DifficultyStage(QuestionIndex: int) -> str:
@@ -2155,7 +2156,31 @@ def _SkillStackerUniquePair(Config: MMConfig, QuestionNumber: int) -> tuple[int,
     return _SkillStackerPairFromBand(PairSlot, Band)
 
 
+MM_SKILL_DRILL_SECTION_SIZE = 5
+
+
+def UsesWorkbookShapes(Config: MMConfig) -> bool:
+    """21 Dec 2026 (Shailesh): MM Skill Stacker and Concept Drill follow the
+    workbook sums exactly (app.question_engine.workbook_skill_drill).
+    Annual Competition papers keep their own rules."""
+    return Workbook.IsWorkbookShapeConfig(Config.LevelCode, Config.DigitPattern)
+
+
+def _WorkbookGeneratorConfig(Config: MMConfig) -> dict:
+    return Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
+
+
 def GenerateSkillStacker(Config: MMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float | str], list[str], Decimal, dict]:
+    if UsesWorkbookShapes(Config):
+        Shape = Workbook.AddTimesShapeFor(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, QuestionNumber,
+                                          MM_SKILL_DRILL_SECTION_SIZE, _WorkbookGeneratorConfig(Config), Config.Seed)
+        if Shape is not None:
+            AddValue, Times, CorrectAnswer, Places = Workbook.MakeAddTimes(Shape, Rng)
+            return [Workbook.DisplayNumber(AddValue, Places), Times], ["Add", "Times"], CorrectAnswer, {
+                "question_text": "Concept Drill" if Shape.Method == Workbook.ABACUS else "Skill Stacker",
+                "skill_stacker_method": Shape.Method,
+                "workbook_shape": f"L{Shape.Lesson} DPS{Shape.Dps} {Shape.Add} x {Shape.Times}",
+            }
     AddValue, Times = _SkillStackerUniquePair(Config, QuestionNumber)
     CorrectAnswer = _SkillStackerAnswer(AddValue, Times)
     return [AddValue, Times], ["Add", "Times"], CorrectAnswer, {
@@ -2228,6 +2253,17 @@ def _ConceptDrillUniquePair(Config: MMConfig, Rng: random.Random, QuestionNumber
 
 
 def GenerateConceptDrill(Config: MMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float | str], list[str], Decimal, dict]:
+    if UsesWorkbookShapes(Config):
+        Shape = Workbook.FromLessShapeFor(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, QuestionNumber,
+                                          MM_SKILL_DRILL_SECTION_SIZE, _WorkbookGeneratorConfig(Config), Config.Seed)
+        if Shape is not None:
+            FromValue, LessValue, CorrectAnswer, FromPlaces, LessPlaces = Workbook.MakeFromLess(Shape, Rng)
+            return [Workbook.DisplayNumber(FromValue, FromPlaces), Workbook.DisplayNumber(LessValue, LessPlaces)], ["From", "Less"], CorrectAnswer, {
+                "question_text": "Concept Drill",
+                "concept_drill_mode": "WORKBOOK_TAKE_AWAYS",
+                "concept_drill_step_count": Workbook.TakeAways(Shape),
+                "workbook_shape": f"L{Shape.Lesson} DPS{Shape.Dps} {Shape.From} / {Shape.Less}",
+            }
     FromValue, LessValue, StepCount = _ConceptDrillUniquePair(Config, Rng, QuestionNumber)
     CorrectAnswer = Decimal(FromValue % LessValue)
     return [FromValue, LessValue], ["From", "Less"], CorrectAnswer, {

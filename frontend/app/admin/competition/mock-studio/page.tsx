@@ -520,6 +520,9 @@ function AdminCompetitionMockStudioPageContent() {
     const SearchValue = ManageSearch.trim().toLowerCase();
     return MockExams.filter((MockValue) => {
       const StatusValue = String(MockValue.status || "DRAFT").toUpperCase();
+      // Shailesh, 21 Dec 2026: closed mocks stay out of the way unless the
+      // "Closed" filter is picked, so only the papers to give out show.
+      if (ManageStatusFilter === "ALL" && StatusValue === "CLOSED") return false;
       if (ManageStatusFilter !== "ALL" && StatusValue !== ManageStatusFilter) return false;
       if (!SearchValue) return true;
       return `${MockValue.title} ${MockValue.mockCode} ${MockValue.levelCode || ""}`.toLowerCase().includes(SearchValue);
@@ -767,7 +770,7 @@ function AdminCompetitionMockStudioPageContent() {
                     <input value={ManageSearch} onChange={(EventValue) => SetManageSearch(EventValue.target.value)} placeholder="Search mocks by title, code, or level" className="math-input pl-10" />
                   </div>
                   <select value={ManageStatusFilter} onChange={(EventValue) => SetManageStatusFilter(EventValue.target.value)} className="math-input">
-                    <option value="ALL">All Statuses</option>
+                    <option value="ALL">All Except Closed</option>
                     <option value="DRAFT">Draft</option>
                     <option value="ASSIGNED">Assigned</option>
                     <option value="CLOSED">Closed</option>

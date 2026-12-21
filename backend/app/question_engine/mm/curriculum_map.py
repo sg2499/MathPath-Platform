@@ -644,7 +644,7 @@ MM_CURRICULUM_MAP = {
         ],
         2: [
             {
-                "sectionTitle": "Skill Stacker",
+                "sectionTitle": "Concept Drill (Abacus)",
                 "conceptFamily": "SKILL_STACKER",
                 "questionCount": 5,
             },
@@ -1481,7 +1481,7 @@ MM_CURRICULUM_MAP = {
     23: {
         1: [
             {
-                "sectionTitle": "Skill Stacker",
+                "sectionTitle": "Concept Drill (Abacus)",
                 "conceptFamily": "SKILL_STACKER",
                 "questionCount": 5,
             },

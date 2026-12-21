@@ -7,7 +7,8 @@ and the generator retries with a fresh seed if a check fails.
 from decimal import Decimal
 
 from app.question_engine.im.config import IMConfig, IsImConceptSupported
-from app.question_engine.im.operands import SKILL_STACKER_MAX_ANSWER_DIGITS, SKILL_STACKER_MAX_GIVEN_DIGITS, SkillStackerDigits, TruncateThenRoundQuotient
+from app.question_engine import workbook_skill_drill as Workbook
+from app.question_engine.im.operands import IM_SKILL_DRILL_SECTION_SIZE, UsesWorkbookShapes, SKILL_STACKER_MAX_ANSWER_DIGITS, SKILL_STACKER_MAX_GIVEN_DIGITS, SkillStackerDigits, TruncateThenRoundQuotient
 
 
 def _IsNumericText(Value: object) -> bool:
@@ -143,6 +144,33 @@ def _ValidateAnswerPosition(Config: IMConfig, Operands: list, Operators: list[st
     return len(Operands) == 1 and Operators == ["Number"]
 
 
+def ValidateWorkbookAddTimes(Config, Operands: list, Operators: list[str], CorrectAnswer: Decimal, SectionSize: int) -> bool:
+    """21 Dec 2026: the sum must be one of this sheet's workbook sums in shape
+    (same digits and places, the workbook's Times, cut back only for the
+    visual 5-digit answer cap)."""
+    if len(Operands) != 2 or list(Operators) != ["Add", "Times"]:
+        return False
+    try:
+        AddValue, Times = Decimal(str(Operands[0])), int(Operands[1])
+    except Exception:
+        return False
+    Shapes = Workbook.AllowedAddTimesShapes(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, SectionSize, Config.GeneratorConfig)
+    return any(Workbook.AddTimesFitsShape(AddValue, Times, Decimal(str(CorrectAnswer)), Shape) for Shape in Shapes)
+
+
+def ValidateWorkbookFromLess(Config, Operands: list, Operators: list[str], CorrectAnswer: Decimal, SectionSize: int) -> bool:
+    """21 Dec 2026: same digits and places as one of this sheet's workbook
+    sums, and Less taken away exactly as many times."""
+    if len(Operands) != 2 or list(Operators) != ["From", "Less"]:
+        return False
+    try:
+        FromValue, LessValue = Decimal(str(Operands[0])), Decimal(str(Operands[1]))
+    except Exception:
+        return False
+    Shapes = Workbook.AllowedFromLessShapes(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, SectionSize, Config.GeneratorConfig)
+    return any(Workbook.FromLessFitsShape(FromValue, LessValue, Decimal(str(CorrectAnswer)), Shape) for Shape in Shapes)
+
+
 def ValidateImQuestion(Config: IMConfig, Operands: list, Operators: list[str], CorrectAnswer: Decimal) -> bool:
     if not IsImConceptSupported(Config.ConceptFamily):
         return False
@@ -159,8 +187,12 @@ def ValidateImQuestion(Config: IMConfig, Operands: list, Operators: list[str], C
     if ConceptFamily == "SQUARES":
         return _ValidateSquares(Operands, Operators, CorrectAnswer)
     if ConceptFamily == "SKILL_STACKER":
+        if UsesWorkbookShapes(Config) and Workbook.AllowedAddTimesShapes(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, IM_SKILL_DRILL_SECTION_SIZE, Config.GeneratorConfig):
+            return ValidateWorkbookAddTimes(Config, Operands, Operators, CorrectAnswer, IM_SKILL_DRILL_SECTION_SIZE)
         return _ValidateSkillStacker(Config, Operands, Operators, CorrectAnswer)
     if ConceptFamily == "CONCEPT_DRILL":
+        if UsesWorkbookShapes(Config) and Workbook.AllowedFromLessShapes(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, IM_SKILL_DRILL_SECTION_SIZE, Config.GeneratorConfig):
+            return ValidateWorkbookFromLess(Config, Operands, Operators, CorrectAnswer, IM_SKILL_DRILL_SECTION_SIZE)
         return _ValidateConceptDrill(Operands, Operators, CorrectAnswer)
     if ConceptFamily == "BODMAS":
         return _ValidateBodmas(Operands, Operators, CorrectAnswer)

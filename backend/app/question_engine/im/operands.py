@@ -23,6 +23,7 @@ import random
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 from app.question_engine.im.config import IMConfig
+from app.question_engine import workbook_skill_drill as Workbook
 
 
 # ---------------------------------------------------------------------------
@@ -446,7 +447,49 @@ def _DoublingTimesThatFit(AddValue: Decimal, Choices: list[int]) -> list[int]:
     return [Times for Times in Choices if SkillStackerDigits(_DoublingAnswer(AddValue, Times)) <= SKILL_STACKER_MAX_ANSWER_DIGITS]
 
 
+IM_SKILL_DRILL_SECTION_SIZE = 2
+
+
+def UsesWorkbookShapes(Config: IMConfig) -> bool:
+    """21 Dec 2026 (Shailesh): IM Skill Stacker and Concept Drill follow the
+    workbook sums exactly (see app.question_engine.workbook_skill_drill).
+    Annual Competition papers keep their own rules."""
+    return Workbook.IsWorkbookShapeConfig(Config.LevelCode, Config.DigitPattern)
+
+
+def _WorkbookSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: int):
+    GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
+    Shape = Workbook.AddTimesShapeFor(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, QuestionNumber,
+                                      IM_SKILL_DRILL_SECTION_SIZE, GeneratorConfig, Config.Seed)
+    if Shape is None:
+        return None
+    AddValue, Times, CorrectAnswer, Places = Workbook.MakeAddTimes(Shape, Rng)
+    return [Workbook.DisplayNumber(AddValue, Places), Times], ["Add", "Times"], CorrectAnswer, {
+        "question_text": "Concept Drill" if Shape.Method == Workbook.ABACUS else "Skill Stacker",
+        "skill_stacker_method": Shape.Method,
+        "workbook_shape": f"L{Shape.Lesson} DPS{Shape.Dps} {Shape.Add} x {Shape.Times}",
+    }
+
+
+def _WorkbookConceptDrill(Config: IMConfig, Rng: random.Random, QuestionNumber: int):
+    GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
+    Shape = Workbook.FromLessShapeFor(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, QuestionNumber,
+                                      IM_SKILL_DRILL_SECTION_SIZE, GeneratorConfig, Config.Seed)
+    if Shape is None:
+        return None
+    FromValue, LessValue, CorrectAnswer, FromPlaces, LessPlaces = Workbook.MakeFromLess(Shape, Rng)
+    return [Workbook.DisplayNumber(FromValue, FromPlaces), Workbook.DisplayNumber(LessValue, LessPlaces)], ["From", "Less"], CorrectAnswer, {
+        "question_text": "Concept Drill",
+        "concept_drill_take_aways": Workbook.TakeAways(Shape),
+        "workbook_shape": f"L{Shape.Lesson} DPS{Shape.Dps} {Shape.From} / {Shape.Less}",
+    }
+
+
 def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float], list[str], Decimal, dict]:
+    if UsesWorkbookShapes(Config):
+        Result = _WorkbookSkillStacker(Config, Rng, QuestionNumber)
+        if Result is not None:
+            return Result
     GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
     FixedTimes = GeneratorConfig.get("fixedTimes")
     TimesRange = GeneratorConfig.get("timesRange")
@@ -523,6 +566,10 @@ def GenerateSkillStacker(Config: IMConfig, Rng: random.Random, QuestionNumber: i
 # ---------------------------------------------------------------------------
 
 def GenerateConceptDrill(Config: IMConfig, Rng: random.Random, QuestionNumber: int) -> tuple[list[int | float], list[str], Decimal, dict]:
+    if UsesWorkbookShapes(Config):
+        Result = _WorkbookConceptDrill(Config, Rng, QuestionNumber)
+        if Result is not None:
+            return Result
     GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
     UseDecimalFrom = bool(GeneratorConfig.get("allowDecimalFrom")) and QuestionNumber % 2 == 0
 

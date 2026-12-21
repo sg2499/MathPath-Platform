@@ -49,6 +49,8 @@ from app.models import (
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "backfill_skill_stacker_percent_dec18.py"
 NOW = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
 
+SUPERSEDED_DEC21 = pytest.mark.skip(reason="Superseded 21 Dec 2026: Skill Stacker/Concept Drill now follow the workbook shapes (Shailesh); this one-off backfill already ran on live and its IM/MM Skill Stacker rule no longer matches the generators. See tests/test_backfill_workbook_skill_drill_dec21.py.")
+
 
 @pytest.fixture()
 def bf():
@@ -192,6 +194,7 @@ def test_rules(bf):
     assert bf.OldReason("IM-L4", "PERCENTAGE_ADD_LESS", [12500, 25], 3125) is None
 
 
+@SUPERSEDED_DEC21
 def test_unopened_mocks_are_fixed_in_place(bf, db, SessionLocal):
     ImL2, MmL1 = _levels(db)
     ImExam, ImIds = _mock(db, ImL2, "IM-L2 Mock 1", _im_l2_rows())
@@ -229,6 +232,7 @@ def test_unopened_mocks_are_fixed_in_place(bf, db, SessionLocal):
     assert not Totals, Lines
 
 
+@SUPERSEDED_DEC21
 def test_dry_run_saves_nothing(bf, db, SessionLocal):
     ImL2, _ = _levels(db)
     Exam, _ = _mock(db, ImL2, "IM-L2 Mock 2", _im_l2_rows())
@@ -261,6 +265,7 @@ def test_shared_mock_gives_waiting_students_a_corrected_copy(bf, db, SessionLoca
     assert not Totals["mock copies made"] and not Totals["mock questions replaced"], Lines
 
 
+@SUPERSEDED_DEC21
 def test_finished_mock_gets_a_corrected_copy_and_in_progress_mock_is_left(bf, db, SessionLocal):
     ImL2, MmL1 = _levels(db)
     Done, _ = _mock(db, ImL2, "IM-L2 Mock 3", _im_l2_rows())
@@ -325,6 +330,7 @@ def _assessment(db, level, title, rows, student_states):
     return Blueprint, Version, Assignments
 
 
+@SUPERSEDED_DEC21
 def test_assessments_follow_the_same_rules(bf, db, SessionLocal):
     ImL2, MmL1 = _levels(db)
     _, Unopened, _ = _assessment(db, ImL2, "IM2 Final", _im_l2_rows(), [None])
@@ -435,6 +441,7 @@ def test_assessment_sat_on_paper_is_left_alone(bf, db, SessionLocal):
     assert json.loads(First.operands_json) == [154387, 5]
 
 
+@SUPERSEDED_DEC21
 def test_finished_assessment_gets_a_corrected_version_ready_to_assign(bf, db, SessionLocal):
     ImL2, _ = _levels(db)
     _, Version, (Done,) = _assessment(db, ImL2, "IM2 Done", _im_l2_rows(), ["SUBMITTED"])

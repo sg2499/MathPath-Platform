@@ -665,6 +665,32 @@ def _ValidateFinancialQuestion(Config: MMConfig, Operands: list[int | float | st
 
 
 def _ValidatePackage5Special(Config: MMConfig, Operands: list[int | float | str], Operators: list[str], CorrectAnswer: Decimal) -> bool:
+    if Config.ConceptFamily in {"SKILL_STACKER", "CONCEPT_DRILL"}:
+        # 21 Dec 2026: the sum must keep the shape of one of this sheet's
+        # workbook sums (app.question_engine.workbook_skill_drill).
+        from app.question_engine import workbook_skill_drill as Workbook
+        from app.question_engine.mm.operands import MM_SKILL_DRILL_SECTION_SIZE, UsesWorkbookShapes
+
+        if UsesWorkbookShapes(Config):
+            GeneratorConfig = Config.GeneratorConfig if isinstance(Config.GeneratorConfig, dict) else {}
+            try:
+                First, Second = [Decimal(str(Value)) for Value in Operands]
+                Answer = Decimal(str(CorrectAnswer))
+            except Exception:
+                return False
+            if Config.ConceptFamily == "SKILL_STACKER":
+                if len(Operands) != 2 or list(Operators) != ["Add", "Times"] or Second != Second.to_integral_value():
+                    return False
+                Shapes = Workbook.AllowedAddTimesShapes(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, MM_SKILL_DRILL_SECTION_SIZE, GeneratorConfig)
+                if Shapes:
+                    return any(Workbook.AddTimesFitsShape(First, int(Second), Answer, Shape) for Shape in Shapes)
+            else:
+                if len(Operands) != 2 or list(Operators) != ["From", "Less"]:
+                    return False
+                Shapes = Workbook.AllowedFromLessShapes(Config.LevelCode, Config.LessonNumber, Config.DpsNumber, MM_SKILL_DRILL_SECTION_SIZE, GeneratorConfig)
+                if Shapes:
+                    return any(Workbook.FromLessFitsShape(First, Second, Answer, Shape) for Shape in Shapes)
+
     if Config.ConceptFamily == "SKILL_STACKER":
         if len(Operands) != 2 or Operators != ["Add", "Times"]:
             return False
