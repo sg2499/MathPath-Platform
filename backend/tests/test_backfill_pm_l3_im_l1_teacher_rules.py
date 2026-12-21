@@ -48,6 +48,8 @@ from app.services.competition_mock_generation_service import ListCompetitionMock
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "backfill_pm_l3_im_l1_teacher_rules.py"
 NOW = datetime(2026, 11, 20, 10, 0, tzinfo=timezone.utc)
 
+SUPERSEDED_DEC21 = pytest.mark.skip(reason="Superseded 21 Dec 2026: Skill Stacker/Concept Drill now follow the workbook shapes (Shailesh); this one-off backfill already ran on live and its IM/MM Skill Stacker rule no longer matches the generators. See tests/test_backfill_workbook_skill_drill_dec21.py.")
+
 
 @pytest.fixture()
 def bf():
@@ -229,6 +231,7 @@ def test_skill_stacker_rule(bf):
 # ---------------------------------------------------------------------------
 
 
+@SUPERSEDED_DEC21
 def test_unopened_mock_is_fixed_in_place(bf, db, SessionLocal):
     ImL1, _ = _levels(db)
     Exam, Ids = _mock(db, ImL1, "IM-L1 Unopened", _im_mock_rows())
@@ -253,6 +256,7 @@ def test_unopened_mock_is_fixed_in_place(bf, db, SessionLocal):
     assert db.get(CompetitionMockExam, Exam.id).status == "DRAFT"
 
 
+@SUPERSEDED_DEC21
 def test_shared_mock_gives_waiting_student_a_corrected_copy(bf, db, SessionLocal):
     ImL1, _ = _levels(db)
     Exam, Ids = _mock(db, ImL1, "Intermediate Level 1 Mock 3", _im_mock_rows())
@@ -339,6 +343,7 @@ def test_mock_with_attempt_in_progress_is_left_alone(bf, db, SessionLocal):
 # ---------------------------------------------------------------------------
 
 
+@SUPERSEDED_DEC21
 def test_unopened_assessment_is_fixed_in_place(bf, db, SessionLocal):
     ImL1, _ = _levels(db)
     _, Version, (Waiting,) = _assessment(db, ImL1, "IM-L1 Final Assessment set 1", [None])
@@ -355,6 +360,7 @@ def test_unopened_assessment_is_fixed_in_place(bf, db, SessionLocal):
     assert db.get(AssessmentAssignment, Waiting.id).assessment_version_id == Version.id
 
 
+@SUPERSEDED_DEC21
 def test_shared_assessment_gives_waiting_student_a_corrected_version(bf, db, SessionLocal):
     ImL1, _ = _levels(db)
     Blueprint, Version, (Done, Retry, Waiting) = _assessment(db, ImL1, "IM 1 set 2", ["CLEARED", "NEEDS_RE_ATTEMPT", None])
@@ -390,6 +396,7 @@ def test_finished_assessment_is_paused(bf, db, SessionLocal):
 # ---------------------------------------------------------------------------
 
 
+@SUPERSEDED_DEC21
 def test_dry_run_writes_nothing_and_second_run_has_nothing_to_do(bf, db, SessionLocal):
     ImL1, PmL3 = _levels(db)
     Exam, Ids = _mock(db, ImL1, "Intermediate Level 1 Mock 3", _im_mock_rows())

@@ -139,7 +139,8 @@ def _LessonConceptLabel(section: dict) -> str:
     if Concept == "SQUARES":
         return "Squares"
     if Concept == "SKILL_STACKER":
-        return "Skill Stacker"
+        # 21 Dec 2026: IM-L1/L2's Add x Times is the workbook's Concept Drill (Abacus).
+        return "Concept Drill" if section.get("skillStackerMethod") == "ABACUS" else "Skill Stacker"
     if Concept == "CONCEPT_DRILL":
         return "Concept Drill"
     if Concept == "BODMAS":

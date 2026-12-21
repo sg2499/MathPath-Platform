@@ -6,14 +6,12 @@ Studio, assessments and mock exams alike:
    sheet keeps 20), and the PM-L3 mock Section 4 is BODMAS only, as the
    assessment one already was. The Concept Drill FROM/LESS question stays.
 2. "IM1 - skill stacker visual sums should have max 3 digits, add 5 to 10
-   times max" (Shailesh: preferably 2 to 3 digits, never more; 5-10
-   everywhere). Every IM-L1 Skill Stacker -- practice sheets, mocks,
-   section-wise assessments -- adds a 2- or 3-digit number 5 to 10 times.
+   times max". Superseded 21 Dec 2026 (Shailesh: follow the workbooks; see
+   tests/test_workbook_skill_drill_dec21.py).
 """
 from __future__ import annotations
 
 import json
-import random
 import types
 from decimal import Decimal
 
@@ -23,18 +21,11 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.models import models
-from app.models.models import DPS, DPSSection, Lesson, Level, Module
-from app.question_engine.im.config import IMConfig
-from app.question_engine.im.curriculum_map import IM_CURRICULUM_MAP
-from app.question_engine.im.operands import GenerateSkillStacker
-from app.question_engine.im.validators import _ValidateSkillStacker
+from app.models.models import DPS, DPSSection, Lesson, Level
 from app.seed.preparatory_module_l3_config import DIVIDE, PM_L3_LESSONS, MULTIPLY, CONCEPT_DRILL_DIVIDE
-from app.seed.seed_intermediate_module import seed as seed_im
 from app.seed.seed_preparatory_module_l3 import seed as seed_pm_l3
 from app.services.assessment_engine_service import SectionWiseLevelConfig
-from app.services.competition_mock_generation_service import IM_COMPETITION_LEVEL_REGISTRY, _CollectImCompetitionSectionLockedQuestions
-from app.services.generation_service import build_im_config_from_dps, generate_pm_l3_preview
-from app.question_engine.im.generator import GenerateImQuestionSet
+from app.services.generation_service import generate_pm_l3_preview
 from app.services.pm_competition_mock_generation_service import (
     PM_COMPETITION_LEVEL_REGISTRY,
     CollectPmL3CompetitionSectionLockedQuestions,
@@ -133,106 +124,10 @@ def test_pm_l3_mocks_and_assessments_have_no_division(db):
     assert not [q for q in questions if "÷" in json.dumps(q, ensure_ascii=False)]
 
 
-# --- 2. IM-L1 Skill Stacker: a 2- or 3-digit number added 5 to 10 times ---------
-
-IM_L1_RULE = {"skillStackerLinear": True, "addDigits": (2, 3), "timesRange": (5, 10)}
-
-
-def _skill_config(flags: dict) -> IMConfig:
-    return IMConfig(
-        ModuleCode="IM", LevelCode="IM-L1", LessonNumber=1, DpsNumber=1, DpsTitle="Skill Stacker (Visual)",
-        LessonTitle="Lesson 1", QuestionCount=2, Seed="SS", ConceptFamily="SKILL_STACKER",
-        OperationFocus="SKILL_STACKER", DigitPattern="INTERMEDIATE_MODULE", Difficulty="INTERMEDIATE",
-        GeneratorConfig=dict(flags),
-    )
-
-
-def _check_question(add_value, times, answer):
-    add_value = Decimal(str(add_value))
-    assert add_value == add_value.to_integral_value()
-    assert 10 <= add_value <= 999, add_value
-    assert 5 <= int(times) <= 10, times
-    assert Decimal(str(answer)) == add_value * int(times)
-
-
-def test_every_im_l1_skill_stacker_sheet_uses_the_rule():
-    found = 0
-    for lesson_number, sheets in IM_CURRICULUM_MAP["IM-L1"].items():
-        for dps_number, sections in sheets.items():
-            for section in sections:
-                if section["conceptFamily"] != "SKILL_STACKER":
-                    continue
-                found += 1
-                assert {k: section.get(k) for k in IM_L1_RULE} == IM_L1_RULE, (lesson_number, dps_number)
-                assert "fixedTimes" not in section and "addRange" not in section
-    assert found == 9
-
-
-def test_generator_keeps_every_number_within_2_to_3_digits_and_5_to_10_times():
-    config = _skill_config(IM_L1_RULE)
-    rng = random.Random(7)
-    widths, times_seen = set(), set()
-    for number in range(2000):
-        operands, operators, answer, _meta = GenerateSkillStacker(config, rng, number)
-        assert operators == ["Add", "Times"]
-        _check_question(operands[0], operands[1], answer)
-        assert _ValidateSkillStacker(config, operands, operators, answer)
-        widths.add(len(str(int(Decimal(str(operands[0]))))))
-        times_seen.add(int(operands[1]))
-    assert widths == {2, 3}
-    assert times_seen == set(range(5, 11))
-
-
-@pytest.mark.parametrize("add_value,times", [(1000, 5), (9, 5), (12.5, 5), (250, 4), (250, 11)])
-def test_validator_rejects_anything_outside_the_rule(add_value, times):
-    config = _skill_config(IM_L1_RULE)
-    answer = Decimal(str(add_value)) * times
-    assert not _ValidateSkillStacker(config, [add_value, times], ["Add", "Times"], answer)
-
-
-def test_im_l1_practice_sheets_follow_the_rule(db):
-    seed_im(db)
-    db.commit()
-    level = db.query(Level).filter(Level.level_code == "IM-L1").one()
-    checked = 0
-    for lesson in db.query(Lesson).filter(Lesson.level_id == level.id).all():
-        for dps in db.query(DPS).filter(DPS.lesson_id == lesson.id).all():
-            sections = db.query(DPSSection).filter(DPSSection.dps_id == dps.id).all()
-            if not any(s.concept_family == "SKILL_STACKER" for s in sections):
-                continue
-            for seed in range(4):
-                questions = GenerateImQuestionSet(build_im_config_from_dps(db, dps, f"IM-L1-SS-{dps.id}-{seed}"))
-                for q in questions:
-                    if (q.get("metadata") or {}).get("concept_family") == "SKILL_STACKER" or q.get("display_type") == "SKILL_STACKER_TABLE":
-                        _check_question(q["operands"][0], q["operands"][1], q["correct_answer"])
-                        checked += 1
-    assert checked >= 9 * 4 * 2
-
-
-def test_im_l1_mocks_and_assessments_follow_the_rule(db):
-    seed_im(db)
-    db.commit()
-    level = db.query(Level).filter(Level.level_code == "IM-L1").one()
-    pool = IM_COMPETITION_LEVEL_REGISTRY["IM-L1"]["sectionConceptPools"]["IM_L1_SKILL_DRILL"]
-    skill = [entry for entry in pool if entry["conceptFamily"] == "SKILL_STACKER"]
-    assert len(skill) == 3 and all({k: e.get(k) for k in IM_L1_RULE} == IM_L1_RULE for e in skill)
-    assert SectionWiseLevelConfig("IM", level)["sectionConceptPools"]["IM_L1_SKILL_DRILL"] == pool
-    module = db.get(Module, level.module_id)
-    lessons = db.query(Lesson).filter(Lesson.level_id == level.id).all()
-    questions, _coverage = _CollectImCompetitionSectionLockedQuestions(module, level, lessons, 60, {"IM_L1_SKILL_DRILL": 60})
-    stacked = [q for q in questions if q.get("display_type") == "SKILL_STACKER_TABLE" or (q.get("metadata") or {}).get("concept_family") == "SKILL_STACKER"]
-    assert len(stacked) == 30
-    for q in stacked:
-        _check_question(q["operands"][0], q["operands"][1], q["correct_answer"])
-
-
-def test_other_im_levels_keep_their_skill_stacker():
-    l2 = [s for sheets in IM_CURRICULUM_MAP["IM-L2"].values() for sections in sheets.values() for s in sections if s["conceptFamily"] == "SKILL_STACKER"]
-    # 2026-12-18: IM-L2 now gives a 1-3 digit number (was 100,000-999,999).
-    assert l2 and all(s.get("fixedTimes") in (5, 6) and s.get("addDigits") == (1, 3) and not s.get("addRange") for s in l2)
-    l3 = [s for sheets in IM_CURRICULUM_MAP["IM-L3"].values() for sections in sheets.values() for s in sections if s["conceptFamily"] == "SKILL_STACKER"]
-    assert l3 and all(s.get("fixedTimes") == 10 for s in l3)
-
+# --- 2. IM-L1 Add x Times: superseded on 21 Dec 2026 ------------------------
+# Shailesh, 21 Dec: follow the workbooks. IM-L1 Add x Times is the workbook's
+# "Concept Drill (Abacus)" (5-digit numbers x 5/6), tested in
+# tests/test_workbook_skill_drill_dec21.py.
 
 # --- past reviews keep the section name the student saw -----------------------
 
