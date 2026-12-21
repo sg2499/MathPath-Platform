@@ -3592,6 +3592,18 @@ def ArchiveCompetitionMockExam(db: Session, *, MockExamId: str) -> dict[str, Any
     db.refresh(ExamRecord)
     return CompetitionMockExamPayload(db, ExamRecord, IncludeQuestions=False)
 
+def _CorrectedCopyReadyStatus(ExamRecord: CompetitionMockExam) -> str:
+    """Shailesh, 22 Dec 2026: a corrected copy made by a backfill (18 / 21
+    Dec) that no student holds yet shows "READY", not "DRAFT", so nobody
+    mistakes it for an unfinished paper. It is assignable exactly like any
+    DRAFT mock; only the label differs (the stored status stays DRAFT)."""
+    if ExamRecord.status == "DRAFT":
+        Config = _SafeJsonLoads(ExamRecord.generation_config_json, {})
+        if isinstance(Config, dict) and Config.get("correctedCopyNote"):
+            return "READY"
+    return ExamRecord.status
+
+
 def CompetitionMockExamPayload(db: Session, ExamRecord: CompetitionMockExam, IncludeQuestions: bool = False, EffectiveStatus: str | None = None) -> dict[str, Any]:
     ModuleRecord = db.get(Module, ExamRecord.module_id)
     LevelRecord = db.get(Level, ExamRecord.level_id)
@@ -3619,7 +3631,7 @@ def CompetitionMockExamPayload(db: Session, ExamRecord: CompetitionMockExam, Inc
         # would be permanently unreachable. ListCompetitionMockDrafts computes
         # this from real assignment rows and passes it through; every other
         # caller leaves it None and gets the raw DB column, unchanged.
-        "status": EffectiveStatus or ExamRecord.status,
+        "status": EffectiveStatus or _CorrectedCopyReadyStatus(ExamRecord),
         "instructions": ExamRecord.instructions,
         "syllabusCoverage": _SafeJsonLoads(ExamRecord.syllabus_coverage_json, {}),
         "generationConfig": _SafeJsonLoads(ExamRecord.generation_config_json, {}),

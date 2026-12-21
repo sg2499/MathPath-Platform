@@ -82,6 +82,7 @@ function FormatDuration(SecondsValue: number | null | undefined) {
 function StatusChip({ status }: { status: string }) {
   const StatusValue = String(status || "DRAFT").toUpperCase();
   // CLOSED (2026-12-02): closed to new assignments; students who have it keep it.
+  // READY (2026-12-22): a corrected copy nobody holds yet; assignable, shown green.
   const ChipClass = StatusValue === "ARCHIVED" || StatusValue === "CLOSED"
     ? "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
     : StatusValue === "DRAFT"
@@ -772,6 +773,7 @@ function AdminCompetitionMockStudioPageContent() {
                   <select value={ManageStatusFilter} onChange={(EventValue) => SetManageStatusFilter(EventValue.target.value)} className="math-input">
                     <option value="ALL">All Except Closed</option>
                     <option value="DRAFT">Draft</option>
+                    <option value="READY">Ready</option>
                     <option value="ASSIGNED">Assigned</option>
                     <option value="CLOSED">Closed</option>
                     <option value="ARCHIVED">Archived</option>
