@@ -2,9 +2,11 @@
 
 // 2026-12-25 (Shailesh): festivals and special days on the three dashboards.
 //
-//  * the day's cut scene opens once per person per day (the server remembers),
-//    after anything more urgent: a birthday card goes first, and an assessment
-//    that is on, or about to start, is never interrupted;
+//  * the cut scene opens once per person per festival (the server remembers).
+//    It normally plays straight after sign-in (app/login/_occasion); here it
+//    is for someone already signed in, and for a student whose birthday card
+//    went first. An assessment that is on, or about to start, is never
+//    interrupted;
 //  * for the rest of the day the header wears the day's lights, and the pill
 //    beside its label plays the scene again.
 //
@@ -15,29 +17,11 @@ import { Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getOccasionToday, markOccasionSeen, OCCASION_KEY, type OccasionToday } from "@/lib/api/occasions";
-import { IsOccasionKey, type OccasionKey } from "@/lib/occasions";
-import { OccasionOverlay, PrefetchOccasionScene } from "./OccasionOverlay";
+import { IsOccasionKey, OCCASIONS, type OccasionKey } from "@/lib/occasions";
+import { OccasionOverlay } from "./OccasionOverlay";
+import { JustPlayed, RememberHere, SavesData, SeenHere } from "./occasionMemory";
 import "./occasions.css";
 
-const SEEN_HERE = "mp_occasion_seen";
-
-function SeenHere(Item: OccasionToday) {
-  try {
-    return window.localStorage.getItem(SEEN_HERE) === `${Item.day}:${Item.key}:${Item.firstName}`;
-  } catch {
-    return false;
-  }
-}
-
-function RememberHere(Item: OccasionToday) {
-  try {
-    window.localStorage.setItem(SEEN_HERE, `${Item.day}:${Item.key}:${Item.firstName}`);
-  } catch {
-    // no storage: the server's note is enough
-  }
-}
-
-const SavesData = () => Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
 const SomethingElseIsOpen = () => Boolean(document.querySelector('[aria-modal="true"]'));
 
 export type DashboardOccasionState = {
@@ -50,16 +34,18 @@ export type DashboardOccasionState = {
 };
 
 /**
- * Ready: the dashboard has loaded and knows what else wants to open.
- * Hold: something matters more right now (an assessment); only the pill shows.
+ * Ready: the person is signed in. Wait: a birthday card may still be about to
+ * open. Hold: an assessment matters more right now; only the pill shows.
  */
-export function useDashboardOccasion({ Ready, Hold = false }: { Ready: boolean; Hold?: boolean }): DashboardOccasionState {
+export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = false }: { Ready: boolean; Wait?: boolean; Hold?: boolean }): DashboardOccasionState {
   const Client = useQueryClient();
   const Query = useQuery({ queryKey: OCCASION_KEY, queryFn: getOccasionToday, enabled: Ready, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: true, refetchInterval: 10 * 60_000 });
   const Item = Query.data ?? null;
   const Key = Item && IsOccasionKey(Item.key) ? Item.key : null;
   const [Open, SetOpen] = useState(false);
   const [PlayedNow, SetPlayedNow] = useState(false);
+  const Hold = HoldHere || Item?.hold === "assessment";
+  const Waiting = Wait && Item?.hold === "birthday";
   const Tried = useRef("");
   const HoldRef = useRef(Hold);
   HoldRef.current = Hold;
@@ -67,12 +53,12 @@ export function useDashboardOccasion({ Ready, Hold = false }: { Ready: boolean; 
   const WillPlay = Boolean(Item && Key && !Item.seen && !Hold);
 
   useEffect(() => {
-    if (!Ready || !Item || !Key || Item.seen || Hold) return;
+    if (!Ready || !Item || !Key || Item.seen || Hold || Waiting) return;
     const Mark = `${Item.day}:${Key}`;
-    if (Tried.current === Mark || SeenHere(Item) || SavesData()) return;
+    if (Tried.current === Mark || SeenHere(Item.key, Item.personId) || SavesData()) return;
     let Stopped = false;
     let Timer = 0;
-    // opens when its files are here, the tab is in view and nothing else is open
+    // opens at once, unless the tab is out of view or something else is open
     const Try = () => {
       if (Stopped || HoldRef.current) return;
       if (document.hidden) {
@@ -88,20 +74,18 @@ export function useDashboardOccasion({ Ready, Hold = false }: { Ready: boolean; 
       SetPlayedNow(true);
       SetOpen(true);
     };
-    void PrefetchOccasionScene(Key).then((Here) => {
-      if (Here && !Stopped) Timer = window.setTimeout(Try, 500);
-    });
+    Timer = window.setTimeout(Try, Item.hold === "birthday" ? 600 : 0);
     return () => {
       Stopped = true;
       window.clearTimeout(Timer);
       document.removeEventListener("visibilitychange", Try);
     };
-  }, [Ready, Item, Key, Hold]);
+  }, [Ready, Item, Key, Hold, Waiting]);
 
   const Close = useCallback(() => {
     SetOpen(false);
     if (!Item || !Key || Item.seen) return;
-    RememberHere(Item);
+    RememberHere(Item.key, Item.personId);
     Client.setQueryData<OccasionToday | null>(OCCASION_KEY, { ...Item, seen: true });
     markOccasionSeen(Key).catch(() => undefined); // this device remembers it either way
   }, [Client, Item, Key]);
@@ -113,7 +97,7 @@ export function useDashboardOccasion({ Ready, Hold = false }: { Ready: boolean; 
   return {
     Item,
     Key,
-    PosterAllowed: Query.isFetched && !Open && !PlayedNow && !(WillPlay && Item && !SeenHere(Item) && !SavesData()),
+    PosterAllowed: Query.isFetched && !JustPlayed() && !Open && !PlayedNow && !(WillPlay && Item && !SeenHere(Item.key, Item.personId) && !SavesData()),
     Replay,
     Overlay: Open && Item && Key ? <OccasionOverlay Occasion={Key} Wish={Item} OnDone={Close} /> : null,
   };
@@ -138,9 +122,12 @@ export function OccasionTrim({ Occasion }: { Occasion: OccasionKey | null }) {
  *  the label, the title under it and everything else keep the place they have on any other day. */
 export function OccasionPill({ State }: { State: DashboardOccasionState }) {
   if (!State.Key || !State.Item) return null;
+  const Look = OCCASIONS[State.Key];
+  const Words = State.Item.belated ? Look.Belated : State.Item.title;
   return (
-    <button type="button" className="mp-occ-pill" data-occasion={State.Key} onClick={State.Replay} aria-label={`${State.Item.title}. Play It Again`} title="Play It Again">
-      <span>{State.Item.title}</span>
+    <button type="button" className="mp-occ-pill" data-occasion={State.Key} onClick={State.Replay} aria-label={`${Words}. Play It Again`} title="Play It Again">
+      <span className={State.Item.belated ? "is-long" : undefined}>{Words}</span>
+      {State.Item.belated ? <span className="is-short">{Look.BelatedShort}</span> : null}
       <Play size={11} fill="currentColor" aria-hidden="true" />
     </button>
   );

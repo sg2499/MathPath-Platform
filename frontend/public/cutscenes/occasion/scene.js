@@ -29,7 +29,7 @@ for (const k of ["a", "b", "c", "glow"]) document.documentElement.style.setPrope
 // ---------------------------------------------------------------------------
 // the wish
 // ---------------------------------------------------------------------------
-const TEXT = { eyebrow: "MathPath Wishes You", title: document.title, name: "", line: "", button: "Continue" };
+const TEXT = { eyebrow: "MathPath Wishes You", title: document.title, name: "", line: "", button: "Continue", after: "" };
 function setText(next) {
   for (const k of Object.keys(TEXT)) if (typeof next?.[k] === "string") TEXT[k] = next[k].slice(0, 220);
   $("eyebrow").textContent = TEXT.eyebrow; $("title").firstChild.textContent = TEXT.title; $("name").textContent = TEXT.name; $("line").textContent = TEXT.line;
@@ -197,7 +197,9 @@ async function toFilm() {
 // the clock and the buttons
 // ---------------------------------------------------------------------------
 let now = 0, started = false, closed = false, cardSince = null, still = false;
-const finish = () => { if (closed) return; closed = true; Sound.fadeOut(); post("mathpath-occasion-done"); };
+// after: the words on the button while the next page opens behind (the sign-in
+// page); the snow goes on falling until it does
+const finish = () => { if (closed) return; closed = true; Sound.fadeOut(); if (TEXT.after) { $("continue").firstChild.textContent = TEXT.after; $("top").hidden = true; $("timer").style.width = "0"; } post("mathpath-occasion-done"); };
 const skip = () => { if (now < END) { now = END; Sound.seek(T.title); picture?.jump?.(END); } };
 $("skip").addEventListener("click", () => { if (now < T.title) skip(); else finish(); });
 $("continue").addEventListener("click", finish);
@@ -215,7 +217,7 @@ const startSignal = new Promise((ok) => {
     if (e.data.type === "mathpath-occasion-text") setText(e.data.text);
     if (e.data.type === "mathpath-occasion-start") { setText(e.data.text); ok(); }
   });
-  if (!embedded) ok(); else setTimeout(ok, 6000);
+  if (!embedded) ok();      // inside the app it waits, built and ready, until the app shows it
 });
 layout(); setText({}); cardAt(0);
 await Promise.race([document.fonts.load('80px "Great Vibes"').then(() => document.fonts.load('600 20px "Gabarito"')), new Promise((r) => setTimeout(r, 1500))]);
@@ -238,7 +240,7 @@ if (MANUAL) {
   // anything that breaks mid-scene closes it, rather than leaving a frozen picture
   const loop = (ms) => { try { frame(ms); } catch (e) { finish(); } };
   const frame = (ms) => {
-    if (closed) return;
+    if (closed && !TEXT.after) return;
     if (!started) { started = true; last = ms; Sound.begin(() => now); picture.play?.(); }
     // the picture is the clock: a slow frame slows the motion for a moment, it never skips part of the scene
     const raw = (ms - last) / 1000; last = ms;
@@ -247,7 +249,7 @@ if (MANUAL) {
     if (film !== undefined && !picture.el.ended && !picture.el.paused) now = Math.max(now, film); else now += Math.min(1 / 30, Math.max(0, raw));
     picture.draw(now); cardAt(now); Sound.follow(now);
     if (DEBUG && frames % 15 === 0) { dbg ??= Object.assign(document.body.appendChild(document.createElement("pre")), { style: "position:fixed;left:8px;bottom:8px;margin:0;padding:8px;font:12px monospace;color:#cfe;background:#000b" }); dbg.textContent = `${quality.name} [${TRIALS.join(", ")}] ${frames} frames, ${slow} slow, t ${now.toFixed(1)}`; }
-    if (now >= T.actions) {
+    if (now >= T.actions && !closed) {
       if (!focused) { focused = true; $("continue").focus({ preventScroll: true }); $("skip").textContent = "Close"; if (frames > 120 && slow > frames * 0.5) picture.lighter(); }
       cardSince ??= now; const k = clamp((now - cardSince) / AUTO_CLOSE); $("timer").style.width = `${k * 100}%`; if (k >= 1) return finish();
     }

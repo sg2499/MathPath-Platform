@@ -6,9 +6,14 @@ export type OccasionToday = {
   key: string;
   day: string;
   title: string;
+  /** The main day is over: the wishes look back at it. */
+  belated: boolean;
+  personId: string;
   firstName: string;
   line: string;
   seen: boolean;
+  /** Something that goes first for a student right now. */
+  hold: "birthday" | "assessment" | null;
 };
 
 export const OCCASION_KEY = ["occasion", "today"] as const;

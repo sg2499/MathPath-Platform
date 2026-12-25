@@ -17,7 +17,7 @@ const SignInDisplayFont = localFont({
 
 type LoginSearchParams = {
   role?: string | string[];
-  /** Tools: ?occasion=christmas shows that day's look on any day, ?occasion=none the usual page. */
+  /** Tools: ?occasion=christmas (or christmas-belated) shows that look on any day, ?occasion=none the usual page. */
   occasion?: string | string[];
 };
 
@@ -33,11 +33,12 @@ export default async function LoginPage({
 }) {
   const ResolvedSearchParams = searchParams ? await searchParams : null;
   const Asked = ResolvedSearchParams?.occasion;
-  const Occasion = IsOccasionKey(Asked) ? Asked : Asked === "none" ? null : OccasionToday();
+  const Tool = String(Asked ?? "").replace(/-belated$/, "");
+  const Occasion = IsOccasionKey(Tool) ? { key: Tool, belated: Tool !== Asked } : Asked === "none" ? null : OccasionToday();
 
   return (
     <div className={SignInDisplayFont.variable}>
-      <LoginClient InitialRole={GetRoleParam(ResolvedSearchParams)} Occasion={Occasion} />
+      <LoginClient InitialRole={GetRoleParam(ResolvedSearchParams)} Occasion={Occasion?.key ?? null} Belated={Occasion?.belated ?? false} />
     </div>
   );
 }

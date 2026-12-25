@@ -454,7 +454,8 @@ export default function StudentDashboardPage() {
   // nothing opens over an assessment that is on or about to start.
   const BirthdayQuery = useQuery({ queryKey: ["student-birthday"], queryFn: getStudentBirthday, staleTime: 5 * 60_000, retry: false, enabled: Boolean(Ready) });
   const Occasion = useDashboardOccasion({
-    Ready: Boolean(Ready) && !BirthdayQuery.isLoading && !AssessmentQuery.isLoading && !AssignmentQuery.isLoading,
+    Ready: Boolean(Ready),
+    Wait: BirthdayQuery.isLoading,
     Hold: assessmentNeedsFocusNow(Assessments),
   });
   const Badges = AchievementQuery.data ?? [];

@@ -14,17 +14,24 @@ export type OccasionLook = {
   Title: string;
   /** The scene page's version: bump it whenever a scene file changes. */
   SceneVersion: string;
-  Pill: string;
+  /** After the main day: the greeting where there is room, and where there is little. */
+  Belated: string;
+  BelatedShort: string;
 };
+
+/** What the sign-in page shows: which occasion, and whether its main day is over. */
+export type OccasionNow = { key: OccasionKey; belated: boolean };
 
 export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
-  christmas: { key: "christmas", Title: "Merry Christmas", SceneVersion: "20261225c", Pill: "Merry Christmas" },
+  christmas: { key: "christmas", Title: "Merry Christmas", SceneVersion: "20261225e", Belated: "Belated Merry Christmas", BelatedShort: "Belated Wishes" },
 };
 
-/** Fixed dates, month-day. */
-const FIXED_DAYS: Record<string, OccasionKey> = {
-  "12-25": "christmas",
-};
+/** From, last main day, to (month-day, all included). Christmas stays until the
+ *  29th, belated from the 26th; New Year takes over from the 30th (Shailesh,
+ *  25 Dec 2026). */
+const FIXED_DAYS: { from: string; main: string; to: string; key: OccasionKey }[] = [
+  { from: "12-25", main: "12-25", to: "12-29", key: "christmas" },
+];
 
 export function IsOccasionKey(Value: unknown): Value is OccasionKey {
   return typeof Value === "string" && Object.prototype.hasOwnProperty.call(OCCASIONS, Value);
@@ -34,6 +41,8 @@ export function IndiaDay(Now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(Now);
 }
 
-export function OccasionToday(Now: Date = new Date()): OccasionKey | null {
-  return FIXED_DAYS[IndiaDay(Now).slice(5)] ?? null;
+export function OccasionToday(Now: Date = new Date()): OccasionNow | null {
+  const Day = IndiaDay(Now).slice(5);
+  const Found = FIXED_DAYS.find((Each) => Each.from <= Day && Day <= Each.to);
+  return Found ? { key: Found.key, belated: Day > Found.main } : null;
 }

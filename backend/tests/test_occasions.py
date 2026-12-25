@@ -1,6 +1,6 @@
 """Festivals and special days (2026-12-25): the day is India's, each role gets
-its own wish, and the scene plays once per person per day."""
-from datetime import date, datetime, timezone
+its own wish, and the scene plays once per person for the whole festival."""
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
-from app.models import User
+from app.models import AssessmentAssignment, BirthdayGreeting, Student, User
 from app.models.occasions import OccasionView
 from app.services import birthday_service
 from app.services import occasion_service as O
@@ -37,15 +37,15 @@ def _user(db, Id):
     return db.get(User, Id)
 
 
-@pytest.mark.parametrize("Day,Key", [(date(2026, 12, 24), None), (XMAS, "christmas"), (date(2026, 12, 26), None), (date(2027, 12, 25), "christmas")])
+@pytest.mark.parametrize("Day,Key", [(date(2026, 12, 24), None), (XMAS, "christmas"), (date(2026, 12, 29), "christmas"), (date(2026, 12, 30), None), (date(2027, 12, 25), "christmas")])
 def test_the_calendar(Day, Key):
     Item = O.OccasionOn(Day)
     assert (Item.key if Item else None) == Key
 
 
 def test_the_day_is_indias(monkeypatch):
-    # 19:00 UTC on the 24th is already Christmas in India; 19:00 on the 25th is Boxing Day
-    for Hour, Expected in ((datetime(2026, 12, 24, 18, 29, tzinfo=timezone.utc), None), (datetime(2026, 12, 24, 18, 31, tzinfo=timezone.utc), "christmas"), (datetime(2026, 12, 25, 18, 31, tzinfo=timezone.utc), None)):
+    # late on the 24th in London is already Christmas in India; late on the 29th there is already the 30th here
+    for Hour, Expected in ((datetime(2026, 12, 24, 18, 29, tzinfo=timezone.utc), None), (datetime(2026, 12, 24, 18, 31, tzinfo=timezone.utc), "christmas"), (datetime(2026, 12, 29, 18, 29, tzinfo=timezone.utc), "christmas"), (datetime(2026, 12, 29, 18, 31, tzinfo=timezone.utc), None)):
         monkeypatch.setattr(birthday_service, "NowIndia", lambda Hour=Hour: Hour.astimezone(birthday_service.INDIA))
         Item = O.OccasionOn(O.Today())
         assert (Item.key if Item else None) == Expected
@@ -57,11 +57,11 @@ def test_every_role_gets_its_own_wish(db, monkeypatch):
     assert Got["student"]["title"] == "Merry Christmas" and Got["student"]["firstName"] == "Student" and Got["student"]["day"] == "2026-12-25"
     assert Got["admin"]["line"] == Got["super"]["line"]
     assert len({Got[Id]["line"] for Id in ("student", "teacher", "admin")}) == 3
-    _on(monkeypatch, date(2026, 12, 26))
+    _on(monkeypatch, date(2026, 12, 30))
     assert O.ForUser(db, _user(db, "student")) is None
 
 
-def test_seen_is_kept_per_person_per_day(db, monkeypatch):
+def test_seen_once_for_the_whole_festival(db, monkeypatch):
     _on(monkeypatch, XMAS)
     Student = _user(db, "student")
     assert O.ForUser(db, Student)["seen"] is False
@@ -69,12 +69,14 @@ def test_seen_is_kept_per_person_per_day(db, monkeypatch):
     assert db.query(OccasionView).count() == 1
     assert O.ForUser(db, Student)["seen"] is True
     assert O.ForUser(db, _user(db, "teacher"))["seen"] is False
+    _on(monkeypatch, date(2026, 12, 28))  # still Christmas: not again
+    assert O.ForUser(db, Student)["seen"] is True and O.MarkSeen(db, Student, "christmas") and db.query(OccasionView).count() == 1
     _on(monkeypatch, date(2027, 12, 25))
     assert O.ForUser(db, Student)["seen"] is False  # next year it plays again
 
 
 def test_only_todays_occasion_can_be_marked(db, monkeypatch):
-    _on(monkeypatch, date(2026, 12, 26))
+    _on(monkeypatch, date(2026, 12, 30))
     assert O.MarkSeen(db, _user(db, "student"), "christmas") is False
     _on(monkeypatch, XMAS)
     assert O.MarkSeen(db, _user(db, "student"), "new-year") is False
@@ -118,6 +120,76 @@ def test_the_sign_in_page_keeps_the_same_calendar():
     from pathlib import Path
 
     Source = (Path(__file__).resolve().parents[2] / "frontend" / "lib" / "occasions.ts").read_text(encoding="utf-8")
-    Block = Source[Source.index("FIXED_DAYS") : Source.index("};", Source.index("FIXED_DAYS"))]
-    Theirs = {(int(M), int(D)): Key for M, D, Key in re.findall(r'"(\d\d)-(\d\d)":\s*"([a-z-]+)"', Block)}
-    assert Theirs == {Day: Item.key for Day, Item in O.FIXED_DAYS.items()}
+    Day = lambda Text: tuple(int(Part) for Part in Text.split("-"))  # noqa: E731
+    Theirs = [(Day(From), Day(Main), Day(To), Key) for From, Main, To, Key in re.findall(r'\{ from: "([\d-]+)", main: "([\d-]+)", to: "([\d-]+)", key: "([a-z-]+)" \}', Source)]
+    assert Theirs == [(From, Main, To, Item.key) for From, Main, To, Item in O.FIXED_DAYS]
+
+
+@pytest.fixture()
+def learner(db):
+    db.add(Student(id="s1", user_id="student", student_code="MP-ST-9001", dob="2015-03-04"))
+    db.commit()
+    return db.get(Student, "s1")
+
+
+def _paper(db, **Fields):
+    db.add(AssessmentAssignment(id="a1", assessment_version_id="v", blueprint_id="b", student_id="s1", **Fields))
+    db.commit()
+
+
+@pytest.mark.parametrize("Minutes,Hold", [(14, "assessment"), (0, "assessment"), (-110, "assessment"), (20, None), (-130, None)])
+def test_an_assessment_about_to_start_goes_first(db, monkeypatch, learner, Minutes, Hold):
+    _on(monkeypatch, XMAS)
+    assert O.ForUser(db, _user(db, "student"))["hold"] is None
+    _paper(db, status="ASSIGNED", scheduled_start_at=datetime.now(timezone.utc) + timedelta(minutes=Minutes))
+    assert O.ForUser(db, _user(db, "student"))["hold"] == Hold
+
+
+@pytest.mark.parametrize("Status,Active,Hold", [("IN_PROGRESS", True, "assessment"), ("IN_PROGRESS", False, None), ("COMPLETED", True, None), ("ASSIGNED", True, None)])
+def test_an_assessment_being_written_goes_first(db, monkeypatch, learner, Status, Active, Hold):
+    _on(monkeypatch, XMAS)
+    _paper(db, status=Status, is_active=Active)
+    assert O.ForUser(db, _user(db, "student"))["hold"] == Hold
+    assert O.ForUser(db, _user(db, "teacher"))["hold"] is None
+
+
+def test_a_birthday_goes_first_until_its_card_is_closed(db, monkeypatch, learner):
+    _on(monkeypatch, XMAS)
+    learner.dob = "2015-12-25"
+    db.commit()
+    assert O.ForUser(db, _user(db, "student"))["hold"] == "birthday"
+    db.add(BirthdayGreeting(student_id="s1", year=2026, birthday_date=XMAS, rendered_text="x", dismissed_at=datetime.now(timezone.utc)))
+    db.commit()
+    assert O.ForUser(db, _user(db, "student"))["hold"] is None
+
+
+def test_after_the_day_the_wishes_are_belated(db, monkeypatch):
+    """Shailesh, 25 Dec: "after today the wishes must say that we hope you had
+    a great christmas"."""
+    _on(monkeypatch, XMAS)
+    Before = {Id: O.ForUser(db, _user(db, Id)) for Id in ("student", "teacher", "admin")}
+    assert not any(Wish["belated"] or "We hope" in Wish["line"] for Wish in Before.values())
+    for Day in range(26, 30):
+        _on(monkeypatch, date(2026, 12, Day))
+        for Id in Before:
+            Wish = O.ForUser(db, _user(db, Id))
+            assert Wish["belated"] is True and Wish["line"].startswith("We hope") and Wish["key"] == "christmas"
+
+
+def test_belated_begins_at_midnight_in_india(monkeypatch):
+    """18:30 UTC on the 25th is the 26th in India."""
+    from app.services import birthday_service
+
+    for Minute, Expected in ((29, False), (30, True)):
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 25, 18, Minute, tzinfo=timezone.utc).astimezone(tz)
+
+            @classmethod
+            def utcnow(cls):
+                return datetime(2026, 12, 25, 18, Minute)
+
+        monkeypatch.setattr(birthday_service, "datetime", Clock)
+        assert O.IsBelated(O.Today()) is Expected
