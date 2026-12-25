@@ -1,6 +1,7 @@
 "use client";
 
 import { DashboardAnnouncements } from "@/components/announcements/Announcements";
+import { OccasionPill, OccasionTrim, useDashboardOccasion } from "@/components/occasions/DashboardOccasion";
 import { AppShell } from "@/components/common/AppShell";
 import { currentWorkRows, isAwaitingApproval } from "@/components/common/DetailWorkspaceViews";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
@@ -77,6 +78,9 @@ export default function AdminDashboardPage() {
     return currentWorkRows(PracticeQuery.data as Record<string, any>[]).filter((Row) => Row.isActive !== false && isAwaitingApproval(Row)).length;
   }, [PracticeQuery.data]);
 
+  // 2026-12-25: today's festival or special day, if there is one
+  const Occasion = useDashboardOccasion({ Ready: Boolean(Ready) });
+
   if (!Ready) return null;
 
   // a figure, "…" while it loads, "—" if it could not load
@@ -87,14 +91,16 @@ export default function AdminDashboardPage() {
   return (
     <AppShell>
       <main className="math-dashboard-page math-dashboard-admin w-full space-y-5">
-        <section className="math-dashboard-hero math-dashboard-hero-admin math-dashboard-hero-clean">
+        <section className="math-dashboard-hero math-dashboard-hero-admin math-dashboard-hero-clean" data-occasion={Occasion.Key || undefined}>
           <div className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-blue-400/16 blur-3xl" />
+          <OccasionTrim Occasion={Occasion.Key} />
           <div className="pointer-events-none absolute bottom-0 left-1/3 h-36 w-36 rounded-full bg-violet-300/14 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 flex-1">
               <div className="math-block-header">
                 <Gauge size={14} />
                 Admin Workspace
+                <OccasionPill State={Occasion} />
               </div>
               <h1 className="mt-3 max-w-4xl text-3xl font-black tracking-[-0.035em] text-slate-950 dark:text-white sm:text-[2.35rem] lg:whitespace-nowrap">
                 MathPath Control Centre
@@ -129,6 +135,7 @@ export default function AdminDashboardPage() {
 
         {/* 2026-12-16: the current campaign poster (Admin › Announcements) */}
         <DashboardAnnouncements role="admin" enabled={Ready} />
+        {Occasion.Overlay}
 
         <section aria-labelledby="ad-today-title" className="math-card grid gap-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

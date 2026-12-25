@@ -1,0 +1,179 @@
+/* The sign-in page on a special day (2026-12-25). Used only when <main class="mp-si"> carries
+   data-occasion. Decoration only: the day's picture lies behind the top bar and the stage, lights
+   hang from the bar and snow falls. Every part of the page keeps its own place and size, so nothing
+   here sets a margin, a padding or a size on anything that is not the decoration itself. */
+
+@font-face {
+  font-family: "Great Vibes";
+  src: url("/cutscenes/occasion/fonts/great-vibes.woff2") format("woff2");
+  font-display: swap;
+}
+
+/* the picture spans the first two rows, so each part is told the row it already had */
+.mp-si[data-occasion] .mp-si-top { grid-row: 1; }
+.mp-si[data-occasion] .mp-si-stage { grid-row: 2; grid-column: 1; }
+.mp-si[data-occasion] .mp-si-sheet { grid-row: 2; grid-column: 2; z-index: 2; }
+.mp-si[data-occasion] .mp-si-foot { grid-row: 3; }
+
+.mp-si-occ {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+/* a holder of no size of its own: it takes the two rows without ever stretching them */
+.mp-si-occ,
+.mp-si-occ-air {
+  grid-row: 1 / 3;
+  grid-column: 1 / -1;
+  pointer-events: none;
+}
+
+.mp-si-occ {
+  overflow: hidden;
+  background: linear-gradient(180deg, #0b3a4c 0%, #0f1f55 32%, #13255e 58%, #4a5590 78%, #5b659c 100%);
+}
+
+.mp-si-occ-air {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+}
+
+.mp-si-occ img,
+.mp-si-occ canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mp-si-occ img {
+  object-fit: cover;
+  object-position: 0 50%;
+  user-select: none;
+}
+
+/* the words at the foot of the stage stay easy to read over the snow */
+.mp-si-occ::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 32%;
+  background: linear-gradient(180deg, transparent, rgba(8, 15, 48, 0.6) 46%, rgba(6, 12, 40, 0.84));
+}
+
+.mp-si[data-occasion] .mp-si-top {
+  z-index: 3;
+  background: linear-gradient(180deg, rgba(4, 12, 36, 0.42), rgba(4, 12, 36, 0));
+  background-clip: padding-box;
+  border-bottom-color: transparent;
+}
+
+.mp-si[data-occasion] .mp-si-theme {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(8, 18, 52, 0.55);
+  color: #ffffff;
+}
+
+/* the greeting, in the empty middle of the top bar */
+.mp-si-occ-title {
+  position: absolute;
+  grid-row: 1 / 2;
+  grid-column: 1 / -1;
+  align-self: center;
+  justify-self: center;
+  z-index: 6;
+  margin: 0;
+  padding: 0.24em 0.25em 0.14em;
+  pointer-events: none;
+  font-family: "Great Vibes", "Segoe Script", cursive;
+  font-size: clamp(44px, min(4.6vw, 8.6vh), 76px);
+  line-height: 1;
+  white-space: nowrap;
+  background: linear-gradient(100deg, #fffdf3 0%, #ffd98a 32%, #fffdf3 50%, #e2a745 74%, #ffe2a3 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 18px rgba(255, 200, 110, 0.35));
+  animation: mp-si-occ-sheen 9s ease-in-out infinite alternate;
+}
+
+@keyframes mp-si-occ-sheen {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+/* a string of lights along the foot of the top bar, behind the hero */
+.mp-si-occ-lights {
+  --bulb: 1;
+  position: absolute;
+  grid-row: 2 / 3;
+  grid-column: 1 / -1;
+  z-index: 3;
+  inset: -4px 0 auto;
+  height: calc(40px * var(--bulb));
+  pointer-events: none;
+}
+
+.mp-si-occ-lights i {
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2240%22 viewBox=%220 0 176 40%22%3E%3Cpolyline points=%220,3.00 8,5.25 16,7.28 24,9.11 32,10.71 40,12.10 48,13.28 56,14.25 64,15.00 72,15.53 80,15.85 88,15.96 96,15.85 104,15.53 112,15.00 120,14.25 128,13.28 136,12.10 144,10.71 152,9.11 160,7.28 168,5.25 176,3.00%22 fill=%22none%22 stroke=%22%23173527%22 stroke-width=%222.2%22/%3E%3Cg transform=%22translate(14.7 8.0) rotate(10.8)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ffb347%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(44.0 13.7) rotate(6.5)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ff4d3d%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(73.3 16.6) rotate(2.2)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ffd27a%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(102.7 16.6) rotate(-2.2)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%234fa3ff%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(132.0 13.7) rotate(-6.5)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ffb347%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(161.3 8.0) rotate(-10.8)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%2346d06a%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3C/svg%3E") 0 0 / calc(176px * var(--bulb)) calc(40px * var(--bulb)) repeat-x;
+}
+
+.mp-si-occ-lights i:nth-child(2) { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2240%22 viewBox=%220 0 176 40%22%3E%3Cdefs%3E%3CradialGradient id=%22g46d06a%22%3E%3Cstop offset=%220%22 stop-color=%22%2346d06a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%2346d06a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%2346d06a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22g4fa3ff%22%3E%3Cstop offset=%220%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%234fa3ff%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gff4d3d%22%3E%3Cstop offset=%220%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff4d3d%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffb347%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffb347%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffb347%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffb347%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffd27a%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffd27a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg transform=%22translate(14.7 8.0) rotate(10.8)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gffb347)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(73.3 16.6) rotate(2.2)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gffd27a)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(132.0 13.7) rotate(-6.5)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gffb347)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3C/svg%3E"); animation: mp-si-occ-glow 2.6s ease-in-out infinite alternate; }
+.mp-si-occ-lights i:nth-child(3) { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2240%22 viewBox=%220 0 176 40%22%3E%3Cdefs%3E%3CradialGradient id=%22g46d06a%22%3E%3Cstop offset=%220%22 stop-color=%22%2346d06a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%2346d06a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%2346d06a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22g4fa3ff%22%3E%3Cstop offset=%220%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%234fa3ff%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gff4d3d%22%3E%3Cstop offset=%220%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff4d3d%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffb347%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffb347%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffb347%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffb347%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffd27a%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffd27a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg transform=%22translate(44.0 13.7) rotate(6.5)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gff4d3d)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(102.7 16.6) rotate(-2.2)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23g4fa3ff)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(161.3 8.0) rotate(-10.8)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23g46d06a)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3C/svg%3E"); animation: mp-si-occ-glow 2.6s ease-in-out -2.6s infinite alternate; }
+
+@keyframes mp-si-occ-glow {
+  from { opacity: 0.22; }
+  to { opacity: 1; }
+}
+
+/* the stage lets the picture through; its words turn white */
+.mp-si[data-occasion] .mp-si-stage {
+  --si-ink: #ffffff;
+  --si-ink-soft: #dbe5fb;
+  --si-line: rgba(255, 255, 255, 0.24);
+  z-index: 4;
+  background: transparent;
+}
+
+.mp-si[data-occasion] .mp-si-headline,
+.mp-si[data-occasion] .mp-si-desc,
+.mp-si[data-occasion] .mp-si-readout { text-shadow: 0 1px 12px rgba(4, 9, 34, 0.75); }
+
+.mp-si[data-occasion] .mp-si-chal {
+  border-color: rgba(255, 214, 140, 0.75);
+  background: rgba(255, 200, 110, 0.18);
+  color: #ffffff;
+}
+
+.mp-si[data-occasion] .mp-si-chal:hover { background: rgba(255, 200, 110, 0.32); }
+
+@media (max-width: 899px) {
+  .mp-si[data-occasion] .mp-si-sheet { grid-row: 3; grid-column: 1; }
+  .mp-si[data-occasion] .mp-si-foot { grid-row: 4; }
+  .mp-si-occ-lights { --bulb: 0.62; }
+  .mp-si-occ::after { height: 56%; background: linear-gradient(180deg, transparent, rgba(8, 15, 48, 0.66) 48%, rgba(6, 12, 40, 0.86)); }
+  .mp-si-occ-title { font-size: clamp(30px, 6vw, 52px); }
+}
+
+/* phones: exactly the gap between the logo (ends at 121px) and the theme button (starts 106px from
+   the right edge), whatever the width; a screen too narrow for it goes without */
+@media (max-width: 599px) {
+  .mp-si-occ-title { font-size: min(calc((100vw - 239px) / 6.2), 40px); translate: 7.5px 0; }
+}
+
+@media (max-width: 339px) {
+  .mp-si-occ-title { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-si-occ-title,
+  .mp-si-occ-lights i { animation: none !important; }
+}
