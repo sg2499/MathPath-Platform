@@ -1619,7 +1619,9 @@ html.dark .se-rank-img,
 /* The dashboard medallion: a ring filling towards the next division, and
    now and then a slow light sweep across the metal (drawn through the
    medallion's own outline, so only the metal catches it). */
-.se-rank-ring { width: calc(100% + 18px); height: calc(100% + 18px); top: -9px; left: -9px; }
+/* max-width: globals.css caps every svg at 100%, which narrowed the ring and left the medal 9px to
+   its right. 10px wider than the medal leaves the same gap to the card's edge and to the rank's name */
+.se-rank-ring { width: calc(100% + 10px); max-width: none; height: calc(100% + 10px); top: -5px; left: -5px; }
 .se-rank-ring-track { stroke: rgb(120 113 108 / 0.18); }
 html.dark .se-rank-ring-track { stroke: rgb(255 255 255 / 0.1); }
 .se-rank-sweep {
