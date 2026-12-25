@@ -1,11 +1,12 @@
 // What this device remembers about the day's scene, beside the server's own
 // record: who saw it here last (an id, never a name), and whether it has only
 // just played.
+import { IndiaDay } from "@/lib/occasions";
 
 const SEEN_HERE = "mp_occasion_seen";
 const JUST_PLAYED = "mp_occasion_played";
 
-const Mark = (Key: string, PersonId: string) => `${Key}:${new Date().getFullYear()}:${PersonId}`;
+const Mark = (Key: string, PersonId: string) => `${Key}:${IndiaDay().slice(0, 4)}:${PersonId}`;
 
 export function SeenHere(Key: string, PersonId: string) {
   try {

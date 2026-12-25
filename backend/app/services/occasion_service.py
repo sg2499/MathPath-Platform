@@ -1,11 +1,12 @@
 """Festivals and special days (2026-12-25, Shailesh): which one it is today in
 India, the wish for the person asking, and whether they have seen it.
 
-Christmas is the first. The look of each occasion (its cut scene, its
+The look of each occasion (its cut scene, its
 greeting) lives in the frontend: lib/occasions.ts, which also carries the same
 dates for the sign-in page."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -40,11 +41,41 @@ CHRISTMAS = Occasion(
     },
 )
 
-# From, last main day, to (month, day; all included). After the main day the
-# wishes are belated. Shailesh, 25 Dec: Christmas stays until the 29th, belated
-# from the 26th, and the New Year look takes over from the 30th.
-MonthDay = tuple[int, int]
-FIXED_DAYS: tuple[tuple[MonthDay, MonthDay, MonthDay, Occasion], ...] = (((12, 25), (12, 25), (12, 29), CHRISTMAS),)
+NEW_YEAR = Occasion(
+    key="new-year",
+    title="Happy New Year",
+    wishes={
+        "STUDENT": "{year} is a fresh page. Fill it with brave tries and big smiles.",
+        "TEACHER": "Thank you for every child you moved forward this year. Wishing you and your family a bright {year}.",
+        "ADMIN": "Here's to a year of growth for every learner at MathPath. Wishing you a bright and happy {year}.",
+    },
+    belated={},
+)
+
+
+@dataclass(frozen=True)
+class Slot:
+    """When an occasion is on the platform. before: the days that lead up to it
+    (the look grows, no cut scene yet). after: the days its wishes are belated."""
+
+    main: tuple[int, int]  # month, day
+    days: int
+    before: int
+    after: int
+    item: Occasion
+
+
+# Shailesh, 25 and 26 Dec: Christmas stays until the 29th, belated from the
+# 26th; the New Year look takes over from the 30th and stays until 7 January. The same dates are in
+# frontend/lib/occasions.ts for the sign-in page; a test keeps them equal.
+CALENDAR: tuple[Slot, ...] = (
+    Slot((12, 25), 1, 0, 4, CHRISTMAS),
+    Slot((1, 1), 7, 2, 0, NEW_YEAR),
+)
+
+# One file on the server turns every occasion off at once, on the sign-in pages
+# too, without a release or a restart; deleting it brings them back.
+OFF_FILE = os.environ.get("OCCASIONS_OFF_FILE", "/home/ubuntu/occasions-off")
 
 FINISHED_ASSESSMENT = ("COMPLETED", "CLEARED", "NEEDS_RE_ATTEMPT", "REATTEMPT_AVAILABLE")
 
@@ -53,20 +84,32 @@ def Today() -> date:
     return birthday_service.TodayIndia()
 
 
-def _Spell(Day: date) -> tuple[Occasion, date, date] | None:
-    for From, _Main, To, Item in FIXED_DAYS:
-        if From <= (Day.month, Day.day) <= To:
-            return Item, date(Day.year, *From), date(Day.year, *To)
+@dataclass(frozen=True)
+class Spell:
+    """One occasion on one day: the dates it runs, and where in it the day is."""
+
+    item: Occasion
+    start: date
+    main: date
+    end: date
+    phase: str  # "soon", "day" or "belated"
+    to_go: int  # days until the main day, 0 from then on
+
+
+def SpellOn(Day: date) -> Spell | None:
+    for Each in CALENDAR:
+        for Year in (Day.year, Day.year + 1, Day.year - 1):  # the days before 1 January are in the old year
+            Main = date(Year, *Each.main)
+            Last = Main + timedelta(days=Each.days - 1)
+            Start, End = Main - timedelta(days=Each.before), Last + timedelta(days=Each.after)
+            if Start <= Day <= End:
+                Phase = "soon" if Day < Main else "day" if Day <= Last else "belated"
+                return Spell(Each.item, Start, Main, End, Phase, max(0, (Main - Day).days))
     return None
 
 
-def OccasionOn(Day: date) -> Occasion | None:
-    Found = _Spell(Day)
-    return Found[0] if Found else None
-
-
-def IsBelated(Day: date) -> bool:
-    return any(From <= (Day.month, Day.day) <= To and (Day.month, Day.day) > Main for From, Main, To, _Item in FIXED_DAYS)
+def SwitchedOff() -> bool:
+    return os.path.exists(OFF_FILE)
 
 
 def _Audience(UserRow: User) -> str:
@@ -108,35 +151,39 @@ def _Hold(Db: Session, UserRow: User) -> str | None:
 
 def ForUser(Db: Session, UserRow: User) -> dict | None:
     Day = Today()
-    Found = _Spell(Day)
+    Found = None if SwitchedOff() else SpellOn(Day)
     if Found is None:
         return None
-    Item, From, To = Found
+    Item = Found.item
     Audience = _Audience(UserRow)
-    Belated = IsBelated(Day)
-    Line = (Item.belated if Belated else Item.wishes).get(Audience)
-    if Line is None:
+    if Audience not in Item.wishes:
         return None
+    Soon = Found.phase == "soon"
+    Line = "" if Soon else (Item.belated if Found.phase == "belated" else Item.wishes)[Audience]
     return {
         "key": Item.key,
         "day": Day.isoformat(),
         "title": Item.title,
-        "belated": Belated,
+        "phase": Found.phase,
+        "toGo": Found.to_go,
+        "year": Found.main.year,
+        "belated": Found.phase == "belated",
         "personId": str(UserRow.id),
         "firstName": birthday_service.FirstName(UserRow.full_name),
-        "line": Line,
-        "seen": _View(Db, UserRow, Item.key, From, To) is not None,
-        "hold": _Hold(Db, UserRow) if Audience == "STUDENT" else None,
+        "line": Line.replace("{year}", str(Found.main.year)),
+        # the scene is kept for the day itself: before it there is nothing to play
+        "seen": Soon or _View(Db, UserRow, Item.key, Found.main, Found.end) is not None,
+        "hold": _Hold(Db, UserRow) if Audience == "STUDENT" and not Soon else None,
     }
 
 
 def MarkSeen(Db: Session, UserRow: User, Key: str) -> bool:
     """True when it is (now) seen; False when that is not today's occasion."""
     Day = Today()
-    Found = _Spell(Day)
-    if Found is None or Found[0].key != Key:
+    Found = SpellOn(Day)
+    if Found is None or Found.item.key != Key or Found.phase == "soon":
         return False
-    if _View(Db, UserRow, Key, *Found[1:]) is None:
+    if _View(Db, UserRow, Key, Found.main, Found.end) is None:
         Db.add(OccasionView(user_id=UserRow.id, occasion_key=Key, day=Day))
         try:
             Db.commit()

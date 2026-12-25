@@ -24,7 +24,7 @@ const MUSIC = MANUAL ? null : fetch(new URL(`./audio/${SCENE}.mp3${V}`, import.m
 
 const world = await import(`./${SCENE}.js${V}`);
 const T = world.T, END = T.actions + 0.7;
-for (const k of ["a", "b", "c", "glow"]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
+for (const k of ["a", "b", "c", "glow", "shade"]) if (world.LOOK[k]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
 
 // ---------------------------------------------------------------------------
 // the wish

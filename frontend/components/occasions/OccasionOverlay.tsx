@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { OCCASIONS, type OccasionKey } from "@/lib/occasions";
+import { OCCASIONS, OccasionArt, type OccasionKey } from "@/lib/occasions";
 import "./occasions.css";
 
 const LOAD_TIMEOUT_MS = 16000;
@@ -76,6 +76,7 @@ export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDon
   const ShowRef = useRef(Show);
   ShowRef.current = Show;
   const Look = OCCASIONS[Occasion];
+  const TheDay = { key: Occasion, phase: "day", toGo: 0 } as const;
 
   const Done = useCallback(() => {
     if (DoneRef.current || !ShowRef.current) return;
@@ -190,8 +191,8 @@ export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDon
       ) : Show && Wish ? (
         <div className="mp-occ-still">
           <picture>
-            <source media="(max-aspect-ratio: 19/20)" srcSet={`/occasions/${Occasion}/login-tall.webp`} />
-            <img src={`/occasions/${Occasion}/login-wide.webp`} alt="" />
+            <source media="(max-aspect-ratio: 19/20)" srcSet={OccasionArt(TheDay, "login-tall.webp")} />
+            <img src={OccasionArt(TheDay, "login-wide.webp")} alt="" />
           </picture>
           <div className="mp-occ-still-card">
             <p className="mp-occ-still-eyebrow">{Eyebrow(Wish)}</p>

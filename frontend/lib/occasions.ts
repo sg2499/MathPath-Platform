@@ -6,31 +6,59 @@
 // person has seen it); the sign-in page works it out here, so it never waits
 // on a request. The server's calendar is app/services/occasion_service.py.
 
-export type OccasionKey = "christmas";
+export type OccasionKey = "christmas" | "new-year";
+
+/** soon: the days that lead up to it. day: the day itself. belated: the days after. */
+export type OccasionPhase = "soon" | "day" | "belated";
+
+/** Where in an occasion today is. */
+export type OccasionNow = { key: OccasionKey; phase: OccasionPhase; toGo: number; year: number };
+
+/** The greeting where there is room, and where there is little. */
+type Words = { long: string; short: string };
 
 export type OccasionLook = {
   key: OccasionKey;
-  /** The greeting, as it is written on screen. */
+  /** The greeting on the day, as it is written on screen. */
   Title: string;
   /** The scene page's version: bump it whenever a scene file changes. */
   SceneVersion: string;
-  /** After the main day: the greeting where there is room, and where there is little. */
-  Belated: string;
-  BelatedShort: string;
+  /** Other words for the day itself where there is little room. */
+  Day?: (Now: { year: number }) => Words;
+  Soon?: (Now: { toGo: number; year: number }) => Words;
+  Belated?: Words;
+  /** The folder of the pictures for that day; "" when every day has the same ones. */
+  Stage?: (Now: { phase: OccasionPhase; toGo: number }) => string;
+  /** The header's picture has something in it that needs room: there is a plain one for narrower
+   *  windows and one of its own for the student (otherwise the wide one is turned round). */
+  RoomyHeader?: boolean;
 };
-
-/** What the sign-in page shows: which occasion, and whether its main day is over. */
-export type OccasionNow = { key: OccasionKey; belated: boolean };
 
 export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
-  christmas: { key: "christmas", Title: "Merry Christmas", SceneVersion: "20261225e", Belated: "Belated Merry Christmas", BelatedShort: "Belated Wishes" },
+  christmas: {
+    key: "christmas",
+    Title: "Merry Christmas",
+    SceneVersion: "20261225f",
+    Belated: { long: "Belated Merry Christmas", short: "Belated Wishes" },
+  },
+  "new-year": {
+    key: "new-year",
+    Title: "Happy New Year",
+    SceneVersion: "20261230a",
+    Day: ({ year }) => ({ long: "Happy New Year", short: `Happy ${year}` }),
+    Soon: ({ toGo, year }) => (toGo <= 1 ? { long: "New Year's Eve", short: "New Year's Eve" } : { long: `${toGo} Days To ${year}`, short: `${toGo} Days To ${year}` }),
+    Stage: ({ phase, toGo }) => (phase !== "soon" ? "day" : toGo > 1 ? "dusk" : "eve"),
+    RoomyHeader: true,
+  },
 };
 
-/** From, last main day, to (month-day, all included). Christmas stays until the
- *  29th, belated from the 26th; New Year takes over from the 30th (Shailesh,
- *  25 Dec 2026). */
-const FIXED_DAYS: { from: string; main: string; to: string; key: OccasionKey }[] = [
-  { from: "12-25", main: "12-25", to: "12-29", key: "christmas" },
+/** main: the first day itself. days: how many. before: the days that lead up to
+ *  it. after: the days the wishes are belated. Christmas stays until the 29th;
+ *  New Year takes over from the 30th and stays until 7 January (Shailesh, 25
+ *  and 26 Dec 2026). */
+const CALENDAR: { key: OccasionKey; main: string; days: number; before: number; after: number }[] = [
+  { key: "christmas", main: "12-25", days: 1, before: 0, after: 4 },
+  { key: "new-year", main: "01-01", days: 7, before: 2, after: 0 },
 ];
 
 export function IsOccasionKey(Value: unknown): Value is OccasionKey {
@@ -42,7 +70,39 @@ export function IndiaDay(Now: Date = new Date()): string {
 }
 
 export function OccasionToday(Now: Date = new Date()): OccasionNow | null {
-  const Day = IndiaDay(Now).slice(5);
-  const Found = FIXED_DAYS.find((Each) => Each.from <= Day && Day <= Each.to);
-  return Found ? { key: Found.key, belated: Day > Found.main } : null;
+  const Today = Date.parse(`${IndiaDay(Now)}T00:00:00Z`) / 86_400_000;
+  const Year = new Date(Today * 86_400_000).getUTCFullYear();
+  for (const Each of CALENDAR) {
+    // the days before 1 January are in the old year
+    for (const Of of [Year, Year + 1, Year - 1]) {
+      const Main = Date.parse(`${Of}-${Each.main}T00:00:00Z`) / 86_400_000;
+      const Last = Main + Each.days - 1;
+      if (Today < Main - Each.before || Today > Last + Each.after) continue;
+      return { key: Each.key, phase: Today < Main ? "soon" : Today <= Last ? "day" : "belated", toGo: Math.max(0, Main - Today), year: Of };
+    }
+  }
+  return null;
+}
+
+/** ?occasion=new-year, new-year-soon-2 or christmas-belated: any day's look, on any day (tools and previews). */
+export function OccasionFromTool(Asked: string): OccasionNow | null {
+  const Found = /^(.+?)(?:-(belated)|-soon-(\d))?$/.exec(Asked);
+  if (!Found || !IsOccasionKey(Found[1])) return null;
+  const Look = OCCASIONS[Found[1]];
+  if ((Found[2] && !Look.Belated) || (Found[3] && !Look.Soon)) return null;
+  const [Year, Month] = IndiaDay().split("-").map(Number);
+  return { key: Found[1], phase: Found[2] ? "belated" : Found[3] ? "soon" : "day", toGo: Number(Found[3] ?? 0), year: Found[1] === "new-year" && Month >= 10 ? Year + 1 : Year };
+}
+
+/** What to write for that day. */
+export function OccasionWords(Now: OccasionNow): Words {
+  const Look = OCCASIONS[Now.key];
+  const Own = Now.phase === "soon" ? Look.Soon?.(Now) : Now.phase === "belated" ? Look.Belated : Look.Day?.(Now);
+  return Own ?? { long: Look.Title, short: Look.Title };
+}
+
+/** The address of one of that day's pictures. */
+export function OccasionArt(Now: Pick<OccasionNow, "key" | "phase" | "toGo">, File: string) {
+  const Stage = OCCASIONS[Now.key].Stage?.(Now);
+  return `/occasions/${Now.key}/${Stage ? `${Stage}/` : ""}${File}`;
 }
