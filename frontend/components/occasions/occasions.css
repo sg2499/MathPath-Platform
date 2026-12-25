@@ -15,10 +15,23 @@ html[data-occasion-scene="open"] body > *:not(.mp-occ-scene) { visibility: hidde
   z-index: 999999;
   background: radial-gradient(120% 90% at 50% 100%, #1c2c66 0%, #0a1536 45%, #040916 100%);
   outline: none;
-  animation: mp-occ-in 420ms ease-out both;
+  animation: mp-occ-in 220ms ease-out both;
 }
+/* being built, out of sight: the page under it works as if it were not there */
+.mp-occ-scene.is-waiting { opacity: 0; z-index: -1; pointer-events: none; animation: none; }
+.mp-occ-opening { position: absolute; inset: 0; overflow: hidden; }
+.mp-occ-opening img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* it is already snowing while the scene gets ready */
+.mp-occ-opening i {
+  position: absolute;
+  inset: -640px 0 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22640%22 height=%22640%22 fill=%22%23f0f6ff%22%3E%3Ccircle cx=%22290%22 cy=%22358%22 r=%222.1%22 opacity=%220.9%22/%3E%3Ccircle cx=%22122%22 cy=%22327%22 r=%223.4%22 opacity=%220.6%22/%3E%3Ccircle cx=%2265%22 cy=%22197%22 r=%221.2%22 opacity=%220.45%22/%3E%3Ccircle cx=%22380%22 cy=%22255%22 r=%222.1%22 opacity=%220.6%22/%3E%3Ccircle cx=%22397%22 cy=%22528%22 r=%221.2%22 opacity=%220.45%22/%3E%3Ccircle cx=%2228%22 cy=%22558%22 r=%222.7%22 opacity=%220.45%22/%3E%3Ccircle cx=%22495%22 cy=%22211%22 r=%222.7%22 opacity=%220.6%22/%3E%3Ccircle cx=%22332%22 cy=%22408%22 r=%222.1%22 opacity=%220.45%22/%3E%3Ccircle cx=%22181%22 cy=%22633%22 r=%221.2%22 opacity=%220.75%22/%3E%3Ccircle cx=%22204%22 cy=%22150%22 r=%221.7%22 opacity=%220.45%22/%3E%3Ccircle cx=%2250%22 cy=%22487%22 r=%222.1%22 opacity=%220.45%22/%3E%3Ccircle cx=%22608%22 cy=%22538%22 r=%221.2%22 opacity=%220.6%22/%3E%3Ccircle cx=%22138%22 cy=%22578%22 r=%222.1%22 opacity=%220.9%22/%3E%3Ccircle cx=%22622%22 cy=%22256%22 r=%221.2%22 opacity=%220.6%22/%3E%3Ccircle cx=%2269%22 cy=%2244%22 r=%222.1%22 opacity=%220.6%22/%3E%3Ccircle cx=%22434%22 cy=%22124%22 r=%222.7%22 opacity=%220.6%22/%3E%3Ccircle cx=%22269%22 cy=%22247%22 r=%222.1%22 opacity=%220.9%22/%3E%3Ccircle cx=%22628%22 cy=%226%22 r=%222.7%22 opacity=%220.75%22/%3E%3Ccircle cx=%22384%22 cy=%22368%22 r=%221.2%22 opacity=%220.6%22/%3E%3Ccircle cx=%22140%22 cy=%22168%22 r=%222.7%22 opacity=%220.75%22/%3E%3Ccircle cx=%22406%22 cy=%2216%22 r=%221.7%22 opacity=%220.75%22/%3E%3Ccircle cx=%22149%22 cy=%22389%22 r=%223.4%22 opacity=%220.6%22/%3E%3Ccircle cx=%22250%22 cy=%22309%22 r=%221.2%22 opacity=%220.9%22/%3E%3Ccircle cx=%22328%22 cy=%22166%22 r=%223.4%22 opacity=%220.9%22/%3E%3Ccircle cx=%22116%22 cy=%22458%22 r=%221.2%22 opacity=%220.6%22/%3E%3Ccircle cx=%22541%22 cy=%22392%22 r=%221.7%22 opacity=%220.6%22/%3E%3Ccircle cx=%22582%22 cy=%22134%22 r=%221.2%22 opacity=%220.45%22/%3E%3Ccircle cx=%22175%22 cy=%22286%22 r=%221.2%22 opacity=%220.45%22/%3E%3Ccircle cx=%22117%22 cy=%22238%22 r=%222.7%22 opacity=%220.6%22/%3E%3Ccircle cx=%22466%22 cy=%22334%22 r=%221.4%22 opacity=%220.45%22/%3E%3Ccircle cx=%2227%22 cy=%22382%22 r=%221.2%22 opacity=%220.9%22/%3E%3Ccircle cx=%2259%22 cy=%22303%22 r=%221.2%22 opacity=%220.9%22/%3E%3Ccircle cx=%22320%22 cy=%2215%22 r=%223.4%22 opacity=%220.9%22/%3E%3Ccircle cx=%22244%22 cy=%2214%22 r=%221.2%22 opacity=%220.45%22/%3E%3C/svg%3E") 0 0 / 640px 640px;
+  animation: mp-occ-opening-fall 15s linear infinite;
+}
+.mp-occ-opening i:nth-of-type(2) { inset: -430px 0 0; background-position: 190px 120px; background-size: 430px 430px; opacity: 0.6; --fall: 430px; animation-duration: 15s; }
+@keyframes mp-occ-opening-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--fall, 640px), 0); } }
 @keyframes mp-occ-in { from { opacity: 0; } to { opacity: 1; } }
-.mp-occ-scene iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; transition: opacity 500ms ease; }
+.mp-occ-scene iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; transition: opacity 350ms ease; }
 .mp-occ-skip {
   position: absolute;
   top: calc(16px + env(safe-area-inset-top, 0px));
@@ -36,6 +49,7 @@ html[data-occasion-scene="open"] body > *:not(.mp-occ-scene) { visibility: hidde
 .mp-occ-still::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 20%, rgba(4, 9, 30, 0.72) 62%); }
 .mp-occ-still-card { position: absolute; z-index: 1; right: 5vw; top: 0; bottom: 0; width: min(52vw, 760px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; color: #fff; }
 .mp-occ-still-title { font-family: "Great Vibes", cursive; font-size: clamp(52px, 7vw, 120px); line-height: 1.15; color: #ffdf9e; white-space: nowrap; }
+.mp-occ-still-eyebrow { margin: 0; font-size: 16px; font-weight: 700; color: #ffe2a3; }
 .mp-occ-still-name { margin-top: 8px; font-size: clamp(22px, 2.2vw, 36px); font-weight: 700; }
 .mp-occ-still-line { margin-top: 10px; max-width: 32em; font-size: clamp(15px, 1.3vw, 21px); line-height: 1.45; color: #e8eefc; }
 .mp-occ-still-card button { margin-top: 26px; padding: 13px 32px; border-radius: 999px; background: linear-gradient(180deg, #fffdf3, #ffd98a 62%, #f3b54c); color: #3a1a04; font-weight: 700; }
@@ -75,6 +89,9 @@ html[data-occasion-scene="open"] body > *:not(.mp-occ-scene) { visibility: hidde
 .mp-occ-pill span { font-family: "Great Vibes", cursive; font-size: 21px; line-height: 1; padding-top: 3px; }
 html body .mp-occ-pill svg { width: 11px; height: 11px; flex: none; filter: none; }
 .mp-occ-pill:hover { transform: translateY(-1px); box-shadow: 0 12px 24px -10px rgba(10, 26, 80, 0.85), 0 0 0 3px rgba(255, 207, 122, 0.22); }
+.mp-occ-pill .is-long, .mp-occ-pill .is-short { word-spacing: 0.16em; }
+.mp-occ-pill .is-short { display: none; }
+@media (max-width: 1100px) { .mp-occ-pill .is-long { display: none; } .mp-occ-pill .is-short { display: inline; } }
 .mp-occ-pill:focus-visible { outline: 3px solid #ffcf7a; outline-offset: 2px; }
 
 .mp-occ-trim { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
@@ -111,7 +128,7 @@ html body .mp-occ-pill svg { width: 11px; height: 11px; flex: none; filter: none
 }
 @media (max-width: 345px) {
   .mp-occ-pill { width: 30px; padding: 0; justify-content: center; }
-  .mp-occ-pill span { display: none; }
+  .mp-occ-pill span, .mp-occ-pill .is-short { display: none; }
   html body .mp-occ-pill svg { display: block; }
 }
 /* the dark theme's cards are see-through: a deeper night keeps their words as clear as ever */
@@ -140,6 +157,6 @@ html body .math-dashboard-hero[data-occasion] h1 + p:not(.se-level-badge) { colo
 @keyframes mp-occ-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(14px, 240px, 0); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mp-occ-trim, .mp-occ-scene, .mp-occ-string i, .mp-occ-snow i { animation: none !important; }
+  .mp-occ-trim, .mp-occ-scene, .mp-occ-string i, .mp-occ-snow i, .mp-occ-opening i { animation: none !important; }
 }
 @media print { .mp-occ-trim, .mp-occ-pill { display: none !important; } }

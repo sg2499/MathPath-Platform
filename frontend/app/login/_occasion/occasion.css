@@ -103,6 +103,19 @@
   animation: mp-si-occ-sheen 9s ease-in-out infinite alternate;
 }
 
+.mp-si-occ-title.is-belated { word-spacing: 0.16em; }
+.mp-si-occ-title .is-short { display: none; }
+/* on a tall, narrow window the moon comes in towards the middle: the shorter words keep clear of it */
+@media (min-width: 900px) and (max-aspect-ratio: 3/2) {
+  .mp-si-occ-title .is-long { display: none; }
+  .mp-si-occ-title .is-short { display: inline; }
+}
+/* nearer to square the moon reaches the words, so they start just after it (its right edge is at 42%
+   of the picture's height), stopping short of the theme button */
+@media (min-width: 900px) and (max-aspect-ratio: 11/10) and (max-height: 1250px) {
+  .mp-si-occ-title { translate: clamp(0px, calc((100vh - 70px) * 0.419 + 152px - 50vw), calc(50vw - 275px)) 0; }
+}
+
 @keyframes mp-si-occ-sheen {
   from { background-position: 100% 0; }
   to { background-position: 0 0; }
@@ -167,6 +180,8 @@
    the right edge), whatever the width; a screen too narrow for it goes without */
 @media (max-width: 599px) {
   .mp-si-occ-title { font-size: min(calc((100vw - 239px) / 6.2), 40px); translate: 7.5px 0; }
+  .mp-si-occ-title .is-long { display: none; }
+  .mp-si-occ-title .is-short { display: inline; }
 }
 
 @media (max-width: 339px) {

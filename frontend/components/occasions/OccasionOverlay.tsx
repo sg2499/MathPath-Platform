@@ -11,9 +11,9 @@ import { OCCASIONS, type OccasionKey } from "@/lib/occasions";
 import "./occasions.css";
 
 const LOAD_TIMEOUT_MS = 16000;
-const FADE_MS = 550;
+const FADE_MS = 450;
 
-export type OccasionWish = { title: string; firstName: string; line: string };
+export type OccasionWish = { title: string; firstName: string; line: string; belated?: boolean };
 
 /** Everything the scene loads, fetched while the dashboard is still in use. */
 function SceneFiles(Key: OccasionKey) {
@@ -46,17 +46,39 @@ export function PrefetchOccasionScene(Key: OccasionKey): Promise<boolean> {
   return Job;
 }
 
-type Phase = "loading" | "playing" | "still";
+/** Its opening picture, shown the moment the scene is wanted. */
+export function PreloadOpening(Key: OccasionKey) {
+  const Tall = window.matchMedia("(max-aspect-ratio: 19/20)").matches;
+  const Picture = new Image();
+  Picture.src = `/occasions/${Key}/opening-${Tall ? "tall" : "wide"}.webp`;
+}
 
-export function OccasionOverlay({ Occasion, Wish, OnDone }: { Occasion: OccasionKey; Wish: OccasionWish; OnDone: () => void }) {
-  const [PhaseState, SetPhase] = useState<Phase>("loading");
+/** The small line above the greeting. */
+const Eyebrow = (Wish: OccasionWish) => (Wish.belated ? "Belated Wishes From MathPath" : "MathPath Wishes You");
+
+type Phase = "building" | "ready" | "still";
+
+/**
+ * Show false: the scene is built out of sight, ready to start (the sign-in
+ * page does this while the person signs in). Show true: the opening picture is
+ * there at once and the scene takes over from it without a break.
+ * After: what the button says once pressed, when a page is about to open; the
+ * scene then stays up until that page replaces it.
+ */
+export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDone }: { Occasion: OccasionKey; Wish: OccasionWish | null; Show?: boolean; After?: string; OnDone: () => void }) {
+  const [PhaseState, SetPhase] = useState<Phase>("building");
+  const [Live, SetLive] = useState(false);
+  // shown before it was built: the opening picture is painted first, then the building starts
+  const [Building, SetBuilding] = useState(!Show);
   const FrameRef = useRef<HTMLIFrameElement>(null);
   const PanelRef = useRef<HTMLDivElement>(null);
   const DoneRef = useRef(false);
+  const ShowRef = useRef(Show);
+  ShowRef.current = Show;
   const Look = OCCASIONS[Occasion];
 
   const Done = useCallback(() => {
-    if (DoneRef.current) return;
+    if (DoneRef.current || !ShowRef.current) return;
     DoneRef.current = true;
     OnDone();
   }, [OnDone]);
@@ -65,12 +87,12 @@ export function OccasionOverlay({ Occasion, Wish, OnDone }: { Occasion: Occasion
     const OnMessage = (Event: MessageEvent) => {
       if (Event.origin !== window.location.origin || !FrameRef.current || Event.source !== FrameRef.current.contentWindow) return;
       const Kind = Event.data?.type;
-      if (Kind === "mathpath-occasion-ready") SetPhase((Now) => (Now === "loading" ? "playing" : Now));
+      if (Kind === "mathpath-occasion-ready") SetPhase((Now) => (Now === "building" ? "ready" : Now));
       else if (Kind === "mathpath-occasion-error") SetPhase("still");
       else if (Kind === "mathpath-occasion-done") Done();
     };
     const OnKey = (Event: KeyboardEvent) => {
-      if (Event.key !== "Escape") return;
+      if (Event.key !== "Escape" || !ShowRef.current) return;
       Event.preventDefault();
       Done();
     };
@@ -82,30 +104,49 @@ export function OccasionOverlay({ Occasion, Wish, OnDone }: { Occasion: Occasion
     };
   }, [Done]);
 
-  // too slow to arrive: the still picture, not a long dark wait
   useEffect(() => {
-    if (PhaseState !== "loading") return;
+    if (Building) return;
+    let Second = 0;
+    const First = requestAnimationFrame(() => {
+      Second = requestAnimationFrame(() => SetBuilding(true));
+    });
+    return () => {
+      cancelAnimationFrame(First);
+      cancelAnimationFrame(Second);
+    };
+  }, [Building]);
+
+  // out of sight means out of reach too: no tabbing into it from the form
+  useEffect(() => {
+    PanelRef.current?.toggleAttribute("inert", !Show);
+  }, [Show]);
+
+  // too slow to arrive: the still picture, not a long wait
+  useEffect(() => {
+    if (!Show || PhaseState !== "building") return;
     const Timer = window.setTimeout(() => SetPhase("still"), LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(Timer);
-  }, [PhaseState]);
+  }, [Show, PhaseState]);
 
-  // the scene starts once it is fully faded in; the name and the wish travel
-  // with that message, never in an address
+  // the scene starts as it comes into view; the name and the wish travel with
+  // that message, never in an address
   useEffect(() => {
-    if (PhaseState !== "playing") return;
+    if (!Show || !Wish || PhaseState !== "ready") return;
+    SetLive(true);
     FrameRef.current?.focus();
     const Timer = window.setTimeout(() => {
       FrameRef.current?.contentWindow?.postMessage(
-        { type: "mathpath-occasion-start", text: { title: Wish.title, name: `${Wish.firstName},`, line: Wish.line } },
+        { type: "mathpath-occasion-start", text: { eyebrow: Eyebrow(Wish), title: Wish.title, name: `${Wish.firstName},`, line: Wish.line, after: After } },
         window.location.origin,
       );
-    }, FADE_MS);
+    }, 60);
     return () => window.clearTimeout(Timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [PhaseState]);
+  }, [Show, PhaseState]);
 
   // the page behind neither scrolls nor redraws, and focus comes back after
   useEffect(() => {
+    if (!Show) return;
     const Before = document.activeElement as HTMLElement | null;
     const Overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -118,25 +159,42 @@ export function OccasionOverlay({ Occasion, Wish, OnDone }: { Occasion: Occasion
       document.body.style.overflow = Overflow;
       Before?.focus?.({ preventScroll: true });
     };
-  }, []);
+  }, [Show]);
 
+  const Dialog = Show ? ({ role: "dialog", "aria-modal": true, "aria-label": Wish?.title ?? Look.Title, tabIndex: -1 } as const) : ({ "aria-hidden": true } as const);
   return createPortal(
-    <div ref={PanelRef} className="mp-occ-scene" role="dialog" aria-modal="true" aria-label={Wish.title} tabIndex={-1} data-testid="occasion-scene">
+    <div ref={PanelRef} className={`mp-occ-scene${Show ? "" : " is-waiting"}`} data-testid="occasion-scene" {...Dialog}>
       {PhaseState !== "still" ? (
-        <iframe
-          ref={FrameRef}
-          src={`/cutscenes/occasion.html?scene=${Occasion}&v=${Look.SceneVersion}`}
-          title={Wish.title}
-          allow="autoplay"
-          style={{ opacity: PhaseState === "playing" ? 1 : 0 }}
-        />
-      ) : (
+        <>
+          {Show ? (
+            <div className="mp-occ-opening" data-occasion={Occasion} aria-hidden="true">
+              <picture>
+                <source media="(max-aspect-ratio: 19/20)" srcSet={`/occasions/${Occasion}/opening-tall.webp`} />
+                <img src={`/occasions/${Occasion}/opening-wide.webp`} alt="" />
+              </picture>
+              <i />
+              <i />
+            </div>
+          ) : null}
+          {Building ? (
+            <iframe
+              ref={FrameRef}
+              src={`/cutscenes/occasion.html?scene=${Occasion}&v=${Look.SceneVersion}`}
+              title={Look.Title}
+              allow="autoplay"
+              tabIndex={Show ? 0 : -1}
+              style={{ opacity: Live ? 1 : 0 }}
+            />
+          ) : null}
+        </>
+      ) : Show && Wish ? (
         <div className="mp-occ-still">
           <picture>
             <source media="(max-aspect-ratio: 19/20)" srcSet={`/occasions/${Occasion}/login-tall.webp`} />
             <img src={`/occasions/${Occasion}/login-wide.webp`} alt="" />
           </picture>
           <div className="mp-occ-still-card">
+            <p className="mp-occ-still-eyebrow">{Eyebrow(Wish)}</p>
             <p className="mp-occ-still-title">{Wish.title}</p>
             <p className="mp-occ-still-name">{Wish.firstName},</p>
             <p className="mp-occ-still-line">{Wish.line}</p>
@@ -145,8 +203,8 @@ export function OccasionOverlay({ Occasion, Wish, OnDone }: { Occasion: Occasion
             </button>
           </div>
         </div>
-      )}
-      {PhaseState === "loading" ? (
+      ) : null}
+      {Show && !Live && PhaseState !== "still" ? (
         <button type="button" className="mp-occ-skip" onClick={Done}>
           Skip
         </button>

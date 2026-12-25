@@ -185,7 +185,7 @@ function StartScene(Layer: HTMLElement, Tree: HTMLCanvasElement, Air: HTMLCanvas
   };
 }
 
-export default function OccasionLoginLayer({ Occasion }: { Occasion: OccasionKey }) {
+export default function OccasionLoginLayer({ Occasion, Belated }: { Occasion: OccasionKey; Belated: boolean }) {
   const LayerRef = useRef<HTMLDivElement>(null);
   const TreeRef = useRef<HTMLCanvasElement>(null);
   const AirRef = useRef<HTMLCanvasElement>(null);
@@ -214,7 +214,14 @@ export default function OccasionLoginLayer({ Occasion }: { Occasion: OccasionKey
         <i />
         <i />
       </div>
-      <p className="mp-si-occ-title">{OCCASIONS[Occasion].Title}</p>
+      {Belated ? (
+        <p className="mp-si-occ-title is-belated">
+          <span className="is-long">{OCCASIONS[Occasion].Belated}</span>
+          <span className="is-short">{OCCASIONS[Occasion].BelatedShort}</span>
+        </p>
+      ) : (
+        <p className="mp-si-occ-title">{OCCASIONS[Occasion].Title}</p>
+      )}
     </>
   );
 }

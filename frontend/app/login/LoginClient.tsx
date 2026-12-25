@@ -18,6 +18,8 @@ import LoginStage from "./LoginStage";
 import type { LoginStageHandle } from "./LoginStage";
 import type { LoginRole } from "./_stage/shared";
 import OccasionLoginLayer, { OccasionBoundary } from "./_occasion/OccasionLoginLayer";
+import SignInScene from "./_occasion/SignInScene";
+import type { SignInSceneHandle } from "./_occasion/SignInScene";
 import type { OccasionKey } from "@/lib/occasions";
 
 type ThemeMode = "light" | "dark";
@@ -195,10 +197,13 @@ function RoleMismatchMessage(User: CurrentUser) {
 export default function LoginClient({
   InitialRole,
   Occasion = null,
+  Belated = false,
 }: {
   InitialRole?: string | null;
   /** Today's festival or special day (lib/occasions.ts); most days, none. */
   Occasion?: OccasionKey | null;
+  /** Its main day is over. */
+  Belated?: boolean;
 }) {
   const Router = useRouter();
   const [ActiveTab, SetActiveTab] = useState<LoginTab>(() => ResolveInitialLoginTab(InitialRole));
@@ -222,6 +227,7 @@ export default function LoginClient({
 
   const StageRef = useRef<LoginStageHandle>(null);
   const FormShellRef = useRef<HTMLDivElement>(null);
+  const SceneRef = useRef<SignInSceneHandle>(null);
 
   const Active = RoleContent[ActiveTab];
   const StageRole = ActiveTab.toLowerCase() as LoginRole;
@@ -340,8 +346,14 @@ export default function LoginClient({
     // moment in this codebase: an earlier version gated it and it silently vanished in several real
     // test environments, which made the feature look broken when it was only suppressed.
     StageRef.current?.Signal("ok");
-    if (ActiveTab === "STUDENT") triggerLoginWelcome(Active.ConfettiColors);
-    await new Promise((Resolve) => setTimeout(Resolve, 550));
+    // On a festival the day's scene is the welcome, once per person; the dashboard opens after it.
+    const Welcomed = Date.now();
+    const Played = SceneRef.current ? await SceneRef.current.Play(Response.user.id).catch(() => false) : false;
+    if (!Played) {
+      if (ActiveTab === "STUDENT") triggerLoginWelcome(Active.ConfettiColors);
+      // the time already spent asking about the scene counts towards the pause
+      await new Promise((Resolve) => setTimeout(Resolve, Math.max(150, 550 - (Date.now() - Welcomed))));
+    }
 
     Router.replace(TargetRoute);
     Router.refresh();
@@ -369,6 +381,7 @@ export default function LoginClient({
     SetLoading(true);
     SetConnectionStatus("working");
     StageRef.current?.Signal("busy");
+    SceneRef.current?.Prepare();
 
     try {
       // A sign-out from a moment ago finishes first (see lib/api/auth.ts).
@@ -434,14 +447,14 @@ export default function LoginClient({
     SetError("");
   }
 
-  // A sign-in page left open past midnight (India) goes back to its usual look by itself.
+  // A sign-in page left open past midnight (India) moves on to the new day's look by itself.
   useEffect(() => {
     if (!Occasion) return;
     const Day = 86_400_000;
     const SinceMidnight = (Date.now() + 5.5 * 3_600_000) % Day;
     const Timer = window.setTimeout(() => Router.refresh(), Day - SinceMidnight + 2000);
     return () => window.clearTimeout(Timer);
-  }, [Occasion, Router]);
+  }, [Occasion, Belated, Router]);
 
   // A short shake on the form whenever a new error appears, so it is noticed without being read.
   useEffect(() => {
@@ -462,9 +475,14 @@ export default function LoginClient({
     <main className="mp-si" data-role={StageRole} data-occasion={Occasion || undefined} data-testid="login-shell">
       <div className="mp-si-frame" data-testid="login-frame">
         {Occasion ? (
-          <OccasionBoundary>
-            <OccasionLoginLayer Occasion={Occasion} />
-          </OccasionBoundary>
+          <>
+            <OccasionBoundary>
+              <OccasionLoginLayer Occasion={Occasion} Belated={Belated} />
+            </OccasionBoundary>
+            <OccasionBoundary>
+              <SignInScene ref={SceneRef} Occasion={Occasion} />
+            </OccasionBoundary>
+          </>
         ) : null}
         <header className="mp-si-top">
           <a
