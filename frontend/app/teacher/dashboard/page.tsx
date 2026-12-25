@@ -1,6 +1,7 @@
 "use client";
 
 import { DashboardAnnouncements } from "@/components/announcements/Announcements";
+import { OccasionPill, OccasionTrim, useDashboardOccasion } from "@/components/occasions/DashboardOccasion";
 import { AppShell } from "@/components/common/AppShell";
 import {
   uniqueAwaitingApprovalCount,
@@ -79,6 +80,9 @@ export default function TeacherDashboardPage() {
     };
   }, [StudentsQuery.data, TrackerQuery.data]);
 
+  // 2026-12-25: today's festival or special day, if there is one
+  const Occasion = useDashboardOccasion({ Ready: Boolean(Ready) });
+
   if (!Ready) return null;
 
   const Loading = StudentsQuery.isLoading || TrackerQuery.isLoading;
@@ -88,14 +92,16 @@ export default function TeacherDashboardPage() {
   return (
     <AppShell>
       <main className="math-dashboard-page math-dashboard-teacher w-full space-y-5">
-        <section className="math-dashboard-hero math-dashboard-hero-teacher math-dashboard-hero-clean">
+        <section className="math-dashboard-hero math-dashboard-hero-teacher math-dashboard-hero-clean" data-occasion={Occasion.Key || undefined}>
           <div className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-[#E6B8A2]/20 blur-3xl" />
+          <OccasionTrim Occasion={Occasion.Key} />
           <div className="pointer-events-none absolute bottom-0 left-1/3 h-36 w-36 rounded-full bg-[#B76E79]/18 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="math-block-header">
                 <GraduationCap size={14} />
                 Teacher Workspace
+                <OccasionPill State={Occasion} />
               </div>
               <h1 className="mt-3 text-3xl font-black text-slate-950 dark:text-white sm:text-[2.35rem]">
                 Teaching Workspace
@@ -142,6 +148,7 @@ export default function TeacherDashboardPage() {
 
         {/* 2026-12-16: the current campaign poster (Admin › Announcements) */}
         <DashboardAnnouncements role="teacher" enabled={Ready} />
+        {Occasion.Overlay}
 
         <section aria-labelledby="te-today-title" className="math-card grid gap-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

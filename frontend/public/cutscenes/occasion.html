@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 2026-12-25: the festival and special-day scenes. ?scene=christmas picks the
+     world (occasion/<scene>.js). Played inside the app's OccasionOverlay (an
+     iframe), so a scene that cannot start never takes the page around it
+     down. Names and wishes arrive by message, never in the address. Everything
+     is in /cutscenes/, nothing is fetched from another site. -->
+<script>(function(){var t0=Date.now();function send(k,m){try{parent.postMessage({type:k,message:String(m||'')},location.origin)}catch(e){}}window.addEventListener('error',function(e){if(Date.now()-t0<9000)send('mathpath-occasion-error',e&&e.message)});window.addEventListener('unhandledrejection',function(e){if(Date.now()-t0<9000)send('mathpath-occasion-error',e&&e.reason)});})();</script>
+<title>MathPath Wishes You</title>
+<script type="importmap">{ "imports": { "three": "/cutscenes/rank/vendor/three.module.min.js" } }</script>
+<style>
+@font-face { font-family: "Great Vibes"; src: url("/cutscenes/occasion/fonts/great-vibes.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Gabarito"; src: url("/cutscenes/occasion/fonts/gabarito.woff2") format("woff2"); font-weight: 400 900; font-display: block; }
+:root { color-scheme: dark; --a: #fffdf3; --b: #ffd98a; --c: #d99a35; --glow: #ffcf7a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #03060f; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+body { font-family: "Gabarito", "Segoe UI", system-ui, sans-serif; color: #fff; }
+canvas, video.film { position: fixed; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+#shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(70% 80% at 14% 52%, rgba(3, 7, 20, 0.62), transparent 72%); }
+#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(120% 100% at 50% 46%, transparent 58%, rgba(1, 3, 10, 0.62) 100%); }
+#card { position: fixed; left: max(5.2vw, env(safe-area-inset-left, 0px)); top: 0; bottom: 0; width: 44vw; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; pointer-events: none; }
+#eyebrow { font-weight: 600; font-size: clamp(14px, 1.25vw, 22px); letter-spacing: 0.02em; color: #ffe6b6; opacity: 0; white-space: nowrap; }
+#title { margin: 0.02em 0 0 -0.04em; font-family: "Great Vibes", cursive; font-weight: 400; font-size: clamp(56px, min(8.1vw, 17vh), 156px); line-height: 1; white-space: nowrap; opacity: 0;
+  filter: drop-shadow(0 3px 14px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 26px color-mix(in srgb, var(--glow) 36%, transparent)); }
+#title span { display: inline-block; padding: 0.12em 0.2em 0.18em 0.08em;
+  background: linear-gradient(100deg, var(--a) 0%, var(--b) 34%, var(--a) 52%, var(--c) 84%, var(--b) 100%); background-size: 210% 100%; background-position: var(--sheen, 100%) 0; -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-mask-image: linear-gradient(100deg, #000 calc(var(--write, 0%) - 9%), transparent var(--write, 0%)); mask-image: linear-gradient(100deg, #000 calc(var(--write, 0%) - 9%), transparent var(--write, 0%)); }
+#name { font-weight: 700; font-size: clamp(22px, 2.35vw, 42px); line-height: 1.15; color: #fff; opacity: 0; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+#line { margin-top: 0.55em; max-width: 31em; font-weight: 450; font-size: clamp(15px, 1.32vw, 23px); line-height: 1.42; color: #e8eefc; opacity: 0; text-wrap: balance; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7); }
+#actions { margin-top: clamp(18px, 3.2vh, 34px); opacity: 0; pointer-events: auto; }
+button { font: inherit; cursor: pointer; }
+#continue { position: relative; overflow: hidden; border: 0; border-radius: 999px; padding: 0.78em 2.1em; font-weight: 700; font-size: clamp(16px, 1.2vw, 20px); color: #3a1a04; background: linear-gradient(180deg, var(--a), var(--b) 62%, #f3b54c); box-shadow: 0 14px 34px -12px rgba(255, 190, 90, 0.75), inset 0 1px 0 #fff; }
+#continue .timer { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: rgba(58, 26, 4, 0.4); }
+#top { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 10px; align-items: center; z-index: 5; }
+#top button { height: 40px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.26); color: rgba(255, 255, 255, 0.92); background: rgba(6, 12, 32, 0.5); font-size: 14px; font-weight: 600; }
+#skip { padding: 0 18px; }
+#sound { padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; }
+#sound svg { width: 20px; height: 20px; flex: none; }
+#sound .off, #sound .ask { display: none; }
+#sound[aria-pressed="false"] .on { display: none; }
+#sound[aria-pressed="false"] .off { display: inline; }
+#sound.asking .ask { display: inline; }
+#sound.asking { padding: 0 16px 0 12px; background: rgba(255, 207, 122, 0.2); border-color: rgba(255, 217, 138, 0.7); }
+[hidden] { display: none !important; }
+button:focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; }
+#continue:focus:not(:focus-visible) { outline: none; }
+/* a tall screen: the tree above, the wish below it */
+body.tall #card { left: 0; right: 0; width: auto; top: auto; bottom: 0; align-items: center; justify-content: flex-end; text-align: center; padding: 0 22px calc(26px + env(safe-area-inset-bottom, 0px)); }
+body.tall #title { font-size: clamp(56px, min(17.6vw, 11vh), 140px); margin: 0.08em 0 0; }
+body.tall #eyebrow { font-size: clamp(14px, 3.9vw, 24px); }
+body.tall #name { font-size: clamp(21px, 5.8vw, 40px); }
+body.tall #line { font-size: clamp(15px, 4vw, 24px); max-width: 24em; }
+body.tall #shade { background: linear-gradient(0deg, rgba(2, 6, 18, 0.88) 0%, rgba(2, 6, 18, 0.62) 28%, transparent 48%); }
+</style>
+</head>
+<body>
+<div id="vignette"></div>
+<div id="shade"></div>
+<div id="card" aria-live="polite">
+  <div id="eyebrow"></div>
+  <h1 id="title"><span></span></h1>
+  <div id="name"></div>
+  <div id="line"></div>
+  <div id="actions"><button id="continue" type="button">Continue<span class="timer" id="timer"></span></button></div>
+</div>
+<div id="top">
+  <button id="sound" type="button" aria-pressed="false" aria-label="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="off" d="m16 9 5 6m0-6-5 6"/></svg><span class="ask">Tap For Music</span></button>
+  <button id="skip" type="button">Skip</button>
+</div>
+<script type="module">
+// the engine and every file it loads carry this page's version (?v=), so a
+// browser never mixes an old cached script with a new page after a deploy
+const v = new URLSearchParams(location.search).get("v");
+import(`./occasion/scene.js${v ? `?v=${encodeURIComponent(v)}` : ""}`);
+</script>
+</body>
+</html>

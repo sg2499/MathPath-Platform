@@ -1,0 +1,145 @@
+/* Festivals and special days on the dashboards (2026-12-25). */
+
+@font-face {
+  font-family: "Great Vibes";
+  src: url("/cutscenes/occasion/fonts/great-vibes.woff2") format("woff2");
+  font-display: swap;
+}
+
+/* ---- the scene over the page ---- */
+html[data-occasion-scene="open"] body > *:not(.mp-occ-scene) { visibility: hidden !important; }
+
+.mp-occ-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: radial-gradient(120% 90% at 50% 100%, #1c2c66 0%, #0a1536 45%, #040916 100%);
+  outline: none;
+  animation: mp-occ-in 420ms ease-out both;
+}
+@keyframes mp-occ-in { from { opacity: 0; } to { opacity: 1; } }
+.mp-occ-scene iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; transition: opacity 500ms ease; }
+.mp-occ-skip {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
+  background: rgba(6, 12, 32, 0.5);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mp-occ-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; }
+.mp-occ-still::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 20%, rgba(4, 9, 30, 0.72) 62%); }
+.mp-occ-still-card { position: absolute; z-index: 1; right: 5vw; top: 0; bottom: 0; width: min(52vw, 760px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; color: #fff; }
+.mp-occ-still-title { font-family: "Great Vibes", cursive; font-size: clamp(52px, 7vw, 120px); line-height: 1.15; color: #ffdf9e; white-space: nowrap; }
+.mp-occ-still-name { margin-top: 8px; font-size: clamp(22px, 2.2vw, 36px); font-weight: 700; }
+.mp-occ-still-line { margin-top: 10px; max-width: 32em; font-size: clamp(15px, 1.3vw, 21px); line-height: 1.45; color: #e8eefc; }
+.mp-occ-still-card button { margin-top: 26px; padding: 13px 32px; border-radius: 999px; background: linear-gradient(180deg, #fffdf3, #ffd98a 62%, #f3b54c); color: #3a1a04; font-weight: 700; }
+@media (max-aspect-ratio: 19/20) {
+  .mp-occ-still img { height: 62%; }
+  .mp-occ-still::after { background: linear-gradient(180deg, transparent 38%, #0a1433 62%); }
+  .mp-occ-still-card { right: 0; left: 0; width: auto; top: auto; padding: 0 22px 34px; align-items: center; text-align: center; }
+  .mp-occ-still-title { font-size: min(17vw, 110px); }
+}
+
+/* ---- the header on the day ---- */
+/* beside the label, out of the flow */
+.math-dashboard-hero[data-occasion] .math-block-header { position: relative; overflow: visible; }
+
+.mp-occ-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  height: 30px;
+  margin-top: -15px;
+  padding: 0 11px 0 13px;
+  border: 1px solid rgba(255, 214, 140, 0.75);
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgba(10, 26, 69, 0.82), rgba(23, 48, 122, 0.82) 55%, rgba(13, 74, 74, 0.82));
+  color: #ffe1a4;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -10px rgba(10, 26, 80, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.mp-occ-pill span { font-family: "Great Vibes", cursive; font-size: 21px; line-height: 1; padding-top: 3px; }
+html body .mp-occ-pill svg { width: 11px; height: 11px; flex: none; filter: none; }
+.mp-occ-pill:hover { transform: translateY(-1px); box-shadow: 0 12px 24px -10px rgba(10, 26, 80, 0.85), 0 0 0 3px rgba(255, 207, 122, 0.22); }
+.mp-occ-pill:focus-visible { outline: 3px solid #ffcf7a; outline-offset: 2px; }
+
+.mp-occ-trim { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+
+.mp-occ-string { position: absolute; z-index: 2; inset: -3px 0 auto; height: 25px; }
+.mp-occ-string i { position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2240%22 viewBox=%220 0 176 40%22%3E%3Cpolyline points=%220,3.00 8,5.25 16,7.28 24,9.11 32,10.71 40,12.10 48,13.28 56,14.25 64,15.00 72,15.53 80,15.85 88,15.96 96,15.85 104,15.53 112,15.00 120,14.25 128,13.28 136,12.10 144,10.71 152,9.11 160,7.28 168,5.25 176,3.00%22 fill=%22none%22 stroke=%22%23173527%22 stroke-width=%222.2%22/%3E%3Cg transform=%22translate(14.7 8.0) rotate(10.8)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ffb347%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(44.0 13.7) rotate(6.5)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ff4d3d%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(73.3 16.6) rotate(2.2)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ffd27a%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(102.7 16.6) rotate(-2.2)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%234fa3ff%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(132.0 13.7) rotate(-6.5)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%23ffb347%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3Cg transform=%22translate(161.3 8.0) rotate(-10.8)%22%3E%3Crect x=%22-2.3%22 y=%22-1%22 width=%224.6%22 height=%225.4%22 rx=%221.2%22 fill=%22%2324402f%22/%3E%3Cpath d=%22M-3.4 4.2C-6 9 -4.6 15 0 18.4C4.6 15 6 9 3.4 4.2Z%22 fill=%22%2346d06a%22/%3E%3Cpath d=%22M-1.8 6.4C-3 9 -2.6 11.6 -1.4 13.4%22 stroke=%22%23fff%22 stroke-opacity=%22.75%22 stroke-width=%221.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3C/svg%3E") 0 0 / 110px 25px repeat-x; }
+.mp-occ-string i:nth-child(2) { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2240%22 viewBox=%220 0 176 40%22%3E%3Cdefs%3E%3CradialGradient id=%22g46d06a%22%3E%3Cstop offset=%220%22 stop-color=%22%2346d06a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%2346d06a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%2346d06a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22g4fa3ff%22%3E%3Cstop offset=%220%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%234fa3ff%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gff4d3d%22%3E%3Cstop offset=%220%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff4d3d%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffb347%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffb347%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffb347%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffb347%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffd27a%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffd27a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg transform=%22translate(14.7 8.0) rotate(10.8)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gffb347)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(73.3 16.6) rotate(2.2)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gffd27a)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(132.0 13.7) rotate(-6.5)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gffb347)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3C/svg%3E"); animation: mp-occ-glow 2.6s ease-in-out infinite alternate; }
+.mp-occ-string i:nth-child(3) { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22176%22 height=%2240%22 viewBox=%220 0 176 40%22%3E%3Cdefs%3E%3CradialGradient id=%22g46d06a%22%3E%3Cstop offset=%220%22 stop-color=%22%2346d06a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%2346d06a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%2346d06a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22g4fa3ff%22%3E%3Cstop offset=%220%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%234fa3ff%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%234fa3ff%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gff4d3d%22%3E%3Cstop offset=%220%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ff4d3d%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ff4d3d%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffb347%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffb347%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffb347%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffb347%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gffd27a%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.95%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffd27a%22 stop-opacity=%22.32%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffd27a%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg transform=%22translate(44.0 13.7) rotate(6.5)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23gff4d3d)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(102.7 16.6) rotate(-2.2)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23g4fa3ff)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3Cg transform=%22translate(161.3 8.0) rotate(-10.8)%22%3E%3Ccircle cy=%2210%22 r=%2213%22 fill=%22url(%23g46d06a)%22/%3E%3Cellipse cy=%2210%22 rx=%222.6%22 ry=%224.2%22 fill=%22%23fff8e6%22/%3E%3C/g%3E%3C/svg%3E"); animation: mp-occ-glow 2.6s ease-in-out -2.6s infinite alternate; }
+@keyframes mp-occ-glow { from { opacity: 0.2; } to { opacity: 1; } }
+
+/* everything else in the header stands in front of the picture */
+.mp-occ-trim ~ *:not(.absolute) { position: relative; z-index: 1; }
+
+/* the day's picture, and the header's words in white over it */
+.mp-occ-trim { background: linear-gradient(180deg, #0b1c4c, #24336f); animation: mp-occ-in 700ms ease-out both; }
+.mp-occ-trim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 61% 14%; }
+.mp-occ-trim::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 14, 46, 0.72) 0%, rgba(6, 14, 46, 0.5) 34%, rgba(6, 14, 46, 0) 56%); }
+/* the student's wallet is wider: turned round, the tree stands between the title and the wallet */
+@media (min-width: 1024px) { .math-dashboard-hero-student .mp-occ-trim img { transform: scaleX(-1); object-position: 50% 14%; } }
+@media (max-width: 767px) {
+  .mp-occ-pill { left: calc(100% + 8px); gap: 6px; padding: 0 8px 0 10px; }
+  .mp-occ-pill span { font-size: 18px; }
+  .mp-occ-trim img { object-position: 100% 0; }
+  .mp-occ-trim::after { background: linear-gradient(90deg, rgba(6, 14, 46, 0.72) 0%, rgba(6, 14, 46, 0.62) 72%, rgba(6, 14, 46, 0.4) 100%), linear-gradient(180deg, transparent 40%, rgba(8, 18, 54, 0.5)); }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .mp-occ-trim::after { background: linear-gradient(90deg, rgba(6, 14, 46, 0.74) 0%, rgba(6, 14, 46, 0.66) 62%, rgba(6, 14, 46, 0.2) 100%); }
+}
+/* on a narrow phone the pill gets smaller, then just its arrow */
+@media (max-width: 385px) {
+  .mp-occ-pill { padding: 0 9px; }
+  .mp-occ-pill span { font-size: 15px; }
+  html body .mp-occ-pill svg { display: none; }
+}
+@media (max-width: 345px) {
+  .mp-occ-pill { width: 30px; padding: 0; justify-content: center; }
+  .mp-occ-pill span { display: none; }
+  html body .mp-occ-pill svg { display: block; }
+}
+/* the dark theme's cards are see-through: a deeper night keeps their words as clear as ever */
+html.dark .mp-occ-trim img { filter: brightness(0.72); }
+
+html body .math-dashboard-hero[data-occasion] { border-color: rgba(255, 214, 140, 0.35) !important; }
+html body .math-dashboard-hero[data-occasion] :is(h1, .se-hero-title) { color: #ffffff !important; text-shadow: 0 2px 14px rgba(4, 9, 34, 0.7); }
+html body .math-dashboard-hero[data-occasion] h1 + p:not(.se-level-badge) { color: #dde7fc !important; text-shadow: 0 1px 10px rgba(4, 9, 34, 0.8); }
+
+.mp-occ-snow { position: absolute; inset: 0; z-index: 1; --flake: rgba(236, 243, 255, 0.62); --clear: linear-gradient(90deg, transparent 44%, #000 56%); -webkit-mask-image: var(--clear); mask-image: var(--clear); }
+/* it falls beside the words, never through them */
+@media (max-width: 1100px) { .mp-occ-snow { display: none; } }
+.mp-occ-snow i {
+  position: absolute;
+  inset: -240px 0 0;
+  background-image:
+    radial-gradient(circle at 24px 40px, var(--flake) 1.7px, transparent 2.3px),
+    radial-gradient(circle at 96px 128px, var(--flake) 2.3px, transparent 2.9px),
+    radial-gradient(circle at 168px 72px, var(--flake) 1.4px, transparent 2px),
+    radial-gradient(circle at 214px 196px, var(--flake) 1.9px, transparent 2.5px),
+    radial-gradient(circle at 58px 214px, var(--flake) 1.3px, transparent 1.9px);
+  background-size: 240px 240px;
+  animation: mp-occ-fall 15s linear infinite;
+}
+.mp-occ-snow i:nth-child(2) { background-position: 120px 60px; background-size: 240px 240px; opacity: 0.65; animation-duration: 24s; }
+@keyframes mp-occ-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(14px, 240px, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-occ-trim, .mp-occ-scene, .mp-occ-string i, .mp-occ-snow i { animation: none !important; }
+}
+@media print { .mp-occ-trim, .mp-occ-pill { display: none !important; } }

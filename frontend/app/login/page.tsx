@@ -1,6 +1,8 @@
 import localFont from "next/font/local";
 import LoginClient from "./LoginClient";
 import "./login.css";
+import "./_occasion/occasion.css";
+import { IsOccasionKey, OccasionToday } from "@/lib/occasions";
 
 // Display typeface for the sign-in page only (headline, headings, numerals, buttons). Bundled with
 // the app (SIL Open Font License, see ./fonts/OFL.txt) so it looks the same on every device and
@@ -15,6 +17,8 @@ const SignInDisplayFont = localFont({
 
 type LoginSearchParams = {
   role?: string | string[];
+  /** Tools: ?occasion=christmas shows that day's look on any day, ?occasion=none the usual page. */
+  occasion?: string | string[];
 };
 
 function GetRoleParam(SearchParams?: LoginSearchParams | null) {
@@ -28,10 +32,12 @@ export default async function LoginPage({
   searchParams?: Promise<LoginSearchParams>;
 }) {
   const ResolvedSearchParams = searchParams ? await searchParams : null;
+  const Asked = ResolvedSearchParams?.occasion;
+  const Occasion = IsOccasionKey(Asked) ? Asked : Asked === "none" ? null : OccasionToday();
 
   return (
     <div className={SignInDisplayFont.variable}>
-      <LoginClient InitialRole={GetRoleParam(ResolvedSearchParams)} />
+      <LoginClient InitialRole={GetRoleParam(ResolvedSearchParams)} Occasion={Occasion} />
     </div>
   );
 }

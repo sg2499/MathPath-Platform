@@ -42,6 +42,17 @@ export function assessmentWhenText(Row: AssessmentLike): string {
   return `${Prefix ? `${Prefix} ` : ""}${When}`;
 }
 
+/** An assessment being written, or starting within a quarter of an hour (or that
+ *  started in the last two): nothing should open over the lobby then. */
+export function assessmentNeedsFocusNow(Rows: AssessmentLike[]): boolean {
+  const NowMs = AssessmentNowMs();
+  return unfinishedAssessments(Rows).some((Row) => {
+    if (String(Row.status || "").toUpperCase() === "IN_PROGRESS") return true;
+    const StartMs = AssessmentStartAtMs(Row);
+    return StartMs != null && StartMs - NowMs <= 15 * 60_000 && NowMs - StartMs <= 2 * 60 * 60_000;
+  });
+}
+
 export function assessmentLink(Row: AssessmentLike): string {
   const Id = Row.assessmentAssignmentId || Row.assignmentId;
   return Id ? `/student/assessments?assignmentId=${encodeURIComponent(String(Id))}` : "/student/assessments";

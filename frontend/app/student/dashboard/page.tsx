@@ -4,8 +4,10 @@ import { AppShell } from "@/components/common/AppShell";
 import { CountdownPill, PosterQuoteToggle, PosterSlideArt, PosterViewer, StudentPosterCard, StudentSpotlight, useCurrentAnnouncements } from "@/components/announcements/Announcements";
 import type { Announcement } from "@/lib/api/announcements";
 import { StudentFeesCard } from "@/components/fees/StudentFeesCard";
-import { StudentAssessmentPill, assessmentIsForToday, assessmentLink, assessmentWhenText, unfinishedAssessments } from "@/components/student/StudentAssessmentPill";
+import { OccasionPill, OccasionTrim, useDashboardOccasion } from "@/components/occasions/DashboardOccasion";
+import { StudentAssessmentPill, assessmentIsForToday, assessmentNeedsFocusNow, assessmentLink, assessmentWhenText, unfinishedAssessments } from "@/components/student/StudentAssessmentPill";
 import { StudentBirthdayGreeting } from "@/components/student/BirthdayGreeting";
+import { getStudentBirthday } from "@/lib/api/birthday";
 import { RewardGoalPill } from "@/components/rewards/RewardStore";
 import { ErrorState } from "@/components/common/ErrorState";
 import { StudentWallet } from "@/components/gamification/StudentWallet";
@@ -448,6 +450,13 @@ export default function StudentDashboardPage() {
 
   const Assignments = AssignmentQuery.data ?? [];
   const Assessments = AssessmentQuery.data ?? [];
+  // 2026-12-25: today's festival or special day. A birthday goes first, and
+  // nothing opens over an assessment that is on or about to start.
+  const BirthdayQuery = useQuery({ queryKey: ["student-birthday"], queryFn: getStudentBirthday, staleTime: 5 * 60_000, retry: false, enabled: Boolean(Ready) });
+  const Occasion = useDashboardOccasion({
+    Ready: Boolean(Ready) && !BirthdayQuery.isLoading && !AssessmentQuery.isLoading && !AssignmentQuery.isLoading,
+    Hold: assessmentNeedsFocusNow(Assessments),
+  });
   const Badges = AchievementQuery.data ?? [];
   const Economy = EconomyQuery.data ?? null;
   const MockAssignments = MockAssignmentsQuery.data ?? [];
@@ -1225,13 +1234,15 @@ export default function StudentDashboardPage() {
       <main className="math-dashboard-page math-dashboard-student se-dash w-full flex flex-col gap-4 relative z-10">
         
         {/* ROW 1: HERO & HUD - Premium Glassmorphism */}
-        <section className="math-dashboard-hero math-dashboard-hero-student se-hero shrink-0 relative overflow-hidden">
+        <section className="math-dashboard-hero math-dashboard-hero-student se-hero shrink-0 relative overflow-hidden" data-occasion={Occasion.Key || undefined}>
+          <OccasionTrim Occasion={Occasion.Key} />
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between w-full">
             
             <div className="se-hero-copy flex flex-col gap-2.5">
               <div className="math-block-header">
                 <Laptop size={14} />
                 MathPath Lobby
+                <OccasionPill State={Occasion} />
               </div>
               <h1 className="se-hero-title">
                 My Learning Workspace
@@ -1374,8 +1385,9 @@ export default function StudentDashboardPage() {
           </div>
         ) : null}
 
-        {AnnouncementsQuery.data?.length ? <StudentSpotlight items={AnnouncementsQuery.data} onViewPoster={SetPosterOpen} /> : null}
+        {AnnouncementsQuery.data?.length && Occasion.PosterAllowed ? <StudentSpotlight items={AnnouncementsQuery.data} onViewPoster={SetPosterOpen} /> : null}
         <PosterViewer item={PosterOpen} open={Boolean(PosterOpen)} onClose={() => SetPosterOpen(null)} role="student" />
+        {Occasion.Overlay}
       </main>
     </AppShell>
   );
