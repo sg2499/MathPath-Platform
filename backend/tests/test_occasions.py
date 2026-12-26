@@ -1,5 +1,6 @@
 """Festivals and special days (2026-12-25): the day is India's, each role gets
 its own wish, and the scene plays once per person for the whole festival."""
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -45,6 +46,11 @@ def nothing_switched_off(monkeypatch, tmp_path):
     monkeypatch.setattr(C, "OFF_FILE", str(tmp_path / "occasions-off"))
 
 
+def _looks(monkeypatch, *Years):
+    """As if every festival had a look of its own in those years."""
+    monkeypatch.setattr(C, "CALENDAR", tuple(replace(Each, looks=Years) for Each in C.CALENDAR))
+
+
 def _at(db, Day):
     """What is on at midday: its key, its phase and the days to go."""
     Moment = datetime(Day.year, Day.month, Day.day, 12, tzinfo=birthday_service.INDIA)
@@ -64,8 +70,10 @@ def _at(db, Day):
         (date(2027, 1, 1), "new-year", "day", 0),
         (date(2027, 1, 7), "new-year", "day", 0),
         (date(2027, 1, 8), None, None, None),
-        (date(2027, 12, 25), "christmas", "day", 0),
-        (date(2027, 12, 31), "new-year", "soon", 1),
+        # every year gets new visuals: last year's never come back by themselves
+        (date(2027, 12, 25), None, None, None),
+        (date(2027, 12, 31), None, None, None),
+        (date(2028, 1, 1), None, None, None),
     ],
 )
 def test_the_calendar(db, Day, Key, Phase, ToGo):
@@ -106,6 +114,7 @@ def test_seen_once_for_the_whole_festival(db, monkeypatch):
     assert O.ForUser(db, _user(db, "teacher"))["seen"] is False
     _on(monkeypatch, date(2026, 12, 28))  # still Christmas: not again
     assert O.ForUser(db, Student)["seen"] is True and O.MarkSeen(db, Student, "christmas") and db.query(OccasionView).count() == 1
+    _looks(monkeypatch, 2026, 2027)
     _on(monkeypatch, date(2027, 12, 25))
     assert O.ForUser(db, Student)["seen"] is False  # next year it plays again
 
@@ -156,8 +165,8 @@ def test_the_sign_in_page_keeps_the_same_calendar():
 
     Source = (Path(__file__).resolve().parents[2] / "frontend" / "lib" / "occasions.ts").read_text(encoding="utf-8")
     Day = lambda Text: tuple(int(Part) for Part in Text.split("-"))  # noqa: E731
-    Theirs = [(Key, Day(Main), int(Days), int(Before), int(After)) for Key, Main, Days, Before, After in re.findall(r'\{ key: "([a-z-]+)", main: "([\d-]+)", days: (\d+), before: (\d+), after: (\d+) \}', Source)]
-    assert Theirs == [(Each.item.key, Each.main, Each.days, Each.before, Each.after) for Each in C.CALENDAR]
+    Theirs = [(Key, Day(Main), int(Days), int(Before), int(After), tuple(int(Year) for Year in Years.split(", "))) for Key, Main, Days, Before, After, Years in re.findall(r'\{ key: "([a-z-]+)", main: "([\d-]+)", days: (\d+), before: (\d+), after: (\d+), years: \[([\d, ]+)\] \}', Source)]
+    assert Theirs == [(Each.item.key, Each.main, Each.days, Each.before, Each.after, Each.looks) for Each in C.CALENDAR]
     assert {Each.item.key: Each.item.title for Each in C.CALENDAR} == dict(re.findall(r'key: "([a-z-]+)",\n    Title: "([^"]+)"', Source))
 
 
@@ -255,7 +264,7 @@ def test_the_days_before_only_greet(db, monkeypatch):
 def test_no_wish_shows_its_working(db, monkeypatch):
     for Each in C.CALENDAR:
         for Offset in range(-Each.before, Each.days + Each.after):
-            _on(monkeypatch, date(2027, *Each.main) + timedelta(days=Offset))
+            _on(monkeypatch, date(Each.looks[-1], *Each.main) + timedelta(days=Offset))
             for Id in ("student", "teacher", "admin", "super"):
                 assert "{" not in O.ForUser(db, _user(db, Id))["line"]
 

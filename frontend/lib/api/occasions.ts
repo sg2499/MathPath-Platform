@@ -62,6 +62,8 @@ export type Festival = FestivalDates & {
   /** An admin has changed something about it. */
   changed: boolean;
 };
+/** Its look for that year is still to be made. No dates: not checked for that year yet. */
+export type PlannedFestival = { name: string; year: number; from: string | null; to: string | null; moon: boolean; /** It had a look in a year before. */ again: boolean };
 export type FestivalList = {
   now: string;
   /** The first name in the preview's cut scene. */
@@ -69,7 +71,9 @@ export type FestivalList = {
   isOn: boolean;
   offByServer: boolean;
   festivals: Festival[];
-  coming: { title: string; from: string; to: string; moon: boolean }[];
+  /** Every year that has something in it. */
+  years: number[];
+  coming: PlannedFestival[];
   history: { id: string; who: string; at: string | null; what: string }[];
 };
 export type FestivalChange = Partial<FestivalDates & Pick<Festival, "isOn" | "sceneOn" | "wishes">>;

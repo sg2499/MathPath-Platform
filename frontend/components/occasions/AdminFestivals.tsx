@@ -14,7 +14,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { PaymentsDialog } from "@/components/payments/PaymentsUi";
 import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
-import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalDates, type FestivalList, type FestivalStatus, type WishAudience } from "@/lib/api/occasions";
+import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalDates, type FestivalList, type FestivalStatus, type PlannedFestival, type WishAudience } from "@/lib/api/occasions";
 import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
 import { OccasionPill, OccasionTrim } from "./DashboardOccasion";
 import { OccasionOverlay } from "./OccasionOverlay";
@@ -33,6 +33,7 @@ const STATUS: Record<FestivalStatus, { text: string; look: string }> = {
 };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MAX_WISH = 160;
+const IdOf = (Item: Pick<Festival, "key" | "year">) => `${Item.key}-${Item.year}`;
 const Say = (Problem: unknown) => apiErrorDetail(Problem)?.message ?? apiErrorMessage(Problem);
 
 // ---------- days and times, as they are written ----------------------------------------------
@@ -313,6 +314,7 @@ function Row({ item, allOn, onEdit }: { item: Festival; allOn: boolean; onEdit: 
   const [Asking, SetAsking] = useState(false);
   const Toggle = useMutation({ mutationFn: () => saveFestival(item, { isOn: !item.isOn }), onSuccess: Saved, onSettled: () => SetAsking(false) });
   const Known = IsOccasionKey(item.key);
+  const Over = item.status === "ENDED";
   const Look = STATUS[item.status];
   return (
     <li className="mp-fest-row">
@@ -343,10 +345,10 @@ function Row({ item, allOn, onEdit }: { item: Festival; allOn: boolean; onEdit: 
         </div>
       ) : (
       <div className="mp-fest-actions">
-        <button type="button" className="math-role-action-button inline-flex h-9 items-center gap-2 px-3" onClick={() => (item.status === "LIVE" ? SetAsking(true) : Toggle.mutate())} disabled={Toggle.isPending || !allOn} aria-pressed={item.isOn}>
+        {Over ? null : <button type="button" className="math-role-action-button inline-flex h-9 items-center gap-2 px-3" onClick={() => (item.status === "LIVE" ? SetAsking(true) : Toggle.mutate())} disabled={Toggle.isPending || !allOn} aria-pressed={item.isOn}>
           {Toggle.isPending ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}
           {item.isOn ? "Switch Off" : "Switch On"}
-        </button>
+        </button>}
         <button type="button" className="math-role-action-button inline-flex h-9 items-center gap-2 px-3" onClick={onEdit}>
           <Pencil size={15} /> Edit
         </button>
@@ -402,11 +404,112 @@ function When(Iso: string | null) {
   return `${DayText(India)}, ${TimeText(India)}`;
 }
 
+// ---------- by year and month -----------------------------------------------------------------
+
+type Entry = { id: string; year: number; from: string | null; to: string | null; ready?: Festival; planned?: PlannedFestival };
+type Period = "NEXT" | number;
+
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function Entries(List: FestivalList): Entry[] {
+  return [
+    ...List.festivals.map((Each) => ({ id: IdOf(Each), year: Each.year, from: Each.mainFrom, to: Each.endsAt.slice(0, 10), ready: Each })),
+    ...List.coming.map((Each) => ({ id: `${Each.name}-${Each.year}`, year: Each.year, from: Each.from, to: Each.to, planned: Each })),
+  ].sort((A, B) => (A.from ?? "9999").localeCompare(B.from ?? "9999"));
+}
+
+function Pill({ on, text, count, onClick }: { on: boolean; text: string; count?: number; onClick: () => void }) {
+  return (
+    <button type="button" className={`ad-rw-quick mp-fest-pill ${on ? "is-on" : ""}`} aria-pressed={on} onClick={onClick} disabled={count === 0}>
+      {text}
+      {count === undefined ? null : <span className="tabular-nums">{count}</span>}
+    </button>
+  );
+}
+
+/** A festival belongs to the month of its first main day. */
+function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festival) => void }) {
+  const [When_, SetWhen] = useState<Period>("NEXT");
+  const [Month, SetMonth] = useState<number | null>(null);
+  const All = Entries(list);
+  const Today = list.now.slice(0, 10);
+  const InAYear = `${Number(Today.slice(0, 4)) + 1}${Today.slice(4)}`;
+  const InPeriod = (Each: Entry, Of: Period) => (Of === "NEXT" ? Boolean(Each.from && Each.to && Each.to >= Today && Each.from < InAYear) : Each.year === Of);
+  const Listed = All.filter((Each) => InPeriod(Each, When_));
+  const MonthOf = (Each: Entry) => (Each.from ? Number(Each.from.slice(5, 7)) - 1 : null);
+  const Counts = MONTHS.map((_, Index) => Listed.filter((Each) => MonthOf(Each) === Index).length);
+  const Shown = Month === null ? Listed : Listed.filter((Each) => MonthOf(Each) === Month);
+  const Groups = new Map<string, Entry[]>();
+  for (const Each of Shown) {
+    const Title = Each.from ? `${LONG_MONTHS[Number(Each.from.slice(5, 7)) - 1]} ${Each.from.slice(0, 4)}` : "Date To Be Confirmed";
+    Groups.set(Title, [...(Groups.get(Title) ?? []), Each]);
+  }
+  const Undated = Month === null ? 0 : Listed.filter((Each) => !Each.from).length;
+  const Choose = (Of: Period) => {
+    SetWhen(Of);
+    // a month with nothing in the new year would leave the list empty
+    if (Month !== null && !All.some((Each) => InPeriod(Each, Of) && MonthOf(Each) === Month)) SetMonth(null);
+  };
+  return (
+    <div className="grid gap-5">
+      <div className="mp-fest-filters">
+        <div className="grid gap-2">
+          <span className="ad-rw-label" id="mp-fest-year">Year</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="mp-fest-year">
+            <Pill on={When_ === "NEXT"} text="Next 12 Months" count={All.filter((Each) => InPeriod(Each, "NEXT")).length} onClick={() => Choose("NEXT")} />
+            {list.years.map((Year) => (
+              <Pill key={Year} on={When_ === Year} text={String(Year)} count={All.filter((Each) => Each.year === Year).length} onClick={() => Choose(Year)} />
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-2">
+          <span className="ad-rw-label" id="mp-fest-month">Month</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="mp-fest-month">
+            <Pill on={Month === null} text="All Months" onClick={() => SetMonth(null)} />
+            {MONTHS.map((Name, Index) => (
+              <Pill key={Name} on={Month === Index} text={Name} count={Counts[Index]} onClick={() => SetMonth(Index)} />
+            ))}
+          </div>
+        </div>
+      </div>
+      {[...Groups].map(([Title, Items]) => {
+        const Ready = Items.flatMap((Each) => (Each.ready ? [Each.ready] : []));
+        const Planned = Items.flatMap((Each) => (Each.planned ? [Each.planned] : []));
+        return (
+          <section key={Title} className="grid gap-2.5" aria-label={Title}>
+            <h3 className="mp-fest-month">{Title}</h3>
+            {Ready.length ? (
+              <ul className="grid gap-2.5">
+                {Ready.map((Each) => (
+                  <Row key={IdOf(Each)} item={Each} allOn={list.isOn} onEdit={() => onEdit(Each)} />
+                ))}
+              </ul>
+            ) : null}
+            {Planned.length ? (
+              <ul className="mp-fest-coming">
+                {Planned.map((Each) => (
+                  <li key={Each.name}>
+                    <span className="ad-rw-name">{Each.name}</span>
+                    <span className="ad-rw-sub">
+                      {Each.from && Each.to ? `${SpanText(Each.from, Each.to)}${Each.moon ? ", by the moon" : ""}` : "Date To Be Confirmed"}
+                      {Each.again ? ". New Look Needed" : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        );
+      })}
+      {Undated ? <p className="ad-rw-hint">{Undated} more in {When_} {Undated === 1 ? "is" : "are"} waiting for {Undated === 1 ? "its" : "their"} date. Choose All Months to see {Undated === 1 ? "it" : "them"}.</p> : null}
+    </div>
+  );
+}
+
 export function AdminFestivalsPage() {
   const Query = useQuery({ queryKey: FESTIVALS_KEY, queryFn: getFestivals });
   const [Editing, SetEditing] = useState<string | null>(null);
   const List = Query.data;
-  const IdOf = (Item: Festival) => `${Item.key}-${Item.year}`;
   const Item = List?.festivals.find((Each) => IdOf(Each) === Editing) ?? null;
   const Live = List?.festivals.find((Each) => Each.status === "LIVE");
 
@@ -424,7 +527,7 @@ export function AdminFestivalsPage() {
       </section>
 
       <section className="mt-6 math-card p-5 sm:p-6">
-        <Section title="Ready To Go" description="These have their look, their wishes and their cut scene. Change a date and the build-up, the greeting and the countdown follow it." action={List ? <MasterSwitch list={List} /> : null}>
+        <Section title="All Festivals" description="Those with a picture are ready: change their dates, wishes and cut scene here. The others show their planned dates, and open up as their look is made." action={List ? <MasterSwitch list={List} /> : null}>
           {Query.isLoading ? (
             <LoadingState label="Loading" />
           ) : Query.error || !List ? (
@@ -432,26 +535,10 @@ export function AdminFestivalsPage() {
           ) : (
             <>
               {List.isOn ? null : <p className="ad-rw-notice"><Power size={18} className="shrink-0" /><span>{List.offByServer ? "Festivals are switched off on the server itself, so they can't be switched on from here." : "All festivals are off. The platform shows its usual look on every day until they are switched on again."}</span></p>}
-              <ul className="grid gap-2.5">
-                {List.festivals.map((Each) => (
-                  <Row key={IdOf(Each)} item={Each} allOn={List.isOn} onEdit={() => SetEditing(IdOf(Each))} />
-                ))}
-              </ul>
+              <Calendar list={List} onEdit={(Each) => SetEditing(IdOf(Each))} />
             </>
           )}
         </Section>
-        {List?.coming.length ? (
-          <Section title="Still To Come" description="Planned dates. Each one moves up as its look is finished, and can be changed from then on.">
-            <ul className="mp-fest-coming">
-              {List.coming.map((Each) => (
-                <li key={Each.title}>
-                  <span className="ad-rw-name">{Each.title}</span>
-                  <span className="ad-rw-sub">{SpanText(Each.from, Each.to)}{Each.moon ? ", by the moon" : ""}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        ) : null}
         {List?.history.length ? (
           <Section title="Recent Changes" description="Who changed what here.">
             <ul className="mp-fest-history">

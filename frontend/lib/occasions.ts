@@ -68,10 +68,11 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
 /** main: the first day itself. days: how many. before: the days that lead up to
  *  it. after: the days the wishes are belated. Christmas stays until the 29th;
  *  New Year takes over from the 30th and stays until 7 January (Shailesh, 25
- *  and 26 Dec 2026). */
-const CALENDAR: { key: OccasionKey; main: string; days: number; before: number; after: number }[] = [
-  { key: "christmas", main: "12-25", days: 1, before: 0, after: 4 },
-  { key: "new-year", main: "01-01", days: 7, before: 2, after: 0 },
+ *  and 26 Dec 2026). years: those with a look of their own; every year gets new
+ *  visuals, so last year's never comes back by itself. */
+const CALENDAR: { key: OccasionKey; main: string; days: number; before: number; after: number; years: number[] }[] = [
+  { key: "christmas", main: "12-25", days: 1, before: 0, after: 4, years: [2026] },
+  { key: "new-year", main: "01-01", days: 7, before: 2, after: 0, years: [2027] },
 ];
 
 export function IsOccasionKey(Value: unknown): Value is OccasionKey {
@@ -102,6 +103,7 @@ export function OccasionToday(Now: Date = new Date()): OccasionNow | null {
   for (const Each of CALENDAR) {
     // the days before 1 January are in the old year
     for (const Of of [Year, Year + 1, Year - 1]) {
+      if (!Each.years.includes(Of)) continue;
       const Main = Date.parse(`${Of}-${Each.main}T00:00:00Z`) / 86_400_000;
       const Last = Main + Each.days - 1;
       if (Today < Main - Each.before || Today > Last + Each.after) continue;
