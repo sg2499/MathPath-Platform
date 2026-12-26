@@ -13,6 +13,8 @@ export type OccasionToday = {
   year: number;
   /** The main day is over: the wishes look back at it. */
   belated: boolean;
+  /** false: an admin has left the cut scene out. */
+  scene: boolean;
   personId: string;
   firstName: string;
   line: string;
@@ -30,4 +32,63 @@ export async function getOccasionToday() {
 
 export async function markOccasionSeen(key: string) {
   await api.post(`/occasions/${encodeURIComponent(key)}/seen`);
+}
+
+// ---------- Users > Festivals (2026-12-26) ---------------------------------------------------
+
+export type WishAudience = "STUDENT" | "TEACHER" | "ADMIN";
+export type FestivalStatus = "LIVE" | "NEXT" | "OFF" | "ENDED";
+export type FestivalDates = {
+  /** India's clock time, "2026-12-30T00:00". */
+  startsAt: string;
+  mainFrom: string;
+  mainTo: string;
+  /** Its last minute. */
+  endsAt: string;
+};
+export type Festival = FestivalDates & {
+  key: string;
+  /** What it is called, and what it says. */
+  name: string;
+  title: string;
+  /** The year of its main day. */
+  year: number;
+  isOn: boolean;
+  sceneOn: boolean;
+  status: FestivalStatus;
+  /** The wishes in use; after is empty where the day's own go on. */
+  wishes: { day: Record<WishAudience, string>; after: Record<WishAudience, string> };
+  planned: FestivalDates & { wishes: { day: Record<WishAudience, string>; after: Record<WishAudience, string> } };
+  /** An admin has changed something about it. */
+  changed: boolean;
+};
+export type FestivalList = {
+  now: string;
+  /** The first name in the preview's cut scene. */
+  you: string;
+  isOn: boolean;
+  offByServer: boolean;
+  festivals: Festival[];
+  coming: { title: string; from: string; to: string; moon: boolean }[];
+  history: { id: string; who: string; at: string | null; what: string }[];
+};
+export type FestivalChange = Partial<FestivalDates & Pick<Festival, "isOn" | "sceneOn" | "wishes">>;
+
+export const FESTIVALS_KEY = ["admin", "festivals"] as const;
+const FestivalPath = (Item: Pick<Festival, "key" | "year">) => `/admin/occasions/${encodeURIComponent(Item.key)}/${Item.year}`;
+
+export async function getFestivals() {
+  return (await api.get<FestivalList>("/admin/occasions")).data;
+}
+
+export async function saveFestival(Item: Pick<Festival, "key" | "year">, Change: FestivalChange) {
+  return (await api.patch<FestivalList>(FestivalPath(Item), Change)).data;
+}
+
+export async function resetFestival(Item: Pick<Festival, "key" | "year">) {
+  return (await api.delete<FestivalList>(FestivalPath(Item))).data;
+}
+
+export async function switchFestivals(isOn: boolean) {
+  return (await api.put<FestivalList>("/admin/occasions/switch", { isOn })).data;
 }

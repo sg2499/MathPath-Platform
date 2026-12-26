@@ -45,7 +45,7 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   const Query = useQuery({ queryKey: OCCASION_KEY, queryFn: getOccasionToday, enabled: Ready, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: true, refetchInterval: 10 * 60_000 });
   const Item = Query.data ?? null;
   const Key = Item && IsOccasionKey(Item.key) ? Item.key : null;
-  const Now: OccasionNow | null = Item && Key ? { key: Key, phase: Item.phase, toGo: Item.toGo, year: Item.year } : null;
+  const Now: OccasionNow | null = Item && Key ? { key: Key, phase: Item.phase, toGo: Item.toGo, year: Item.year, scene: Item.scene } : null;
   const [Open, SetOpen] = useState(false);
   const [PlayedNow, SetPlayedNow] = useState(false);
   const [Glow, SetGlow] = useState(false);
@@ -102,11 +102,11 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   }, [Client, Item, Key]);
 
   const Replay = useCallback(() => {
-    if (!Key || Item?.phase === "soon") return;
+    if (!Key || Item?.phase === "soon" || Item?.scene === false) return;
     SetGlow(false);
     SetPlayedNow(true); // and no poster on top of it when it closes
     SetOpen(true);
-  }, [Key, Item?.phase]);
+  }, [Key, Item?.phase, Item?.scene]);
 
   return {
     Item,
@@ -119,8 +119,9 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   };
 }
 
-/** The day's picture behind the dashboard header, with lights along its top and something small moving over it. */
-export function OccasionTrim({ State, Student = false }: { State: DashboardOccasionState; Student?: boolean }) {
+/** The day's picture behind the dashboard header, with lights along its top and something small moving over it.
+ *  Plain: the small sample on the Festivals page. */
+export function OccasionTrim({ State, Student = false, Plain = false }: { State: Pick<DashboardOccasionState, "Now">; Student?: boolean; Plain?: boolean }) {
   const { Now } = State;
   if (!Now) return null;
   const Look = OCCASIONS[Now.key];
@@ -128,7 +129,7 @@ export function OccasionTrim({ State, Student = false }: { State: DashboardOccas
     <div className="mp-occ-trim" data-occasion={Now.key} data-stage={Look.Stage?.(Now)} aria-hidden="true">
       <picture>
         <source media="(max-width: 767px)" srcSet={OccasionArt(Now, "header-tall.webp")} />
-        {Look.RoomyHeader ? <source media={`(max-width: ${Student ? 1399 : 1199}px)`} srcSet={OccasionArt(Now, "header-plain.webp")} /> : null}
+        {Look.RoomyHeader ? <source media={Plain ? undefined : `(max-width: ${Student ? 1399 : 1199}px)`} srcSet={OccasionArt(Now, "header-plain.webp")} /> : null}
         {Look.RoomyHeader && Student ? <source media="(min-width: 1400px)" srcSet={OccasionArt(Now, "header-student.webp")} /> : null}
         <img src={OccasionArt(Now, "header-wide.webp")} alt="" decoding="async" draggable={false} />
       </picture>
@@ -140,8 +141,8 @@ export function OccasionTrim({ State, Student = false }: { State: DashboardOccas
 
 /** The day's pill. It sits inside the header's label and hangs out beside it, out of the flow, so
  *  the label, the title under it and everything else keep the place they have on any other day.
- *  On the days before, it only greets: the scene is kept for the day itself. */
-export function OccasionPill({ State }: { State: DashboardOccasionState }) {
+ *  On the days before, and when the scene is switched off, it only greets. */
+export function OccasionPill({ State }: { State: Pick<DashboardOccasionState, "Now" | "Glow" | "Replay"> }) {
   const { Now } = State;
   if (!Now) return null;
   const Words = OccasionWords(Now);
@@ -154,7 +155,7 @@ export function OccasionPill({ State }: { State: DashboardOccasionState }) {
         <span className="is-short">{Words.short}</span>
       </>
     );
-  if (Now.phase === "soon") {
+  if (Now.phase === "soon" || Now.scene === false) {
     return (
       <span className="mp-occ-pill is-soon" data-occasion={Now.key}>
         {Text}

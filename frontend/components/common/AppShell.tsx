@@ -70,6 +70,7 @@ import {
   PackageOpen,
   Gift,
   Megaphone,
+  PartyPopper,
   Sun,
   Target,
   TrendingUp,
@@ -567,6 +568,13 @@ export function AppShell({
           href: "/admin/announcements",
           icon: Megaphone,
           tooltip: "Posters on the student, teacher and admin dashboards",
+        },
+        {
+          // 2026-12-26: when each festival is on, and its wishes.
+          label: "Festivals",
+          href: "/admin/festivals",
+          icon: PartyPopper,
+          tooltip: "Festive looks, their dates and their wishes",
         },
       ],
     },

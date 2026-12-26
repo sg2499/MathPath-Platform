@@ -1,0 +1,472 @@
+"use client";
+
+// 2026-12-26 (Shailesh: "a tab in the admin login where we can set the start
+// and end time for wishes for every festival so in that way we can control
+// everything end to end"). Users › Festivals: when each one starts and ends,
+// its main days, its wishes, its cut scene, and one switch for all of them.
+// Everything is in India's time. Untouched, each festival runs as planned.
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarClock, Check, ExternalLink, Loader2, PartyPopper, Pencil, Play, Power, RotateCcw } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { ErrorState } from "@/components/common/ErrorState";
+import { LoadingState } from "@/components/common/LoadingState";
+import { PaymentsDialog } from "@/components/payments/PaymentsUi";
+import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
+import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalDates, type FestivalList, type FestivalStatus, type WishAudience } from "@/lib/api/occasions";
+import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
+import { OccasionPill, OccasionTrim } from "./DashboardOccasion";
+import { OccasionOverlay } from "./OccasionOverlay";
+import "./festivals.css";
+
+const AUDIENCES: [WishAudience, string][] = [
+  ["STUDENT", "Students"],
+  ["TEACHER", "Teachers"],
+  ["ADMIN", "Admins"],
+];
+const STATUS: Record<FestivalStatus, { text: string; look: string }> = {
+  LIVE: { text: "On Now", look: "LIVE" },
+  NEXT: { text: "Coming Up", look: "TEASER" },
+  OFF: { text: "Off", look: "OFF" },
+  ENDED: { text: "Ended", look: "ENDED" },
+};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MAX_WISH = 160;
+const Say = (Problem: unknown) => apiErrorDetail(Problem)?.message ?? apiErrorMessage(Problem);
+
+// ---------- days and times, as they are written ----------------------------------------------
+
+const Serial = (Day: string) => Math.round(Date.parse(`${Day.slice(0, 10)}T00:00:00Z`) / 86_400_000);
+const FromSerial = (Day: number) => new Date(Day * 86_400_000).toISOString().slice(0, 10);
+
+function DayText(Day: string, Year = true) {
+  const [Y, M, D] = Day.slice(0, 10).split("-").map(Number);
+  return `${D} ${MONTHS[M - 1]}${Year ? ` ${Y}` : ""}`;
+}
+
+/** "1 to 7 Jan 2027", "30 Dec 2026 to 7 Jan 2027", "25 Dec 2026" */
+function SpanText(From: string, To: string) {
+  if (From.slice(0, 10) === To.slice(0, 10)) return DayText(From);
+  if (From.slice(0, 7) === To.slice(0, 7)) return `${Number(From.slice(8, 10))} to ${DayText(To)}`;
+  return `${DayText(From, From.slice(0, 4) !== To.slice(0, 4))} to ${DayText(To)}`;
+}
+
+function TimeText(Value: string) {
+  const [H, M] = Value.slice(11, 16).split(":").map(Number);
+  return `${H % 12 || 12}:${String(M).padStart(2, "0")} ${H < 12 ? "AM" : "PM"}`;
+}
+
+const Midnights = (Item: FestivalDates) => Item.startsAt.endsWith("T00:00") && Item.endsAt.endsWith("T23:59");
+const Complete = (Item: FestivalDates) => [Item.startsAt, Item.mainFrom, Item.mainTo, Item.endsAt].every(Boolean);
+
+/** What the platform will do, in words. */
+function Story(Item: FestivalDates) {
+  const Build = Serial(Item.mainFrom) - Serial(Item.startsAt);
+  const After = Serial(Item.endsAt) - Serial(Item.mainTo);
+  return [
+    Build > 0 ? `Build-up on ${SpanText(Item.startsAt, FromSerial(Serial(Item.mainFrom) - 1))}.` : "",
+    `The festival itself on ${SpanText(Item.mainFrom, Item.mainTo)}.`,
+    After > 0 ? `Wishes go on for ${After} more day${After === 1 ? "" : "s"}.` : "",
+    `The usual look is back right after ${TimeText(Item.endsAt)} on ${DayText(Item.endsAt)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function useSaved() {
+  const Client = useQueryClient();
+  return (List: FestivalList) => {
+    Client.setQueryData(FESTIVALS_KEY, List);
+    Client.invalidateQueries({ queryKey: OCCASION_KEY });
+  };
+}
+
+// ---------- how one day looks -----------------------------------------------------------------
+
+type PreviewDay = { id: string; text: string; phase: OccasionNow["phase"]; toGo: number };
+
+function PreviewDays(Item: FestivalDates): PreviewDay[] {
+  if (!Complete(Item)) return [{ id: "day", text: "The Day", phase: "day", toGo: 0 }];
+  const Build = Math.max(0, Math.min(14, Serial(Item.mainFrom) - Serial(Item.startsAt)));
+  const Out: PreviewDay[] = [];
+  if (Build > 1) Out.push({ id: "build", text: DayText(Item.startsAt, false), phase: "soon", toGo: Build });
+  if (Build > 0) Out.push({ id: "eve", text: DayText(FromSerial(Serial(Item.mainFrom) - 1), false), phase: "soon", toGo: 1 });
+  Out.push({ id: "day", text: SpanText(Item.mainFrom, Item.mainTo).replace(/ \d{4}$/, ""), phase: "day", toGo: 0 });
+  if (Serial(Item.endsAt) > Serial(Item.mainTo)) Out.push({ id: "after", text: SpanText(FromSerial(Serial(Item.mainTo) + 1), Item.endsAt).replace(/ \d{4}$/, ""), phase: "belated", toGo: 0 });
+  return Out;
+}
+
+const Tool = (Now: OccasionNow) => `/login?occasion=${Now.key}${Now.phase === "soon" ? `-soon-${Now.toGo}` : Now.phase === "belated" && OCCASIONS[Now.key].Belated ? "-belated" : ""}`;
+
+function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: string; dates: FestivalDates; sceneOn: boolean; wishes: Festival["wishes"] }) {
+  const [Day, SetDay] = useState("day");
+  const [Who, SetWho] = useState<WishAudience>("STUDENT");
+  const [Playing, SetPlaying] = useState(false);
+  if (!IsOccasionKey(item.key)) return null;
+  const Key: OccasionKey = item.key;
+  const Days = PreviewDays(dates);
+  const Shown = Days.find((Each) => Each.id === Day) ?? Days.find((Each) => Each.id === "day")!;
+  const Now: OccasionNow = { key: Key, phase: Shown.phase, toGo: Shown.toGo, year: item.year, scene: sceneOn };
+  const Belated = Shown.phase === "belated" && Boolean(OCCASIONS[Key].Belated);
+  const Line = (Shown.phase === "belated" && wishes.after[Who].trim()) || wishes.day[Who].trim() || item.planned.wishes.day[Who];
+  const Plays = sceneOn && Shown.phase !== "soon";
+  const Play_ = () => SetPlaying(true);
+  return (
+    <div className="mp-fest-preview">
+      <div className="mp-fest-picks">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Day">
+          {Days.map((Each) => (
+            <button key={Each.id} type="button" className={`ad-rw-quick ${Each.id === Shown.id ? "is-on" : ""}`} aria-pressed={Each.id === Shown.id} onClick={() => SetDay(Each.id)}>
+              {Each.text}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Who sees it">
+          {AUDIENCES.map(([Id, Label]) => (
+            <button key={Id} type="button" className={`ad-rw-quick ${Id === Who ? "is-on" : ""}`} aria-pressed={Id === Who} onClick={() => SetWho(Id)}>
+              {Label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mp-fest-looks">
+        <figure>
+          <div className="mp-fest-header" data-occasion={Key}>
+            <OccasionTrim State={{ Now }} Plain />
+            <p className="mp-fest-header-label">
+              Dashboard
+              <OccasionPill State={{ Now, Glow: false, Replay: Play_ }} />
+            </p>
+          </div>
+          <figcaption className="ad-rw-sub">Dashboard Header</figcaption>
+        </figure>
+        <figure>
+          <div className="mp-fest-login" data-occasion={Key}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={OccasionArt(Now, "login-wide.webp")} alt="" />
+            <span>{OccasionWords(Now).long}</span>
+          </div>
+          <figcaption className="ad-rw-sub">Sign-In Page</figcaption>
+        </figure>
+      </div>
+      <p className="mp-fest-line">{Shown.phase === "soon" ? "Only the look and the greeting on these days. The wish and the cut scene are kept for the festival itself." : <>&ldquo;{Line}&rdquo;</>}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="ad-rw-quick inline-flex items-center gap-2" onClick={Play_} disabled={!Plays}>
+          <Play size={15} /> Play Cut Scene
+        </button>
+        <a className="ad-rw-quick inline-flex items-center gap-2" href={Tool(Now)} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={15} /> Open Sign-In Page
+        </a>
+      </div>
+      {Playing ? <OccasionOverlay Occasion={Key} Wish={{ title: item.title, firstName: you, line: Line, belated: Belated }} OnDone={() => SetPlaying(false)} /> : null}
+    </div>
+  );
+}
+
+// ---------- the editor ------------------------------------------------------------------------
+
+type Draft = FestivalDates & Pick<Festival, "isOn" | "sceneOn" | "wishes">;
+const DraftOf = (Item: Festival): Draft => ({ startsAt: Item.startsAt, mainFrom: Item.mainFrom, mainTo: Item.mainTo, endsAt: Item.endsAt, isOn: Item.isOn, sceneOn: Item.sceneOn, wishes: { day: { ...Item.wishes.day }, after: { ...Item.wishes.after } } });
+
+function Editor({ item, you, onClose }: { item: Festival; you: string; onClose: () => void }) {
+  const Saved = useSaved();
+  const [Draft_, SetDraft] = useState<Draft>(() => DraftOf(item));
+  const [Error, SetError] = useState<string | null>(null);
+  const [Asking, SetAsking] = useState(false);
+  const Set_ = <K extends keyof Draft>(Key: K, Value: Draft[K]) => {
+    SetError(null);
+    SetDraft((Current) => ({ ...Current, [Key]: Value }));
+  };
+  const SetWish = (Part: "day" | "after", Who: WishAudience, Value: string) => Set_("wishes", { ...Draft_.wishes, [Part]: { ...Draft_.wishes[Part], [Who]: Value } });
+
+  const Done = { onSuccess: (List: FestivalList) => { Saved(List); onClose(); }, onError: (Problem: unknown) => SetError(Say(Problem)) };
+  const Save = useMutation({ mutationFn: () => saveFestival(item, Draft_ satisfies FestivalChange), ...Done });
+  const Reset = useMutation({ mutationFn: () => resetFestival(item), ...Done });
+  const Busy = Save.isPending || Reset.isPending;
+
+  const Filled = Complete(Draft_);
+  const Ordered = Filled && Draft_.startsAt.slice(0, 10) <= Draft_.mainFrom && Draft_.mainFrom <= Draft_.mainTo && Draft_.mainTo <= Draft_.endsAt.slice(0, 10);
+  const HasAfter = Ordered && Serial(Draft_.endsAt) > Serial(Draft_.mainTo);
+  const Submit = () => {
+    SetError(null);
+    if (!Filled) return SetError("Fill in all four dates.");
+    Save.mutate();
+  };
+
+  const WishFields = (Part: "day" | "after") => (
+    <div className="grid gap-3">
+      {AUDIENCES.map(([Who, Label]) => {
+        const Planned = item.planned.wishes[Part][Who];
+        return (
+          <label key={Who} className="grid gap-1.5">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="ad-rw-label">{Label}</span>
+              <span className="ad-rw-hint tabular-nums">{Draft_.wishes[Part][Who].length} / {MAX_WISH}</span>
+            </span>
+            <textarea className="math-input mp-fest-wish" rows={2} maxLength={MAX_WISH} value={Draft_.wishes[Part][Who]} placeholder={Planned || "Same as on the day"} onChange={(Event) => SetWish(Part, Who, Event.target.value)} />
+          </label>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <PaymentsDialog
+      open
+      wide
+      title={`${item.name} ${item.year}`}
+      kicker="Festival"
+      // Escape closes the cut scene being previewed first, and keeps what has been typed
+      onClose={() => { if (!document.querySelector(".mp-occ-scene")) onClose(); }}
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          {item.changed ? (
+            Asking ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="ad-rw-sub">Planned dates and wishes again?</span>
+                <button type="button" className="ad-rw-quick" onClick={() => SetAsking(false)} disabled={Busy}>Keep Mine</button>
+                <button type="button" className="ad-rw-quick inline-flex items-center gap-2" onClick={() => Reset.mutate()} disabled={Busy}>
+                  {Reset.isPending ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />} Yes, Reset
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="ad-rw-quick inline-flex items-center gap-2" onClick={() => SetAsking(true)} disabled={Busy}>
+                <RotateCcw size={15} /> Reset To Planned
+              </button>
+            )
+          ) : null}
+          <span className="mp-fest-foot">
+            <button type="button" className="math-button-secondary" onClick={onClose} disabled={Busy}>Cancel</button>
+            <button type="button" className="math-button-primary inline-flex items-center gap-2" onClick={Submit} disabled={Busy}>
+              {Save.isPending ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Save Changes
+            </button>
+          </span>
+        </div>
+      }
+    >
+      <div className="grid gap-6">
+        <section className="grid gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid min-w-0 gap-2">
+              <span className="ad-rw-label">Look Starts</span>
+              <input type="datetime-local" className="math-input" value={Draft_.startsAt} onChange={(Event) => Set_("startsAt", Event.target.value.slice(0, 16))} />
+            </label>
+            <label className="grid min-w-0 gap-2">
+              <span className="ad-rw-label">Look Ends</span>
+              <input type="datetime-local" className="math-input" value={Draft_.endsAt} onChange={(Event) => Set_("endsAt", Event.target.value.slice(0, 16))} />
+            </label>
+            <label className="grid min-w-0 gap-2">
+              <span className="ad-rw-label">First Main Day</span>
+              <input type="date" className="math-input" value={Draft_.mainFrom} onChange={(Event) => Set_("mainFrom", Event.target.value)} />
+            </label>
+            <label className="grid min-w-0 gap-2">
+              <span className="ad-rw-label">Last Main Day</span>
+              <input type="date" className="math-input" value={Draft_.mainTo} onChange={(Event) => Set_("mainTo", Event.target.value)} />
+            </label>
+          </div>
+          <p className="ad-rw-notice"><CalendarClock size={18} className="shrink-0" /><span>{Ordered ? Story(Draft_) : "The look must start on or before the first main day, and end on or after the last one."}</span></p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="ad-rw-toggle">
+              <input type="checkbox" checked={Draft_.isOn} onChange={(Event) => Set_("isOn", Event.target.checked)} />
+              <span>
+                <span className="ad-rw-name block">Festival On</span>
+                <span className="ad-rw-sub">Off: the usual look stays on these days.</span>
+              </span>
+            </label>
+            <label className="ad-rw-toggle">
+              <input type="checkbox" checked={Draft_.sceneOn} onChange={(Event) => Set_("sceneOn", Event.target.checked)} />
+              <span>
+                <span className="ad-rw-name block">Cut Scene</span>
+                <span className="ad-rw-sub">Off: the look stays, with no scene.</span>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section className="grid gap-3">
+          <h3 className="ad-rw-h2">Wishes On The Day</h3>
+          {WishFields("day")}
+        </section>
+        {HasAfter ? (
+          <section className="grid gap-3">
+            <h3 className="ad-rw-h2">Wishes On The Days After</h3>
+            {WishFields("after")}
+          </section>
+        ) : null}
+        <p className="ad-rw-hint">Leave a wish empty to use the planned one. Each person&apos;s first name is added before it.</p>
+        {Error ? <ErrorState message={Error} /> : null}
+
+        <section className="grid gap-3">
+          <h3 className="ad-rw-h2">Preview</h3>
+          <Preview item={item} you={you} dates={Ordered ? Draft_ : item} sceneOn={Draft_.sceneOn} wishes={Draft_.wishes} />
+        </section>
+      </div>
+    </PaymentsDialog>
+  );
+}
+
+// ---------- the page --------------------------------------------------------------------------
+
+function Row({ item, allOn, onEdit }: { item: Festival; allOn: boolean; onEdit: () => void }) {
+  const Saved = useSaved();
+  const [Asking, SetAsking] = useState(false);
+  const Toggle = useMutation({ mutationFn: () => saveFestival(item, { isOn: !item.isOn }), onSuccess: Saved, onSettled: () => SetAsking(false) });
+  const Known = IsOccasionKey(item.key);
+  const Look = STATUS[item.status];
+  return (
+    <li className="mp-fest-row">
+      <span className="mp-fest-thumb" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {Known ? <img src={OccasionArt({ key: item.key as OccasionKey, phase: "day", toGo: 0 }, "login-wide.webp")} alt="" /> : null}
+      </span>
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="ad-rw-name">{item.name}</span>
+          <span className="mp-annc-status" data-status={Look.look}>{Look.text}</span>
+          {item.changed ? <span className="ad-rw-chip is-ready">Changed</span> : null}
+        </div>
+        <span className="ad-rw-sub">
+          On from {SpanText(item.startsAt, item.endsAt)}
+          {Midnights(item) ? "" : `, ${TimeText(item.startsAt)} on the first day until ${TimeText(item.endsAt)} on the last`}. Main {item.mainFrom === item.mainTo ? "day" : "days"} {SpanText(item.mainFrom, item.mainTo)}.
+          {item.sceneOn ? "" : " Cut scene off."}
+        </span>
+        {Toggle.error ? <ErrorState message={Say(Toggle.error)} /> : null}
+      </div>
+      {Asking ? (
+        <div className="mp-fest-actions items-center" role="group" aria-label={`Confirm switching ${item.name} off`}>
+          <span className="ad-rw-sub">It is on now. Take it down at once?</span>
+          <button type="button" className="math-role-action-button h-9 px-3" onClick={() => SetAsking(false)} disabled={Toggle.isPending}>Keep On</button>
+          <button type="button" className="math-button-primary ad-rw-danger inline-flex h-9 items-center gap-2" onClick={() => Toggle.mutate()} disabled={Toggle.isPending}>
+            {Toggle.isPending ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />} Switch Off
+          </button>
+        </div>
+      ) : (
+      <div className="mp-fest-actions">
+        <button type="button" className="math-role-action-button inline-flex h-9 items-center gap-2 px-3" onClick={() => (item.status === "LIVE" ? SetAsking(true) : Toggle.mutate())} disabled={Toggle.isPending || !allOn} aria-pressed={item.isOn}>
+          {Toggle.isPending ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}
+          {item.isOn ? "Switch Off" : "Switch On"}
+        </button>
+        <button type="button" className="math-role-action-button inline-flex h-9 items-center gap-2 px-3" onClick={onEdit}>
+          <Pencil size={15} /> Edit
+        </button>
+      </div>
+      )}
+    </li>
+  );
+}
+
+function Section({ title, description, children, action }: { title: string; description: ReactNode; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="ad-rw-panel mp-fest-panel">
+      <div className="mp-headbar ad-rw-head">
+        <h2 className="mp-headbar-head ad-rw-h2">{title}</h2>
+        <p className="mp-headbar-desc ad-rw-desc">{description}</p>
+        {action ? <div className="mp-headbar-act flex flex-wrap gap-2">{action}</div> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function MasterSwitch({ list }: { list: FestivalList }) {
+  const Saved = useSaved();
+  const [Asking, SetAsking] = useState(false);
+  const Switch = useMutation({ mutationFn: switchFestivals, onSuccess: Saved, onSettled: () => SetAsking(false) });
+  useEffect(() => SetAsking(false), [list.isOn]);
+  if (list.offByServer) return null;
+  if (!list.isOn)
+    return (
+      <button type="button" className="math-button-primary inline-flex items-center gap-2" onClick={() => Switch.mutate(true)} disabled={Switch.isPending}>
+        {Switch.isPending ? <Loader2 size={16} className="animate-spin" /> : <Power size={16} />} Switch Festivals On
+      </button>
+    );
+  return Asking ? (
+    <span className="mp-annc-confirm" role="group" aria-label="Confirm switching all festivals off">
+      <span className="ad-rw-sub">Usual look everywhere, at once?</span>
+      <button type="button" className="math-role-action-button h-9 px-3" onClick={() => SetAsking(false)} disabled={Switch.isPending}>Keep On</button>
+      <button type="button" className="math-button-primary ad-rw-danger inline-flex h-9 items-center gap-2" onClick={() => Switch.mutate(false)} disabled={Switch.isPending}>
+        {Switch.isPending ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />} Switch All Off
+      </button>
+    </span>
+  ) : (
+    <button type="button" className="math-role-action-button inline-flex h-9 items-center gap-2 px-3" onClick={() => SetAsking(true)}>
+      <Power size={15} /> Switch All Off
+    </button>
+  );
+}
+
+function When(Iso: string | null) {
+  if (!Iso) return "";
+  const India = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Iso)).replace(", ", "T");
+  return `${DayText(India)}, ${TimeText(India)}`;
+}
+
+export function AdminFestivalsPage() {
+  const Query = useQuery({ queryKey: FESTIVALS_KEY, queryFn: getFestivals });
+  const [Editing, SetEditing] = useState<string | null>(null);
+  const List = Query.data;
+  const IdOf = (Item: Festival) => `${Item.key}-${Item.year}`;
+  const Item = List?.festivals.find((Each) => IdOf(Each) === Editing) ?? null;
+  const Live = List?.festivals.find((Each) => Each.status === "LIVE");
+
+  return (
+    <>
+      <section className="math-hero math-slide-up">
+        <div className="relative z-10">
+          <p className="math-block-header"><PartyPopper size={14} />Festive Looks</p>
+          <h1 className="math-title">Festivals</h1>
+          <p className="math-subtitle">
+            When each festival starts and ends on the sign-in page and the dashboards, and what it wishes everyone. All times are India time, and the usual look comes back by itself.
+            {List ? (!List.isOn ? " All festivals are off right now." : Live ? ` ${Live.name} is on now.` : " No festival is on right now.") : ""}
+          </p>
+        </div>
+      </section>
+
+      <section className="mt-6 math-card p-5 sm:p-6">
+        <Section title="Ready To Go" description="These have their look, their wishes and their cut scene. Change a date and the build-up, the greeting and the countdown follow it." action={List ? <MasterSwitch list={List} /> : null}>
+          {Query.isLoading ? (
+            <LoadingState label="Loading" />
+          ) : Query.error || !List ? (
+            <ErrorState message={apiErrorMessage(Query.error)} />
+          ) : (
+            <>
+              {List.isOn ? null : <p className="ad-rw-notice"><Power size={18} className="shrink-0" /><span>{List.offByServer ? "Festivals are switched off on the server itself, so they can't be switched on from here." : "All festivals are off. The platform shows its usual look on every day until they are switched on again."}</span></p>}
+              <ul className="grid gap-2.5">
+                {List.festivals.map((Each) => (
+                  <Row key={IdOf(Each)} item={Each} allOn={List.isOn} onEdit={() => SetEditing(IdOf(Each))} />
+                ))}
+              </ul>
+            </>
+          )}
+        </Section>
+        {List?.coming.length ? (
+          <Section title="Still To Come" description="Planned dates. Each one moves up as its look is finished, and can be changed from then on.">
+            <ul className="mp-fest-coming">
+              {List.coming.map((Each) => (
+                <li key={Each.title}>
+                  <span className="ad-rw-name">{Each.title}</span>
+                  <span className="ad-rw-sub">{SpanText(Each.from, Each.to)}{Each.moon ? ", by the moon" : ""}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+        {List?.history.length ? (
+          <Section title="Recent Changes" description="Who changed what here.">
+            <ul className="mp-fest-history">
+              {List.history.map((Each) => (
+                <li key={Each.id}>
+                  <span className="ad-rw-name">{Each.what}</span>
+                  <span className="ad-rw-sub">{Each.who}, {When(Each.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+      </section>
+
+      {Item && List ? <Editor key={Editing} item={Item} you={List.you} onClose={() => SetEditing(null)} /> : null}
+    </>
+  );
+}
