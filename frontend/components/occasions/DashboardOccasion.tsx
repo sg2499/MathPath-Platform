@@ -17,7 +17,7 @@ import { Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getOccasionToday, markOccasionSeen, OCCASION_KEY, type OccasionToday } from "@/lib/api/occasions";
-import { IsOccasionKey, OCCASIONS, type OccasionKey } from "@/lib/occasions";
+import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
 import { OccasionOverlay } from "./OccasionOverlay";
 import { JustPlayed, RememberHere, SavesData, SeenHere } from "./occasionMemory";
 import "./occasions.css";
@@ -27,9 +27,12 @@ const SomethingElseIsOpen = () => Boolean(document.querySelector('[aria-modal="t
 export type DashboardOccasionState = {
   Item: OccasionToday | null;
   Key: OccasionKey | null;
+  Now: OccasionNow | null;
   /** Whether the poster pop-up may open: not on the visit that plays the scene. */
   PosterAllowed: boolean;
   Replay: () => void;
+  /** The scene has just closed: the pill shows where to find it again. */
+  Glow: boolean;
   Overlay: ReactNode;
 };
 
@@ -42,8 +45,10 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   const Query = useQuery({ queryKey: OCCASION_KEY, queryFn: getOccasionToday, enabled: Ready, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: true, refetchInterval: 10 * 60_000 });
   const Item = Query.data ?? null;
   const Key = Item && IsOccasionKey(Item.key) ? Item.key : null;
+  const Now: OccasionNow | null = Item && Key ? { key: Key, phase: Item.phase, toGo: Item.toGo, year: Item.year } : null;
   const [Open, SetOpen] = useState(false);
   const [PlayedNow, SetPlayedNow] = useState(false);
+  const [Glow, SetGlow] = useState(false);
   const Hold = HoldHere || Item?.hold === "assessment";
   const Waiting = Wait && Item?.hold === "birthday";
   const Tried = useRef("");
@@ -82,8 +87,14 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
     };
   }, [Ready, Item, Key, Hold, Waiting]);
 
+  // it played over the sign-in page a moment ago
+  useEffect(() => {
+    if (JustPlayed()) SetGlow(true);
+  }, []);
+
   const Close = useCallback(() => {
     SetOpen(false);
+    SetGlow(true);
     if (!Item || !Key || Item.seen) return;
     RememberHere(Item.key, Item.personId);
     Client.setQueryData<OccasionToday | null>(OCCASION_KEY, { ...Item, seen: true });
@@ -91,26 +102,35 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   }, [Client, Item, Key]);
 
   const Replay = useCallback(() => {
-    if (Key) SetOpen(true);
-  }, [Key]);
+    if (!Key || Item?.phase === "soon") return;
+    SetGlow(false);
+    SetPlayedNow(true); // and no poster on top of it when it closes
+    SetOpen(true);
+  }, [Key, Item?.phase]);
 
   return {
     Item,
     Key,
+    Now,
     PosterAllowed: Query.isFetched && !JustPlayed() && !Open && !PlayedNow && !(WillPlay && Item && !SeenHere(Item.key, Item.personId) && !SavesData()),
     Replay,
+    Glow,
     Overlay: Open && Item && Key ? <OccasionOverlay Occasion={Key} Wish={Item} OnDone={Close} /> : null,
   };
 }
 
-/** The day's picture behind the dashboard header, with lights along its top and a light fall of snow. */
-export function OccasionTrim({ Occasion }: { Occasion: OccasionKey | null }) {
-  if (!Occasion) return null;
+/** The day's picture behind the dashboard header, with lights along its top and something small moving over it. */
+export function OccasionTrim({ State, Student = false }: { State: DashboardOccasionState; Student?: boolean }) {
+  const { Now } = State;
+  if (!Now) return null;
+  const Look = OCCASIONS[Now.key];
   return (
-    <div className="mp-occ-trim" data-occasion={Occasion} aria-hidden="true">
+    <div className="mp-occ-trim" data-occasion={Now.key} data-stage={Look.Stage?.(Now)} aria-hidden="true">
       <picture>
-        <source media="(max-width: 767px)" srcSet={`/occasions/${Occasion}/header-tall.webp`} />
-        <img src={`/occasions/${Occasion}/header-wide.webp`} alt="" decoding="async" draggable={false} />
+        <source media="(max-width: 767px)" srcSet={OccasionArt(Now, "header-tall.webp")} />
+        {Look.RoomyHeader ? <source media={`(max-width: ${Student ? 1399 : 1199}px)`} srcSet={OccasionArt(Now, "header-plain.webp")} /> : null}
+        {Look.RoomyHeader && Student ? <source media="(min-width: 1400px)" srcSet={OccasionArt(Now, "header-student.webp")} /> : null}
+        <img src={OccasionArt(Now, "header-wide.webp")} alt="" decoding="async" draggable={false} />
       </picture>
       <div className="mp-occ-snow"><i /><i /></div>
       <div className="mp-occ-string"><i /><i /><i /></div>
@@ -119,16 +139,34 @@ export function OccasionTrim({ Occasion }: { Occasion: OccasionKey | null }) {
 }
 
 /** The day's pill. It sits inside the header's label and hangs out beside it, out of the flow, so
- *  the label, the title under it and everything else keep the place they have on any other day. */
+ *  the label, the title under it and everything else keep the place they have on any other day.
+ *  On the days before, it only greets: the scene is kept for the day itself. */
 export function OccasionPill({ State }: { State: DashboardOccasionState }) {
-  if (!State.Key || !State.Item) return null;
-  const Look = OCCASIONS[State.Key];
-  const Words = State.Item.belated ? Look.Belated : State.Item.title;
+  const { Now } = State;
+  if (!Now) return null;
+  const Words = OccasionWords(Now);
+  const Text =
+    Words.long === Words.short ? (
+      <span>{Words.long}</span>
+    ) : (
+      <>
+        <span className="is-long">{Words.long}</span>
+        <span className="is-short">{Words.short}</span>
+      </>
+    );
+  if (Now.phase === "soon") {
+    return (
+      <span className="mp-occ-pill is-soon" data-occasion={Now.key}>
+        {Text}
+      </span>
+    );
+  }
   return (
-    <button type="button" className="mp-occ-pill" data-occasion={State.Key} onClick={State.Replay} aria-label={`${Words}. Play It Again`} title="Play It Again">
-      <span className={State.Item.belated ? "is-long" : undefined}>{Words}</span>
-      {State.Item.belated ? <span className="is-short">{Look.BelatedShort}</span> : null}
-      <Play size={11} fill="currentColor" aria-hidden="true" />
+    <button type="button" className={`mp-occ-pill${State.Glow ? " is-found" : ""}`} data-occasion={Now.key} onClick={State.Replay} aria-label={`${Words.long}. Play It Again`} title="Play It Again">
+      {Text}
+      <i className="mp-occ-play" aria-hidden="true">
+        <Play size={9} fill="currentColor" />
+      </i>
     </button>
   );
 }

@@ -93,7 +93,7 @@ export default function AdminDashboardPage() {
       <main className="math-dashboard-page math-dashboard-admin w-full space-y-5">
         <section className="math-dashboard-hero math-dashboard-hero-admin math-dashboard-hero-clean" data-occasion={Occasion.Key || undefined}>
           <div className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-blue-400/16 blur-3xl" />
-          <OccasionTrim Occasion={Occasion.Key} />
+          <OccasionTrim State={Occasion} />
           <div className="pointer-events-none absolute bottom-0 left-1/3 h-36 w-36 rounded-full bg-violet-300/14 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 flex-1">

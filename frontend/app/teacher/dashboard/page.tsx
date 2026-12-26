@@ -94,7 +94,7 @@ export default function TeacherDashboardPage() {
       <main className="math-dashboard-page math-dashboard-teacher w-full space-y-5">
         <section className="math-dashboard-hero math-dashboard-hero-teacher math-dashboard-hero-clean" data-occasion={Occasion.Key || undefined}>
           <div className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-[#E6B8A2]/20 blur-3xl" />
-          <OccasionTrim Occasion={Occasion.Key} />
+          <OccasionTrim State={Occasion} />
           <div className="pointer-events-none absolute bottom-0 left-1/3 h-36 w-36 rounded-full bg-[#B76E79]/18 blur-3xl" />
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">

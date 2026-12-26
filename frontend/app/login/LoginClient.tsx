@@ -20,7 +20,7 @@ import type { LoginRole } from "./_stage/shared";
 import OccasionLoginLayer, { OccasionBoundary } from "./_occasion/OccasionLoginLayer";
 import SignInScene from "./_occasion/SignInScene";
 import type { SignInSceneHandle } from "./_occasion/SignInScene";
-import type { OccasionKey } from "@/lib/occasions";
+import type { OccasionNow } from "@/lib/occasions";
 
 type ThemeMode = "light" | "dark";
 type LoginTab = "ADMIN" | "TEACHER" | "STUDENT";
@@ -197,13 +197,10 @@ function RoleMismatchMessage(User: CurrentUser) {
 export default function LoginClient({
   InitialRole,
   Occasion = null,
-  Belated = false,
 }: {
   InitialRole?: string | null;
   /** Today's festival or special day (lib/occasions.ts); most days, none. */
-  Occasion?: OccasionKey | null;
-  /** Its main day is over. */
-  Belated?: boolean;
+  Occasion?: OccasionNow | null;
 }) {
   const Router = useRouter();
   const [ActiveTab, SetActiveTab] = useState<LoginTab>(() => ResolveInitialLoginTab(InitialRole));
@@ -447,14 +444,24 @@ export default function LoginClient({
     SetError("");
   }
 
-  // A sign-in page left open past midnight (India) moves on to the new day's look by itself.
+  // A sign-in page left open past midnight (India) moves on to the new day's look by itself. It asks
+  // once more a quarter of an hour later, for a device whose clock runs fast.
   useEffect(() => {
-    if (!Occasion) return;
     const Day = 86_400_000;
-    const SinceMidnight = (Date.now() + 5.5 * 3_600_000) % Day;
-    const Timer = window.setTimeout(() => Router.refresh(), Day - SinceMidnight + 2000);
+    let Timer = 0;
+    const Arm = () => {
+      const SinceMidnight = (Date.now() + 5.5 * 3_600_000) % Day;
+      Timer = window.setTimeout(() => {
+        Router.refresh();
+        Timer = window.setTimeout(() => {
+          Router.refresh();
+          Arm();
+        }, 15 * 60_000);
+      }, Day - SinceMidnight + 2000);
+    };
+    Arm();
     return () => window.clearTimeout(Timer);
-  }, [Occasion, Belated, Router]);
+  }, [Router]);
 
   // A short shake on the form whenever a new error appears, so it is noticed without being read.
   useEffect(() => {
@@ -472,16 +479,19 @@ export default function LoginClient({
   ) : null;
 
   return (
-    <main className="mp-si" data-role={StageRole} data-occasion={Occasion || undefined} data-testid="login-shell">
+    <main className="mp-si" data-role={StageRole} data-occasion={Occasion?.key} data-occasion-phase={Occasion?.phase} data-testid="login-shell">
       <div className="mp-si-frame" data-testid="login-frame">
         {Occasion ? (
           <>
             <OccasionBoundary>
-              <OccasionLoginLayer Occasion={Occasion} Belated={Belated} />
+              <OccasionLoginLayer Now={Occasion} />
             </OccasionBoundary>
-            <OccasionBoundary>
-              <SignInScene ref={SceneRef} Occasion={Occasion} />
-            </OccasionBoundary>
+            {/* the cut scene is kept for the day itself */}
+            {Occasion.phase !== "soon" ? (
+              <OccasionBoundary>
+                <SignInScene ref={SceneRef} Occasion={Occasion.key} />
+              </OccasionBoundary>
+            ) : null}
           </>
         ) : null}
         <header className="mp-si-top">

@@ -20,7 +20,9 @@ const TAU = Math.PI * 2;
 const BASE = 0.75, TOP = 10.1;                                   // the foliage, in metres
 const radiusAt = (y) => 3.75 * Math.pow(clamp(1 - (y - BASE) / (TOP - BASE)), 0.9) + 0.06;
 
+// sq(x), not pow(x, 2.0): pow of a negative number is undefined, and some phones draw it black
 const NOISE = `
+float sq(float x){ return x*x; }
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<4;i++){ s += a*vn(p); p = p*2.03 + 17.1; a *= 0.5; } return s; }`;
@@ -301,7 +303,7 @@ export function build({ renderer, light, small }) {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vW2; uniform float uLit, uWarm, uFlash, uT; ${NOISE}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         float on = smoothstep(vW2.y - 0.5, vW2.y + 0.9, uLit); float an = atan(vW2.x, vW2.z); float pool = 0.42 + 0.95*pow(vn(vec2(an*6.5, vW2.y*2.3)), 1.5); float depth = smoothstep(0.45, 1.0, length(vW2.xz) / (3.75*pow(clamp(1.0-(vW2.y-0.75)/9.35,0.0,1.0),0.9)+0.35));
-        float front = exp(-pow((uLit - vW2.y - 0.1)/0.75, 2.0));
+        float front = exp(-sq((uLit - vW2.y - 0.1)/0.75));
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0,0.62,0.12) * (on * pool * (0.32 + 1.0*depth) * 3.3 + front * 2.4 + uFlash * smoothstep(5.0,10.0,vW2.y) * 2.2);`);
   };
   const branches = new THREE.InstancedMesh(bg, foliage, B.length);
@@ -312,7 +314,7 @@ export function build({ renderer, light, small }) {
   const bulbs = [], NB = light ? 360 : 560; const tint = [[1, 0.58, 0.20], [1, 0.60, 0.22], [1, 0.68, 0.32], [1, 0.16, 0.10], [1, 0.60, 0.22], [0.16, 0.45, 1], [1, 0.62, 0.26], [0.18, 0.9, 0.32]];
   for (let i = 0; i < NB; i++) { const k = i / (NB - 1), f = 1 - Math.pow(1 - k, 0.62), y = mix(BASE + 0.15, TOP - 0.1, f), a = f * 11.5 * TAU + 0.4, sag = 0.10 * Math.sin(i * 0.9), r = radiusAt(y) * (0.97 + 0.07 * hash(i, 51)) + 0.05; const c = tint[i % tint.length]; bulbs.push({ p: [Math.sin(a) * r, y + sag, Math.cos(a) * r], c, s: 0.8 + 0.5 * hash(i, 52), h: hash(i, 53) }); }
   tree.add(pts(NB, [["position", bulbs.flatMap((b) => b.p), 3], ["col", bulbs.flatMap((b) => b.c), 3], ["a", bulbs.flatMap((b) => [b.s, b.h]), 2]],
-    `attribute vec3 col; attribute vec2 a; uniform float uLit, uT, uPx; varying vec3 vC; varying float vA; void main(){ float on = smoothstep(position.y-0.05, position.y+0.18, uLit); float pop = exp(-pow((uLit-position.y-0.30)/0.42,2.0)); float tw = 0.74 + 0.26*sin(uT*(1.6+3.2*a.y) + a.y*50.0); vC = col*(1.0 + pop*0.35); vA = on*(tw + pop*0.25);
+    `attribute vec3 col; attribute vec2 a; uniform float uLit, uT, uPx; varying vec3 vC; varying float vA; void main(){ float on = smoothstep(position.y-0.05, position.y+0.18, uLit); float pop = exp(-(uLit-position.y-0.30)*(uLit-position.y-0.30)/0.1764); float tw = 0.74 + 0.26*sin(uT*(1.6+3.2*a.y) + a.y*50.0); vC = col*(1.0 + pop*0.35); vA = on*(tw + pop*0.25);
       vec4 mv = modelViewMatrix*vec4(position,1.0); vec3 out3 = normalize((modelViewMatrix*vec4(position.x,0.0,position.z,0.0)).xyz); vA *= smoothstep(-0.45,0.1,out3.z); mv.z += 0.16; gl_PointSize = a.x*(0.50+0.16*pop)*uPx/-mv.z; gl_Position = projectionMatrix*mv; }`,
     "varying vec3 vC; varying float vA; void main(){ float r = length(gl_PointCoord-0.5)*2.0; float core = smoothstep(0.20,0.10,r); float halo = pow(max(0.0,1.0-r),2.6); gl_FragColor = vec4((mix(vC,vec3(1.0,0.93,0.80),0.42)*core*2.3 + vC*halo*0.55)*vA, 1.0); }"));
 
