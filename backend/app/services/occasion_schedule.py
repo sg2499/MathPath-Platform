@@ -123,11 +123,14 @@ def _Apply(Plan: Run, Row: OccasionSetting | None) -> Run:
     )
 
 
-def Runs(Db: Session, Around: date) -> list[Run]:
-    """Every festival's run in the year before, this one and the next."""
-    Years = (Around.year - 1, Around.year, Around.year + 1)
+def Runs(Db: Session, Years: tuple[int, ...]) -> list[Run]:
+    """Every festival's run in those years, where that year has a look of its own."""
     Rows = {(Row.occasion_key, Row.year): Row for Row in Db.query(OccasionSetting).filter(OccasionSetting.year.in_(Years))}
-    return [_Apply(_Planned(Slot, Year), Rows.get((Slot.item.key, Year))) for Slot in C.CALENDAR for Year in Years]
+    return [_Apply(_Planned(Slot, Year), Rows.get((Slot.item.key, Year))) for Slot in C.CALENDAR for Year in Slot.looks if Year in Years]
+
+
+def _Around(Day: date) -> tuple[int, ...]:
+    return (Day.year - 1, Day.year, Day.year + 1)
 
 
 def SwitchedOff(Db: Session) -> bool:
@@ -141,7 +144,7 @@ def SwitchedOff(Db: Session) -> bool:
 def RunAt(Db: Session, Moment: datetime) -> Run | None:
     if SwitchedOff(Db):
         return None
-    return next((Each for Each in Runs(Db, Moment.date()) if Each.is_on and Each.Covers(Moment)), None)
+    return next((Each for Each in Runs(Db, _Around(Moment.date())) if Each.is_on and Each.Covers(Moment)), None)
 
 
 def PublicSchedule(Db: Session) -> dict[str, Any]:
@@ -161,7 +164,7 @@ def PublicSchedule(Db: Session) -> dict[str, Any]:
                 "endsAt": (Each.ends_at + MINUTE).isoformat(),
                 "scene": Each.scene_on,
             }
-            for Each in Runs(Db, Moment.date())
+            for Each in Runs(Db, _Around(Moment.date()))
             if Each.is_on and Each.ends_at > Moment - timedelta(days=2) and Each.starts_at < Moment + timedelta(days=45)
         ]
     }
@@ -171,11 +174,11 @@ def PublicSchedule(Db: Session) -> dict[str, Any]:
 
 
 def _Status(Each: Run, Moment: datetime, Off: bool) -> str:
+    if Moment >= Each.ends_at + MINUTE:
+        return "ENDED"
     if not Each.is_on or Off:
         return "OFF"
-    if Each.Covers(Moment):
-        return "LIVE"
-    return "NEXT" if Moment < Each.starts_at else "ENDED"
+    return "LIVE" if Each.Covers(Moment) else "NEXT"
 
 
 def _Same(Each: Run) -> tuple:
@@ -226,21 +229,42 @@ def _History(Db: Session) -> list[dict[str, Any]]:
     return Out
 
 
+def _Coming() -> list[C.Planned]:
+    """What is planned and has no look yet, the festivals of CALENDAR in the
+    years after theirs included: their look is made anew."""
+    Out = list(C.COMING)
+    for Slot in C.CALENDAR:
+        for Year in range(min(Slot.looks) + 1, C.LAST_YEAR + 1):
+            if Year not in Slot.looks:
+                Plan = _Planned(Slot, Year)
+                Out.append(C.Planned(Slot.item.name, Year, Plan.main_from, Plan.main_to))
+    return sorted(Out, key=lambda Each: (Each.year, Each.first or date(Each.year, 12, 31), Each.first is None))
+
+
 def AdminList(Db: Session, Actor: User | None = None) -> dict[str, Any]:
     Moment = Now()
     Off = SwitchedOff(Db)
-    # each festival once: the run that is on, or the next one
-    Shown: dict[str, Run] = {}
-    for Each in Runs(Db, Moment.date()):
-        if Each.ends_at + MINUTE > Moment and (Each.key not in Shown or Each.starts_at < Shown[Each.key].starts_at):
-            Shown[Each.key] = Each
+    Made = sorted(Runs(Db, tuple({Year for Slot in C.CALENDAR for Year in Slot.looks})), key=lambda One: One.starts_at)
+    Before = {(Each.item.name, Each.year) for Each in Made}
+    Coming = _Coming()
     return {
         "now": _Local(Moment),
         "you": birthday_service.FirstName(Actor.full_name) if Actor else "",
         "isOn": not Off,
         "offByServer": os.path.exists(C.OFF_FILE),
-        "festivals": [Payload(Each, Moment, Off) for Each in sorted(Shown.values(), key=lambda One: One.starts_at)],
-        "coming": [{"title": Title, "from": From, "to": To, "moon": Moon} for Title, From, To, Moon in C.COMING if To >= Moment.date().isoformat()],
+        "festivals": [Payload(Each, Moment, Off) for Each in Made],
+        "coming": [
+            {
+                "name": Each.name,
+                "year": Each.year,
+                "from": Each.first.isoformat() if Each.first else None,
+                "to": Each.last.isoformat() if Each.last else None,
+                "moon": Each.moon,
+                "again": any(Name == Each.name and Year < Each.year for Name, Year in Before),  # it had a look in a year before
+            }
+            for Each in Coming
+        ],
+        "years": sorted({Each.year for Each in Made} | {Each.year for Each in Coming}),
         "history": _History(Db),
     }
 
@@ -251,7 +275,7 @@ def _Audit(Db: Session, Actor: User | None, Event: str, What: str, Extra: dict[s
 
 def _Find(Db: Session, Key: str, Year: int) -> tuple[C.Slot, Run]:
     Slot = next((Each for Each in C.CALENDAR if Each.item.key == Key), None)
-    if Slot is None or abs(Year - Now().year) > 1:
+    if Slot is None or Year not in Slot.looks:
         raise ScheduleError(404, "NOT_FOUND", "That festival isn't on the list.")
     Row = Db.query(OccasionSetting).filter(OccasionSetting.occasion_key == Key, OccasionSetting.year == Year).first()
     return Slot, _Apply(_Planned(Slot, Year), Row)
@@ -298,7 +322,7 @@ def _Check(Db: Session, New: Run) -> None:
         Bad(f"A festival can run for at most {MAX_LONG} days.")
     if not New.is_on:
         return
-    for Other in Runs(Db, New.main_from):
+    for Other in Runs(Db, _Around(New.main_from)):
         if (Other.key, Other.year) == (New.key, New.year) or not Other.is_on:
             continue
         if New.starts_at < Other.ends_at + MINUTE and Other.starts_at < New.ends_at + MINUTE:
