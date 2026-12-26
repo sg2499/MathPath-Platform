@@ -35,12 +35,36 @@ function setText(next) {
   $("eyebrow").textContent = TEXT.eyebrow; $("title").firstChild.textContent = TEXT.title; $("name").textContent = TEXT.name; $("line").textContent = TEXT.line;
   $("name").hidden = !TEXT.name; $("line").hidden = !TEXT.line; $("continue").firstChild.textContent = TEXT.button;
   fitTitle();
+  if (picture && (still || !started)) picture.draw(now); // a still picture makes room for it too
+}
+let picture = null, now = 0, started = false, still = false;
+// on a tall screen the wish lies under the picture: the share of the screen above it
+let above = 1;
+const GAP = 14;
+let probe = null;
+/**
+ * The final framing on a tall screen: the subject, from its top to its foot
+ * (two points in the scene), stays above the wish however long that is and
+ * however short the screen: it moves up, and only if that is not enough does
+ * it get smaller. sy: the framing's own shift. fin: how far it has set in.
+ */
+function frameAbove(camera, W, H, sy, fin, top, foot, highest) {
+  camera.setViewOffset(W, H, 0, sy * H, W, H); camera.updateProjectionMatrix();
+  if (fin <= 0 || !(above < 1)) return;
+  camera.updateMatrixWorld();
+  const at = (p) => (1 - (probe ??= p.clone()).copy(p).project(camera).y) / 2, a = at(top), b = at(foot), B = above - GAP / H;
+  if (b <= B) return;
+  const z = clamp((B - Math.min(a, highest)) / (b - a), 0.55), f = fin * fin * (3 - 2 * fin), k = 1 + (1 / z - 1) * f, y = sy + (b - B / z) * f;
+  camera.setViewOffset(W, H, (W - W * k) / 2, y * H, W * k, H * k); camera.updateProjectionMatrix();
 }
 // the title stays on one line at every width
 function fitTitle() {
   const el = $("title"); el.style.fontSize = "";
   const room = document.body.classList.contains("tall") ? innerWidth - 28 : innerWidth * 0.47;
   const w = el.firstChild.offsetWidth; if (w > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / w)}px`;
+  // (above= in the address: for filming, when there is no wish to measure)
+  above = document.body.classList.contains("tall") ? Number(Q.get("above")) || ($("card").offsetTop + $("eyebrow").offsetTop) / innerHeight : 1;
+  if (above < 0.6) $("shade").style.setProperty("--shade", `${Math.round((1 - above) * 100 + 8)}%`); else $("shade").style.removeProperty("--shade");
 }
 function cardAt(t) {
   const rise = (id, at, d = 0.8, y = 16) => { const k = easeOut((t - at) / d); const s = $(id).style; s.opacity = k; s.transform = k >= 1 ? "" : `translateY(${((1 - k) * y).toFixed(2)}px)`; };
@@ -109,7 +133,7 @@ const Sound = (() => {
 // ---------------------------------------------------------------------------
 const tall = () => innerWidth / innerHeight < 0.95;
 const TRIALS = [];
-let picture = null, quality = { name: "-" };
+let quality = { name: "-" };
 
 async function live() {
   const base = "../rank/vendor/postprocessing/";
@@ -122,7 +146,7 @@ async function live() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const canvas = renderer.domElement; canvas.setAttribute("aria-hidden", "true"); canvas.style.visibility = "hidden"; document.body.prepend(canvas);
   await pause();
-  const w = world.build({ renderer, light, small });
+  const w = world.build({ renderer, light, small, frameAbove });
   renderer.toneMappingExposure = w.exposure;
   await pause();
   const target = (samples) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(innerWidth * renderer.getPixelRatio())), Math.max(1, Math.round(innerHeight * renderer.getPixelRatio())), { type: THREE.HalfFloatType, samples: Math.min(samples, renderer.capabilities.maxSamples || 4) });
@@ -176,7 +200,15 @@ async function live() {
   };
 }
 
-// the same scene, filmed: for a device without the graphics power
+// the same scene, filmed: for a device without the graphics power. The tall film is taken with the
+// wish at 53% of the screen (above=0.53); for a longer one it slides up as the wish appears.
+const FILM_FOOT = 0.516;
+function filmRoom(el, t) {
+  const H = innerHeight, tallness = Math.max(H, innerWidth * 16 / 9);
+  const over = above < 1 ? FILM_FOOT * tallness - (tallness - H) / 2 - (above * H - GAP) : 0, k = clamp((t - T.title + 1.6) / 1.4);
+  el.style.transform = over > 0 && k > 0 ? `translateY(${(-over * k * k * (3 - 2 * k)).toFixed(1)}px)` : "";
+  el.style.maskImage = el.style.webkitMaskImage = over > 0 && k > 0 ? "linear-gradient(#000 80%, transparent 99%)" : ""; // no edge where it has moved up
+}
 async function film() {
   const el = document.createElement("video"); el.className = "film"; el.muted = true; el.defaultMuted = true; el.playsInline = true; el.setAttribute("playsinline", ""); el.preload = "auto"; el.setAttribute("aria-hidden", "true");
   el.src = new URL(`./film/${SCENE}-${tall() ? "tall" : "wide"}.mp4${V}`, import.meta.url).href; el.style.visibility = "hidden"; document.body.prepend(el);
@@ -184,7 +216,7 @@ async function film() {
   const last = () => Math.max(0, (el.duration || END) - 0.05);
   return {
     kind: "film", chosen: { name: "film" }, fit: () => {}, show: () => { el.style.visibility = ""; }, lighter: () => {}, dispose: () => el.remove(), clock: () => el.currentTime, el,
-    draw: (t) => { if (el.paused && Math.abs(el.currentTime - Math.min(t, last())) > 0.12) el.currentTime = Math.min(t, last()); }, play: () => el.play().catch(() => { el.currentTime = last(); }), jump: (t) => { el.currentTime = Math.min(t, last()); },
+    draw: (t) => { filmRoom(el, t); if (el.paused && Math.abs(el.currentTime - Math.min(t, last())) > 0.12) el.currentTime = Math.min(t, last()); }, play: () => el.play().catch(() => { el.currentTime = last(); }), jump: (t) => { el.currentTime = Math.min(t, last()); },
   };
 }
 let swapping = false;
@@ -196,7 +228,7 @@ async function toFilm() {
 // ---------------------------------------------------------------------------
 // the clock and the buttons
 // ---------------------------------------------------------------------------
-let now = 0, started = false, closed = false, cardSince = null, still = false;
+let closed = false, cardSince = null;
 // after: the words on the button while the next page opens behind (the sign-in
 // page); the snow goes on falling until it does
 const finish = () => { if (closed) return; closed = true; Sound.fadeOut(); if (TEXT.after) { $("continue").firstChild.textContent = TEXT.after; $("top").hidden = true; $("timer").style.width = "0"; } post("mathpath-occasion-done"); };
@@ -221,7 +253,7 @@ const startSignal = new Promise((ok) => {
 });
 layout(); setText({}); cardAt(0);
 await Promise.race([document.fonts.load('80px "Great Vibes"').then(() => document.fonts.load('600 20px "Gabarito"')), new Promise((r) => setTimeout(r, 1500))]);
-fitTitle();
+fitTitle(); document.fonts.ready.then(fitTitle);
 try { picture = Q.get("quality") === "film" ? await film() : await live(); }
 catch (e) { document.querySelectorAll("canvas").forEach((c) => c.remove()); TRIALS.push(String(e && e.message)); picture = await film(); }
 quality = picture.chosen; window.__occasionQuality = () => ({ ...quality, trials: TRIALS, kind: picture.kind });
