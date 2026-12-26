@@ -74,7 +74,7 @@ const IN0 = BASE + 0.55, BEAM = IN0 + STEP * 5 + 0.17, IN1 = BEAM + 0.17 + STEP 
 const beadY = (kind, i, on) => (kind === "up" ? BEAM + 0.17 + STEP * (on ? 0.5 : 1.5) : BEAM - 0.17 - STEP * (i + (on ? 0.5 : 1.5)));
 const beadOn = (d, kind, i) => (kind === "up" ? d >= 5 : d % 5 > i);
 
-export function build({ renderer, light, small }) {
+export function build({ renderer, light, small, frameAbove }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 700);
   const U = { uT: { value: 0 }, uDusk: { value: 0 }, uCity: { value: 0.5 }, uWave: { value: -1 }, uParty: { value: 0 }, uPx: { value: 1 }, uSkyFlash: { value: new THREE.Color(0, 0, 0) }, uLan: { value: 0 } };
@@ -297,7 +297,7 @@ export function build({ renderer, light, small }) {
   const KEYS = [[0, -0.50, 41, 1.5, 7.2, -7.5, 0], [1.6, -0.36, 32, 1.9, 6.6, -4.0, 0], [3.2, -0.12, 19, 3.6, 5.9, -0.4, 0], [4.7, 0.10, 11.0, 4.6, 5.2, 2.3, 0], [5.5, 0.13, 9.6, 4.7, 5.05, 2.75, 0], [6.0, 0.12, 9.9, 4.7, 5.15, 2.6, 0], [8.5, -0.10, 33, 3.0, 8.3, 0, 1], [16, -0.04, 34, 3.1, 8.4, 0, 1], [60, 0.02, 34.6, 3.1, 8.4, 0, 1]];
   const sample = (t) => { let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++; const a = KEYS[i], b = KEYS[i + 1], p = KEYS[Math.max(0, i - 1)], n = KEYS[Math.min(KEYS.length - 1, i + 2)], h = b[0] - a[0], u = clamp((t - a[0]) / h), u2 = u * u, u3 = u2 * u; return a.map((_, j) => { if (j === 0) return t; const slope = (x, y, z) => { const l = (y[j] - x[j]) / (y[0] - x[0] || 1), r = (z[j] - y[j]) / (z[0] - y[0] || 1); return l * r <= 0 ? 0 : (2 * l * r) / (l + r); }; const m0 = i === 0 ? (b[j] - a[j]) / h : slope(p, a, b), m1 = slope(a, b, n); return (2 * u3 - 3 * u2 + 1) * a[j] + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * b[j] + (u3 - u2) * h * m1; }); };
   let W = 1, H = 1, PXH = 1, view = null, stage = null;
-  const look = new THREE.Vector3();
+  const look = new THREE.Vector3(), CROWN = new THREE.Vector3(0, TOPY + 0.1, 0), FOOT = new THREE.Vector3(0, 0, 2.3);
   function place(t) {
     const asp = W / H, portrait = asp < 0.95, k = sample(t);
     let [, a, r, y, ly, lx, fin] = k; fin = clamp(fin);
@@ -308,6 +308,7 @@ export function build({ renderer, light, small }) {
     camera.fov = view?.fov || 35; camera.aspect = asp;
     // the wish has its own place: beside the abacus on a wide screen, under it on a tall one
     const sx = view ? (view.sx || 0) : portrait ? 0 : -0.205 * fin * clamp((asp - 0.95) / 0.5), sy = view ? (view.sy || 0) : portrait ? mix(0.02, 0.155, fin) : 0;
+    if (portrait && !view) return frameAbove(camera, W, H, sy, fin, CROWN, FOOT, 0.13);
     if (sx || sy) camera.setViewOffset(W, H, sx * W, sy * H, W, H); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }

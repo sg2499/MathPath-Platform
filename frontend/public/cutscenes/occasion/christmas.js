@@ -152,7 +152,7 @@ export function sparkAt(t, out = new THREE.Vector3()) {
 }
 const litHeight = (t) => (t < T.climb ? -1 : t >= T.top ? mix(TOP + 0.8, TOP + 3, clamp((t - T.top) * 2)) : sparkAt(t).y);
 
-export function build({ renderer, light, small }) {
+export function build({ renderer, light, small, frameAbove }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#050a1c");
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 400);
@@ -383,7 +383,7 @@ export function build({ renderer, light, small }) {
   const KEYS = [[0, -0.62, 15.5, 0.95, 2.5, -4.4, 0], [1.3, -0.52, 13.6, 1.05, 2.3, -2.6, 0], [2.5, -0.30, 11.2, 1.7, 2.3, -0.2, 0], [4.2, 0.02, 11.4, 4.2, 5.2, 0, 0], [5.6, 0.13, 10.0, 8.0, 8.9, 0, 0], [6.5, 0.15, 9.4, 9.9, 10.2, 0, 0], [8.6, 0.10, 22.6, 4.1, 5.35, 0, 1], [16, 0.02, 23.2, 4.0, 5.35, 0, 1], [60, -0.02, 23.6, 4.0, 5.35, 0, 1]];
   const sample = (t) => { let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++; const a = KEYS[i], b = KEYS[i + 1], p = KEYS[Math.max(0, i - 1)], n = KEYS[Math.min(KEYS.length - 1, i + 2)], h = b[0] - a[0], u = clamp((t - a[0]) / h), u2 = u * u, u3 = u2 * u; return a.map((_, j) => { if (j === 0) return t; const slope = (x, y, z) => { const l = (y[j] - x[j]) / (y[0] - x[0] || 1), r = (z[j] - y[j]) / (z[0] - y[0] || 1); return l * r <= 0 ? 0 : (2 * l * r) / (l + r); }; const m0 = i === 0 ? (b[j] - a[j]) / h : slope(p, a, b), m1 = slope(a, b, n); return (2 * u3 - 3 * u2 + 1) * a[j] + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * b[j] + (u3 - u2) * h * m1; }); };
   let W = 1, H = 1, view = null;
-  const look = new THREE.Vector3();
+  const look = new THREE.Vector3(), CROWN = new THREE.Vector3(0, TOP + 1.4, 0), FOOT = new THREE.Vector3(0, 0, 3.8);
   function place(t) {
     const asp = W / H, portrait = asp < 0.95, k = sample(t);
     let [, a, r, y, ly, lx, fin] = k; fin = clamp(fin);
@@ -396,6 +396,7 @@ export function build({ renderer, light, small }) {
     camera.fov = view?.fov || 35; camera.aspect = asp;
     // the wish has its own place: beside the tree on a wide screen, under it on a tall one
     const sx = view ? (view.sx || 0) : portrait ? 0 : -0.185 * fin * clamp((asp - 0.95) / 0.5), sy = view ? (view.sy || 0) : portrait ? mix(0.02, 0.155, fin) : mix(0, -0.012, fin);
+    if (portrait && !view) return frameAbove(camera, W, H, sy, fin, CROWN, FOOT, 0.05);
     if (sx || sy) camera.setViewOffset(W, H, sx * W, sy * H, W, H); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
