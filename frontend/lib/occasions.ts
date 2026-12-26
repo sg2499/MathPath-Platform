@@ -3,8 +3,10 @@
 //
 // What each occasion looks like in the app. The day itself is always India's.
 // The dashboards ask the server which occasion it is today (and whether this
-// person has seen it); the sign-in page works it out here, so it never waits
-// on a request. The server's calendar is app/services/occasion_service.py.
+// person has seen it). The sign-in page works it out here, from the runs an
+// admin has set under Users > Festivals (app/login/_occasion/schedule.ts), or
+// from the planned dates below when those can't be had. The server's planned
+// dates are in app/services/occasion_calendar.py.
 
 export type OccasionKey = "christmas" | "new-year";
 
@@ -12,7 +14,17 @@ export type OccasionKey = "christmas" | "new-year";
 export type OccasionPhase = "soon" | "day" | "belated";
 
 /** Where in an occasion today is. */
-export type OccasionNow = { key: OccasionKey; phase: OccasionPhase; toGo: number; year: number };
+export type OccasionNow = {
+  key: OccasionKey;
+  phase: OccasionPhase;
+  toGo: number;
+  year: number;
+  /** false: an admin has left the cut scene out; the look stays. */
+  scene?: boolean;
+};
+
+/** One festival in one year, as an admin has set it. endsAt is the first moment after it. */
+export type OccasionRun = { key: string; year: number; startsAt: string; mainFrom: string; mainTo: string; endsAt: string; scene: boolean };
 
 /** The greeting where there is room, and where there is little. */
 type Words = { long: string; short: string };
@@ -39,6 +51,7 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
     key: "christmas",
     Title: "Merry Christmas",
     SceneVersion: "20261226a",
+    Soon: ({ toGo }) => (toGo <= 1 ? { long: "Christmas Eve", short: "Christmas Eve" } : { long: `${toGo} Days To Christmas`, short: `${toGo} Days To Go` }),
     Belated: { long: "Belated Merry Christmas", short: "Belated Wishes" },
   },
   "new-year": {
@@ -69,6 +82,20 @@ export function IndiaDay(Now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(Now);
 }
 
+const DaysBetween = (From: string, To: string) => Math.round((Date.parse(`${To}T00:00:00Z`) - Date.parse(`${From}T00:00:00Z`)) / 86_400_000);
+
+/** Which festival is on at this moment, from the runs an admin has set. A page passes the server's own time. */
+export function OccasionInRuns(Runs: OccasionRun[], Now: Date = new Date()): OccasionNow | null {
+  const Moment = Now.getTime();
+  const Today = IndiaDay(Now);
+  for (const Each of Runs) {
+    if (!IsOccasionKey(Each.key) || Moment < Date.parse(Each.startsAt) || !(Moment < Date.parse(Each.endsAt))) continue;
+    return { key: Each.key, phase: Today < Each.mainFrom ? "soon" : Today <= Each.mainTo ? "day" : "belated", toGo: Math.max(0, DaysBetween(Today, Each.mainFrom)), year: Each.year, scene: Each.scene };
+  }
+  return null;
+}
+
+/** The planned dates, for when the runs can't be had. */
 export function OccasionToday(Now: Date = new Date()): OccasionNow | null {
   const Today = Date.parse(`${IndiaDay(Now)}T00:00:00Z`) / 86_400_000;
   const Year = new Date(Today * 86_400_000).getUTCFullYear();
@@ -86,7 +113,7 @@ export function OccasionToday(Now: Date = new Date()): OccasionNow | null {
 
 /** ?occasion=new-year, new-year-soon-2 or christmas-belated: any day's look, on any day (tools and previews). */
 export function OccasionFromTool(Asked: string): OccasionNow | null {
-  const Found = /^(.+?)(?:-(belated)|-soon-(\d))?$/.exec(Asked);
+  const Found = /^(.+?)(?:-(belated)|-soon-(\d{1,2}))?$/.exec(Asked);
   if (!Found || !IsOccasionKey(Found[1])) return null;
   const Look = OCCASIONS[Found[1]];
   if ((Found[2] && !Look.Belated) || (Found[3] && !Look.Soon)) return null;
@@ -97,7 +124,7 @@ export function OccasionFromTool(Asked: string): OccasionNow | null {
 /** What to write for that day. */
 export function OccasionWords(Now: OccasionNow): Words {
   const Look = OCCASIONS[Now.key];
-  const Own = Now.phase === "soon" ? Look.Soon?.(Now) : Now.phase === "belated" ? Look.Belated : Look.Day?.(Now);
+  const Own = Now.phase === "soon" ? Look.Soon?.(Now) : (Now.phase === "belated" && Look.Belated) || Look.Day?.(Now);
   return Own ?? { long: Look.Title, short: Look.Title };
 }
 

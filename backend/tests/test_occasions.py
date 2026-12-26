@@ -12,6 +12,8 @@ from app.database import Base
 from app.models import AssessmentAssignment, BirthdayGreeting, Student, User
 from app.models.occasions import OccasionView
 from app.services import birthday_service
+from app.services import occasion_calendar as C
+from app.services import occasion_schedule as S
 from app.services import occasion_service as O
 
 XMAS = date(2026, 12, 25)
@@ -29,8 +31,9 @@ def db():
     session.close()
 
 
-def _on(monkeypatch, Day):
-    monkeypatch.setattr(O, "Today", lambda: Day)
+def _on(monkeypatch, Day, Hour=12, Minute=0):
+    Moment = datetime(Day.year, Day.month, Day.day, Hour, Minute, tzinfo=birthday_service.INDIA)
+    monkeypatch.setattr(S, "Now", lambda: Moment)
 
 
 def _user(db, Id):
@@ -39,12 +42,14 @@ def _user(db, Id):
 
 @pytest.fixture(autouse=True)
 def nothing_switched_off(monkeypatch, tmp_path):
-    monkeypatch.setattr(O, "OFF_FILE", str(tmp_path / "occasions-off"))
+    monkeypatch.setattr(C, "OFF_FILE", str(tmp_path / "occasions-off"))
 
 
-def _key(Day):
-    Found = O.SpellOn(Day)
-    return Found.item.key if Found else None
+def _at(db, Day):
+    """What is on at midday: its key, its phase and the days to go."""
+    Moment = datetime(Day.year, Day.month, Day.day, 12, tzinfo=birthday_service.INDIA)
+    Run = S.RunAt(db, Moment)
+    return (Run.key, Run.PhaseOn(Day), max(0, (Run.main_from - Day).days)) if Run else (None, None, None)
 
 
 @pytest.mark.parametrize(
@@ -63,23 +68,22 @@ def _key(Day):
         (date(2027, 12, 31), "new-year", "soon", 1),
     ],
 )
-def test_the_calendar(Day, Key, Phase, ToGo):
-    Found = O.SpellOn(Day)
-    assert ((Found.item.key, Found.phase, Found.to_go) if Found else (None, None, None)) == (Key, Phase, ToGo)
+def test_the_calendar(db, Day, Key, Phase, ToGo):
+    assert _at(db, Day) == (Key, Phase, ToGo)
 
 
 def test_no_two_occasions_share_a_day():
     for Offset in range(366):
         Day = date(2027, 1, 1) + timedelta(days=Offset)
-        On = [Each.item.key for Each in O.CALENDAR for Year in (Day.year - 1, Day.year, Day.year + 1) if date(Year, *Each.main) - timedelta(days=Each.before) <= Day <= date(Year, *Each.main) + timedelta(days=Each.days - 1 + Each.after)]
+        On = [Each.item.key for Each in C.CALENDAR for Year in (Day.year - 1, Day.year, Day.year + 1) if date(Year, *Each.main) - timedelta(days=Each.before) <= Day <= date(Year, *Each.main) + timedelta(days=Each.days - 1 + Each.after)]
         assert len(On) <= 1, (Day, On)
 
 
-def test_the_day_is_indias(monkeypatch):
+def test_the_day_is_indias(db, monkeypatch):
     # late on the 24th in London is already Christmas in India; late on the 29th there is already the 30th here, and New Year's turn
     for Hour, Expected in ((datetime(2026, 12, 24, 18, 29, tzinfo=timezone.utc), None), (datetime(2026, 12, 24, 18, 31, tzinfo=timezone.utc), "christmas"), (datetime(2026, 12, 29, 18, 29, tzinfo=timezone.utc), "christmas"), (datetime(2026, 12, 29, 18, 31, tzinfo=timezone.utc), "new-year")):
         monkeypatch.setattr(birthday_service, "NowIndia", lambda Hour=Hour: Hour.astimezone(birthday_service.INDIA))
-        assert _key(O.Today()) == Expected
+        assert _at(db, S.Now().date())[0] == Expected
 
 
 def test_every_role_gets_its_own_wish(db, monkeypatch):
@@ -153,8 +157,8 @@ def test_the_sign_in_page_keeps_the_same_calendar():
     Source = (Path(__file__).resolve().parents[2] / "frontend" / "lib" / "occasions.ts").read_text(encoding="utf-8")
     Day = lambda Text: tuple(int(Part) for Part in Text.split("-"))  # noqa: E731
     Theirs = [(Key, Day(Main), int(Days), int(Before), int(After)) for Key, Main, Days, Before, After in re.findall(r'\{ key: "([a-z-]+)", main: "([\d-]+)", days: (\d+), before: (\d+), after: (\d+) \}', Source)]
-    assert Theirs == [(Each.item.key, Each.main, Each.days, Each.before, Each.after) for Each in O.CALENDAR]
-    assert {Each.item.key: Each.item.title for Each in O.CALENDAR} == dict(re.findall(r'key: "([a-z-]+)",\n    Title: "([^"]+)"', Source))
+    assert Theirs == [(Each.item.key, Each.main, Each.days, Each.before, Each.after) for Each in C.CALENDAR]
+    assert {Each.item.key: Each.item.title for Each in C.CALENDAR} == dict(re.findall(r'key: "([a-z-]+)",\n    Title: "([^"]+)"', Source))
 
 
 @pytest.fixture()
@@ -208,7 +212,7 @@ def test_after_the_day_the_wishes_are_belated(db, monkeypatch):
             assert Wish["belated"] is True and Wish["line"].startswith("We hope") and Wish["key"] == "christmas"
 
 
-def test_belated_begins_at_midnight_in_india(monkeypatch):
+def test_belated_begins_at_midnight_in_india(db, monkeypatch):
     """18:30 UTC on the 25th is the 26th in India."""
     from app.services import birthday_service
 
@@ -224,7 +228,7 @@ def test_belated_begins_at_midnight_in_india(monkeypatch):
                 return datetime(2026, 12, 25, 18, Minute)
 
         monkeypatch.setattr(birthday_service, "datetime", Clock)
-        assert (O.SpellOn(O.Today()).phase == "belated") is Expected
+        assert (S.RunAt(db, S.Now()).PhaseOn(S.Now().date()) == "belated") is Expected
 
 
 def test_the_days_before_only_greet(db, monkeypatch):
@@ -249,7 +253,7 @@ def test_the_days_before_only_greet(db, monkeypatch):
 
 
 def test_no_wish_shows_its_working(db, monkeypatch):
-    for Each in O.CALENDAR:
+    for Each in C.CALENDAR:
         for Offset in range(-Each.before, Each.days + Each.after):
             _on(monkeypatch, date(2027, *Each.main) + timedelta(days=Offset))
             for Id in ("student", "teacher", "admin", "super"):
@@ -259,7 +263,7 @@ def test_no_wish_shows_its_working(db, monkeypatch):
 def test_one_file_switches_everything_off(db, monkeypatch, tmp_path):
     _on(monkeypatch, XMAS)
     Off = tmp_path / "off"
-    monkeypatch.setattr(O, "OFF_FILE", str(Off))
+    monkeypatch.setattr(C, "OFF_FILE", str(Off))
     assert O.ForUser(db, _user(db, "student")) is not None
     Off.touch()
     assert O.ForUser(db, _user(db, "student")) is None

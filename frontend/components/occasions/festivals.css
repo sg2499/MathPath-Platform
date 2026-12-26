@@ -1,0 +1,51 @@
+/* Users › Festivals (2026-12-26): the admin page for the festive looks. */
+
+.mp-fest-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--ad-line, rgba(29, 58, 138, 0.12));
+  border-radius: 20px;
+  background: var(--ad-surface, #fff);
+}
+.mp-fest-thumb { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #13255e; }
+.mp-fest-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 20% 50%; }
+.mp-fest-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+html.mp-admin .mp-fest-panel:not(:last-child) { padding-bottom: 1.5rem; }
+.mp-fest-coming { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.mp-fest-coming li,
+.mp-fest-history li { display: grid; align-content: start; gap: 2px; padding: 11px 14px; border: 1px solid var(--ad-line, rgba(29, 58, 138, 0.12)); border-radius: 16px; background: var(--ad-surface, #fff); }
+.mp-fest-history { display: grid; gap: 8px; }
+.mp-fest-history .ad-rw-name { font-size: 0.92rem; }
+
+/* ---- the preview ---- */
+.mp-fest-wish { min-height: 64px; line-height: 1.45; resize: vertical; }
+.mp-fest-preview { display: grid; gap: 14px; }
+.mp-fest-picks { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
+.mp-fest-looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mp-fest-looks figure { display: grid; gap: 6px; margin: 0; }
+.mp-fest-header,
+.mp-fest-login { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 18px; background: #13255e; }
+.mp-fest-header-label { position: absolute; z-index: 1; left: 18px; top: 44%; display: inline-flex; margin: 0; font-size: 0.86rem; font-weight: 800; color: #fff; }
+.mp-fest-login img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; }
+.mp-fest-login span { position: absolute; right: 18px; bottom: 12px; font-family: "Great Vibes", cursive; font-size: 30px; line-height: 1.2; color: #ffe1a4; white-space: nowrap; word-spacing: 0.12em; text-shadow: 0 1px 3px rgba(4, 9, 30, 0.9), 0 0 16px rgba(4, 9, 30, 0.85); }
+.mp-fest-line { margin: 0; color: var(--ad-ink, #0b1736); font-weight: 600; line-height: 1.5; }
+
+.mp-fest-foot { display: flex; gap: 8px; margin-left: auto; }
+
+@media (max-width: 860px) {
+  .mp-fest-row { grid-template-columns: 96px minmax(0, 1fr); }
+  .mp-fest-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  .mp-fest-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .mp-fest-foot > button { width: 100%; justify-content: center; }
+  .mp-fest-looks { grid-template-columns: minmax(0, 1fr); }
+  .mp-fest-row { gap: 12px; padding: 12px; }
+  .mp-fest-coming { gap: 0; }
+  .mp-fest-coming li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 9px 2px; border-width: 0 0 1px; border-radius: 0; background: none; }
+  .mp-fest-coming li:last-child { border: 0; }
+}
