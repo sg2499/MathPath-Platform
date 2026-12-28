@@ -8,11 +8,19 @@ import { EarlierLevelChip, LevelBlock, ModuleHeading, groupByModuleAndLevel, plu
 import { opensOnLabel } from "@/components/student/AssignmentCard";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { useStudentReattempts } from "@/hooks/useReattempts";
+import { useUrlParamState } from "@/hooks/useUrlTabState";
 import { apiErrorMessage } from "@/lib/api";
 import type { ReattemptRow } from "@/lib/api/reattempts";
-import { ClipboardList, Clock3, Hourglass, Lock, PlayCircle, RotateCcw, Trophy } from "lucide-react";
+import { ClipboardList, Clock3, Hourglass, Lock, PlayCircle, RotateCcw, Search, Trophy } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+
+// Every word typed is somewhere in the sheet's name: "lesson 3 dps 2",
+// "im-l4", "skill stacker".
+function matchesSearch(Row: ReattemptRow, Words: string[]) {
+  const Text = `${Row.moduleCode || ""} ${Row.moduleName || ""} ${Row.levelCode || ""} lesson ${Row.lessonNumber ?? ""} dps ${Row.dpsNumber ?? ""} ${Row.lessonTitle || ""} ${Row.dpsTitle || ""}`.toLowerCase();
+  return Words.every((Word) => Text.includes(Word));
+}
 
 // 2026-12-28: every sheet this student still has to try again, in one place.
 export default function StudentReattemptsPage() {
@@ -29,15 +37,26 @@ function StudentReattemptsContent() {
   const Data = Query.data;
   const Rows = Data?.rows ?? [];
   const Now = Rows.filter((Row) => Row.group === "DO_NOW");
+  const [SearchValue, SetSearch] = useUrlParamState("q", "");
+  const [ModuleValue, SetModule] = useUrlParamState("module", "");
+  const [LevelValue, SetLevel] = useUrlParamState("level", "");
   const Modules = groupByModuleAndLevel(Now);
-  // Only one level to show: nothing to choose between, so it is open.
-  const Levels = useOpenLevels(Modules.reduce((Sum, Module) => Sum + Module.levels.length, 0) === 1, "only");
+  // A module or level left in the address that is cleared now is ignored.
+  const Module = Modules.some((Item) => Item.moduleCode === ModuleValue) ? ModuleValue : "";
+  const LevelChoices = Modules.filter((Item) => !Module || Item.moduleCode === Module).flatMap((Item) => Item.levels.map((Entry) => Entry.levelCode));
+  const Level = LevelChoices.includes(LevelValue) ? LevelValue : "";
+  const Words = SearchValue.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const Matches = (Row: ReattemptRow) => (!Module || Row.moduleCode === Module) && (!Level || Row.levelCode === Level) && matchesSearch(Row, Words);
+  const Shown = groupByModuleAndLevel(Now.filter(Matches));
+  const LevelsShown = Shown.reduce((Sum, Item) => Sum + Item.levels.length, 0);
+  // What was searched for, or the only level there is, is open.
+  const Levels = useOpenLevels(Boolean(Words.length) || LevelsShown === 1, `${Module}|${Level}|${Words.join(" ")}`);
   if (!Ready) return null;
 
-  const Later = Rows.filter((Row) => Row.group === "OPENS_LATER");
+  const Later = Rows.filter((Row) => Row.group === "OPENS_LATER" && Matches(Row));
   // A sheet with nothing to open is the centre's to sort out, so to the
   // student it reads the same as one waiting for approval.
-  const Waiting = Rows.filter((Row) => Row.group === "WAITING_ADMIN" || Row.group === "NEEDS_TEACHER");
+  const Waiting = Rows.filter((Row) => (Row.group === "WAITING_ADMIN" || Row.group === "NEEDS_TEACHER") && Matches(Row));
 
   return (
     <AppShell>
@@ -75,7 +94,37 @@ function StudentReattemptsContent() {
           </section>
         ) : null}
 
-        {Modules.map((Module) => (
+        {Now.length ? (
+          <section className="math-card ra-filters" aria-label="Filters">
+            <div className="ra-fields">
+              <div className="relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
+                <input className="math-input pl-11" value={SearchValue} onChange={(Event) => SetSearch(Event.target.value)} placeholder="Search Re-Attempts" aria-label="Search re-attempts" />
+              </div>
+              <select className="math-select" value={Module} onChange={(Event) => { SetModule(Event.target.value); SetLevel(""); }} aria-label="Module">
+                <option value="">All Modules</option>
+                {Modules.map((Item) => <option key={Item.moduleCode} value={Item.moduleCode}>{Item.moduleName}</option>)}
+              </select>
+              <select className="math-select" value={Level} onChange={(Event) => SetLevel(Event.target.value)} aria-label="Level">
+                <option value="">All Levels</option>
+                {LevelChoices.map((Code) => <option key={Code} value={Code}>{Code}</option>)}
+              </select>
+            </div>
+          </section>
+        ) : null}
+
+        {Now.length && !Shown.length ? (
+          <section className="ra-done">
+            <span className="ra-done-mark" aria-hidden="true"><Search size={22} /></span>
+            <div className="min-w-0">
+              <h2 className="ra-done-title">No Match</h2>
+              <p className="ra-done-text">None of your sheets matches these filters.</p>
+            </div>
+            <button type="button" className="ra-done-link" onClick={() => { SetSearch(""); SetModule(""); SetLevel(""); }}>Clear Filters</button>
+          </section>
+        ) : null}
+
+        {Shown.map((Module) => (
           <section key={Module.moduleCode} className="ra-module" aria-label={`${Module.moduleName} re-attempts`}>
             <ModuleHeading Module={Module} />
             {Module.levels.map((Level) => (
