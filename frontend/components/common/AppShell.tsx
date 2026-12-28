@@ -87,6 +87,7 @@ import {
   MessageCircle,
   AlertTriangle,
   RefreshCw,
+  RotateCcw,
 } from "lucide-react";
 import type { ChangeEvent, ComponentType, CSSProperties, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -796,6 +797,12 @@ export function AppShell({
           tooltip: "Track practice submissions",
         },
         {
+          label: "Re-Attempts",
+          href: "/teacher/re-attempts",
+          icon: RotateCcw,
+          tooltip: "Sheets your students still have to try again",
+        },
+        {
           label: "Brain Smart",
           href: "/teacher/brain-smart",
           icon: Brain,
@@ -911,6 +918,12 @@ export function AppShell({
           href: "/student/practice",
           icon: BookOpen,
           tooltip: "Open assigned practice sheets",
+        },
+        {
+          label: "Re-Attempts",
+          href: "/student/re-attempts",
+          icon: RotateCcw,
+          tooltip: "Sheets to try again",
         },
         {
           label: "Brain Smart",

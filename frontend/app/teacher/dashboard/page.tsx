@@ -3,14 +3,11 @@
 import { DashboardAnnouncements } from "@/components/announcements/Announcements";
 import { OccasionPill, OccasionTrim, useDashboardOccasion } from "@/components/occasions/DashboardOccasion";
 import { AppShell } from "@/components/common/AppShell";
-import {
-  uniqueAwaitingApprovalCount,
-  uniqueNeedsReattemptCount,
-  uniquePendingConceptCount,
-} from "@/components/common/DetailWorkspaceViews";
 import { StudentJourney } from "@/components/common/LessonAssignmentStatus";
+import { ReattemptAlert, ReattemptDot } from "@/components/reattempts/Reattempts";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
-import { getTeacherAssignmentTracker, getTeacherStudents } from "@/lib/api/teacher";
+import { useTeacherReattempts } from "@/hooks/useReattempts";
+import { getTeacherStudents } from "@/lib/api/teacher";
 import { useQuery } from "@tanstack/react-query";
 import { getTeacherBirthdaysWeek } from "@/lib/api/birthday";
 import {
@@ -54,44 +51,44 @@ function Plural(Count: number, One: string, Many: string) {
 export default function TeacherDashboardPage() {
   const Ready = useProtectedPage(["TEACHER"]);
   const Router = useRouter();
-  // The same two queries (and query keys) as My Students and the Practice
-  // Tracker, counted with the same shared rules, so the figures here always
-  // match those pages.
+  // The students are the same query (and key) as My Students. The practice
+  // figures come from the Re-Attempts page's own small reply (2026-12-28),
+  // which counts the same shared state as the Practice Tracker; this page
+  // used to load the whole tracker (17 MB) for three numbers.
   const StudentsQuery = useQuery({ queryKey: ["teacher-students"], queryFn: getTeacherStudents, enabled: Ready });
-  const TrackerQuery = useQuery({ queryKey: ["teacher-assignment-tracker-current-state"], queryFn: getTeacherAssignmentTracker, enabled: Ready });
+  const PracticeQuery = useTeacherReattempts(Boolean(Ready));
   // 2026-10-18 (Birthdays): a line under the tiles when one of the
   // teacher's students has a birthday today or this week.
   const BirthdaysQuery = useQuery({ queryKey: ["teacher", "birthdays", "week"], queryFn: getTeacherBirthdaysWeek, enabled: Ready, staleTime: 5 * 60_000, retry: false });
 
   const Today = useMemo(() => {
-    if (!StudentsQuery.data || !TrackerQuery.data) return null;
+    if (!StudentsQuery.data) return null;
     const Active = StudentsQuery.data.filter((Student) => Student.isActive !== false);
-    const ActiveCodes = new Set(Active.map((Student) => Student.studentCode));
-    const Rows = ((TrackerQuery.data.rows ?? []) as Record<string, any>[]).filter((Row) => ActiveCodes.has(String(Row.studentCode || "")));
     const Journeys = Active.map((Student) => StudentJourney(Student));
     return {
       active: Active.length,
       inactive: StudentsQuery.data.length - Active.length,
       needLesson: Journeys.filter((Journey) => Journey.needsAssigning).length,
       newToLevel: Journeys.filter((Journey) => Journey.kind === "NEW").length,
-      pending: uniquePendingConceptCount(Rows),
-      needsReattempt: uniqueNeedsReattemptCount(Rows),
-      awaiting: uniqueAwaitingApprovalCount(Rows),
+      pending: PracticeQuery.data?.summary.pendingSheets,
+      reattempts: PracticeQuery.data?.summary.doNow,
+      awaiting: PracticeQuery.data?.summary.waitingAdmin,
     };
-  }, [StudentsQuery.data, TrackerQuery.data]);
+  }, [StudentsQuery.data, PracticeQuery.data]);
 
   // 2026-12-25: today's festival or special day, if there is one
   const Occasion = useDashboardOccasion({ Ready: Boolean(Ready) });
 
   if (!Ready) return null;
 
-  const Loading = StudentsQuery.isLoading || TrackerQuery.isLoading;
-  const Failed = Boolean(StudentsQuery.error || TrackerQuery.error);
-  const Value = (Number: number | undefined) => (Today ? Number ?? 0 : Loading ? "…" : "—");
+  const Loading = StudentsQuery.isLoading || PracticeQuery.isLoading;
+  const Failed = Boolean(StudentsQuery.error || PracticeQuery.error);
+  const Value = (Number: number | undefined) => Number ?? (Loading ? "…" : "—");
 
   return (
     <AppShell>
       <main className="math-dashboard-page math-dashboard-teacher w-full space-y-5">
+        <ReattemptAlert Role="teacher" Totals={PracticeQuery.data?.summary} />
         <section className="math-dashboard-hero math-dashboard-hero-teacher math-dashboard-hero-clean" data-occasion={Occasion.Key || undefined}>
           <div className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-[#E6B8A2]/20 blur-3xl" />
           <OccasionTrim State={Occasion} />
@@ -180,11 +177,12 @@ export default function TeacherDashboardPage() {
             />
             <TodayTile
               Icon={<RotateCcw size={18} />}
-              Label="Re-Attempts Due"
-              Value={Value(Today?.needsReattempt)}
+              Label="Re-Attempts Pending"
+              Value={Value(Today?.reattempts)}
               Note="Below the benchmark"
-              Tone={Today && Today.needsReattempt ? "alert" : "calm"}
-              onClick={() => Router.push("/teacher/assignment-tracker?tab=student-review")}
+              Tone={Today && Today.reattempts ? "alert" : "calm"}
+              Urgent={Boolean(Today && Today.reattempts)}
+              onClick={() => Router.push("/teacher/re-attempts")}
             />
             <TodayTile
               Icon={<ShieldCheck size={18} />}
@@ -264,6 +262,7 @@ function TodayTile({
   Value,
   Note,
   Tone,
+  Urgent,
   onClick,
 }: {
   Icon: ReactNode;
@@ -271,13 +270,14 @@ function TodayTile({
   Value: number | string;
   Note?: string;
   Tone?: "warn" | "alert" | "calm";
+  Urgent?: boolean;
   onClick: () => void;
 }) {
   return (
     <button type="button" className="te-tile" data-tone={Tone} onClick={onClick} aria-label={`${Label}: ${Value}. Open`}>
       <span className="te-tile-icon" aria-hidden="true">{Icon}</span>
       <span className="te-tile-label">{Label}</span>
-      <span className="te-tile-value">{Value}</span>
+      <span className="te-tile-value">{Value}{Urgent ? <ReattemptDot /> : null}</span>
       {Note ? <span className="te-tile-note">{Note}</span> : null}
     </button>
   );

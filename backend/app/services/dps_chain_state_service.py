@@ -336,6 +336,16 @@ class DpsChainIndex:
         Latest = self._latest_attempt(AssignmentId, StudentId)
         return "green" if Latest is not None and IsCleared(Latest) else "slate"
 
+    def latest_completed(self, Concept: ConceptState) -> Attempt | None:
+        """The last submitted try on this DPS, whichever step it was."""
+        Done = [
+            Item
+            for AssignmentId in Concept.assignment_ids
+            for Item in self._attempts_by_assignment.get(AssignmentId, [])
+            if Item.student_id == Concept.student_id and IsCompleted(Item)
+        ]
+        return max(Done, key=lambda Item: _Aware(Item.submitted_at or Item.started_at), default=None)
+
     def awaiting_approval(self) -> list[ConceptState]:
         return [Concept for Concept in self.concepts.values() if Concept.state == AWAITING_APPROVAL]
 
