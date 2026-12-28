@@ -15,6 +15,7 @@ from app.services import leaderboard_service
 from app.services.attempt_chain_service import ATTEMPT_SOURCE_MANUAL_RETRY
 from app.services.manual_intervention_service import BuildManualInterventionQueue, BuildManualRetryAssignment, MANUAL_INTERVENTION_STATUS
 from app.services.dps_chain_state_service import BuildDpsChainIndex, HealExpiredPracticeAttempts, COMPLETED_STATUSES as DPS_COMPLETED_STATUSES
+from app.services.reattempts_service import TeacherReattempts
 from app.services.demo_students import DemoStudentIds, IsDemoStudent, IsDemoStudentId, IsHiddenDemoStudent, RealStudents, WithoutDemo
 from app.services.request_cache import RequestCache, AttemptsForAssignment, AttemptsForAssignmentStudentInOrder, EnableRequestCache, LatestAttemptForAssignmentStudent, LevelDpsCount, OpenReattemptPermission, PinRows, PrimeAssignmentAttempts, PrimeOpenReattemptPermissions
 from app.services.attempt_service import ensure_active_or_auto_submit, result_payload
@@ -1599,6 +1600,14 @@ def tracker_attempt_sequence_number(attempt: Attempt | None, fallback_index: int
         except (TypeError, ValueError):
             return fallback_index
     return fallback_index
+
+
+@router.get("/re-attempts")
+def teacher_re_attempts(db: Session = Depends(get_db), teacher: Teacher = Depends(get_current_teacher)):
+    """Every pending re-attempt of this teacher's active students, for the
+    Re-Attempts page and the dashboard's alert and tiles (2026-12-28)."""
+    students = own_students_query(db, teacher).filter(Student.is_active == True).all()  # noqa: E712
+    return TeacherReattempts(db, students)
 
 
 @router.get("/assignment-tracker")

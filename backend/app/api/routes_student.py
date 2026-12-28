@@ -65,6 +65,7 @@ from app.services.annual_competition_studio_service import (
 )
 from app.services.student_activity_service import GetStudentActivityEventsInRange
 from app.services.dps_chain_state_service import BuildDpsChainIndex, HealExpiredPracticeAttempts
+from app.services.reattempts_service import StudentReattempts
 from app.core.errors import api_error
 
 router = APIRouter(prefix="/api/student", tags=["student"])
@@ -509,6 +510,13 @@ def student_get_annual_competition_attempt_review(attempt_id: str, db: Session =
 @router.get("/annual-competition/attempts/{attempt_id}/certificate")
 def student_download_annual_competition_certificate(attempt_id: str, db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
     return BuildAnnualCompetitionCertificateForStudent(db, student, attempt_id)
+
+
+@router.get("/re-attempts")
+def re_attempts(db: Session = Depends(get_db), student: Student = Depends(get_current_student)):
+    """This student's pending re-attempts, for the Re-Attempts page and the
+    dashboard's alert (2026-12-28)."""
+    return StudentReattempts(db, student)
 
 
 @router.get("/assignments")

@@ -5,6 +5,8 @@ import { CountdownPill, PosterQuoteToggle, PosterSlideArt, PosterViewer, Student
 import type { Announcement } from "@/lib/api/announcements";
 import { StudentFeesCard } from "@/components/fees/StudentFeesCard";
 import { OccasionPill, OccasionTrim, useDashboardOccasion } from "@/components/occasions/DashboardOccasion";
+import { ReattemptAlert } from "@/components/reattempts/Reattempts";
+import { useStudentReattempts } from "@/hooks/useReattempts";
 import { StudentAssessmentPill, assessmentIsForToday, assessmentNeedsFocusNow, assessmentLink, assessmentWhenText, unfinishedAssessments } from "@/components/student/StudentAssessmentPill";
 import { StudentBirthdayGreeting } from "@/components/student/BirthdayGreeting";
 import { getStudentBirthday } from "@/lib/api/birthday";
@@ -380,6 +382,7 @@ export default function StudentDashboardPage() {
   });
   const CurrentLevelCode = MeQuery.data?.student?.currentLevelCode ?? (Ready ? getStoredUserForRole("STUDENT")?.student?.currentLevelCode : null) ?? null;
 
+  const ReattemptQuery = useStudentReattempts(Boolean(Ready));
   const AssignmentQuery = useQuery({
     queryKey: ["student-assignments"],
     queryFn: getStudentAssignments,
@@ -1234,6 +1237,9 @@ export default function StudentDashboardPage() {
     <AppShell>
       <main className="math-dashboard-page math-dashboard-student se-dash w-full flex flex-col gap-4 relative z-10">
         
+        {/* 2026-12-28: pending re-attempts, only while there are any */}
+        <ReattemptAlert Role="student" Totals={ReattemptQuery.data?.summary} />
+
         {/* ROW 1: HERO & HUD - Premium Glassmorphism */}
         <section className="math-dashboard-hero math-dashboard-hero-student se-hero shrink-0 relative overflow-hidden" data-occasion={Occasion.Key || undefined}>
           <OccasionTrim State={Occasion} Student />

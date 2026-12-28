@@ -1,0 +1,423 @@
+/* Re-attempts (2026-12-28): the strip on the student and teacher dashboards,
+   and the two Re-Attempts pages. One set of names; the colours come from the
+   login it is shown in. */
+
+html .math-role-teacher {
+  --ra-font: var(--te-display);
+  --ra-ink: var(--te-ink);
+  --ra-soft: var(--te-ink-soft);
+  --ra-readable: var(--te-readable);
+  --ra-surface: var(--te-surface);
+  --ra-tint: var(--te-tint);
+  --ra-line: var(--te-line);
+  --ra-line-strong: var(--te-line-strong);
+  --ra-shadow: var(--te-shadow);
+  --ra-action: var(--te-action);
+  --ra-ring: var(--te-ring);
+}
+
+html .math-role-student {
+  --ra-font: var(--se-display);
+  --ra-ink: var(--se-ink);
+  --ra-soft: var(--se-ink-soft);
+  --ra-readable: var(--se-readable);
+  --ra-surface: var(--se-surface);
+  --ra-tint: var(--se-tint);
+  --ra-line: var(--se-line);
+  --ra-line-strong: var(--se-line-strong);
+  --ra-shadow: var(--se-shadow);
+  --ra-action: var(--se-action);
+  --ra-ring: var(--se-ring);
+}
+
+html :is(.math-role-teacher, .math-role-student) {
+  --ra-red: #be123c;
+  --ra-red-hover: #9f1239;
+  --ra-red-ink: #881337;
+  --ra-red-soft: #9f1239;
+  --ra-red-bg: linear-gradient(100deg, #ffe4e6 0%, #fff1f2 55%, #ffffff 100%);
+  --ra-red-line: #fda4af;
+  --ra-blip: #e11d48;
+}
+
+html.dark :is(.math-role-teacher, .math-role-student) {
+  --ra-red-ink: #ffe4e6;
+  --ra-red-soft: #fecdd3;
+  --ra-red-bg: linear-gradient(100deg, #4c0f22 0%, #2b1424 60%, #1a1628 100%);
+  --ra-red-line: rgba(251, 113, 133, 0.5);
+  --ra-blip: #fb7185;
+}
+
+/* ---------- the blip ------------------------------------------------------ */
+.ra-dot {
+  position: relative;
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--ra-blip, #e11d48);
+  animation: ra-blink 1.1s ease-in-out infinite;
+}
+
+.ra-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--ra-blip, #e11d48);
+  animation: ra-ping 1.1s ease-out infinite;
+}
+
+@keyframes ra-blink {
+  0%, 45% { opacity: 1; }
+  75% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+
+@keyframes ra-ping {
+  0% { transform: scale(1); opacity: 0.8; }
+  80%, 100% { transform: scale(2); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ra-dot,
+  .ra-dot::after { animation: none; }
+  .ra-dot::after { transform: scale(1.5); opacity: 0.5; }
+}
+
+/* ---------- the strip on the dashboards ----------------------------------- */
+html .ra-alert {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.95rem;
+  padding: 0.65rem 0.7rem 0.65rem 1.15rem;
+  border: 1px solid var(--ra-red-line);
+  border-radius: 20px;
+  background: var(--ra-red-bg);
+  font-family: var(--ra-font);
+  text-decoration: none;
+  box-shadow: 0 14px 28px -22px rgba(190, 18, 60, 0.7);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+html .ra-alert:hover { transform: translateY(-1px); box-shadow: 0 18px 32px -20px rgba(190, 18, 60, 0.75); }
+html .ra-alert:active { transform: none; }
+html .ra-alert:focus-visible { outline: 3px solid var(--ra-blip); outline-offset: 2px; }
+
+html .ra-alert-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  row-gap: 0.05rem;
+}
+
+html .ra-alert-title { font-size: 1.1rem; font-weight: 800; line-height: 1.25; color: var(--ra-red-ink); }
+html .ra-alert-note { font-size: 0.92rem; font-weight: 600; line-height: 1.3; color: var(--ra-red-soft); }
+
+html .ra-alert-go {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border-radius: 14px;
+  background: var(--ra-red);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #ffffff;
+}
+
+html .ra-alert:hover .ra-alert-go { background: var(--ra-red-hover); }
+
+@media (max-width: 559px) {
+  html .ra-alert { gap: 0.8rem; padding-left: 0.95rem; }
+  html .ra-alert-title { font-size: 1rem; }
+  html .ra-alert-note { font-size: 0.85rem; }
+  /* the whole strip is the button; on a phone its end is just the arrow */
+  html .ra-alert-go { padding: 0.65rem; border-radius: 9999px; }
+  html .ra-alert-go-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* the dot on the teacher's Re-Attempts tile */
+html .te-tile .ra-dot { width: 0.65rem; height: 0.65rem; margin-left: 0.65rem; vertical-align: 0.3rem; }
+
+/* ---------- both pages ----------------------------------------------------- */
+html .ra-page :is(.ra-module, .ra-quiet, .ra-done) {
+  border: 1px solid var(--ra-line);
+  border-radius: 28px;
+  background: var(--ra-surface);
+  box-shadow: var(--ra-shadow);
+}
+
+html .ra-module { display: grid; gap: 1.4rem; padding: 1.35rem 1.5rem 1.5rem; }
+
+html .ra-module-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+html .ra-module-title { font-family: var(--ra-font); font-size: 1.35rem; font-weight: 800; line-height: 1.2; color: var(--ra-ink); }
+html .ra-module-code { margin-left: 0.55rem; font-size: 0.95rem; font-weight: 700; color: var(--ra-soft); }
+
+html .ra-count {
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  background: rgba(225, 29, 72, 0.1);
+  font-family: var(--ra-font);
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #be123c;
+}
+html.dark .ra-count { background: rgba(251, 113, 133, 0.16); color: #fda4af; }
+
+html .ra-level-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+html .ra-level-title { font-family: var(--ra-font); font-size: 1.08rem; font-weight: 800; color: var(--ra-readable); }
+html .ra-level-count { font-family: var(--ra-font); font-size: 0.9rem; font-weight: 600; color: var(--ra-soft); }
+
+html .ra-earlier {
+  display: inline-block;
+  width: fit-content;
+  padding: 0.14rem 0.55rem;
+  border: 1px solid #fcd34d;
+  border-radius: 9999px;
+  background: #fffbeb;
+  font-family: var(--ra-font);
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #92400e;
+}
+html.dark .ra-earlier { border-color: rgba(252, 211, 77, 0.45); background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+
+/* nothing pending, and no match */
+html .ra-done { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.1rem; padding: 1.3rem 1.5rem; }
+html .ra-done > .min-w-0 { flex: 1 1 14rem; }
+html .ra-done-mark {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 16px;
+  background: #d1fae5;
+  color: #047857;
+}
+html.dark .ra-done-mark { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+html .ra-done-title { font-family: var(--ra-font); font-size: 1.2rem; font-weight: 800; line-height: 1.25; color: var(--ra-ink); }
+html .ra-done-text { margin-top: 0.15rem; font-size: 0.97rem; font-weight: 500; line-height: 1.45; color: var(--ra-soft); }
+html .ra-done-link {
+  padding: 0.6rem 1.05rem;
+  border: 1px solid var(--ra-line-strong);
+  border-radius: 14px;
+  background: var(--ra-surface);
+  font-family: var(--ra-font);
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ra-readable);
+  cursor: pointer;
+}
+html .ra-done-link:hover { background: var(--ra-tint); }
+
+html .ra-page :is(.ra-done-link, .ra-start, .ra-review, .ra-module-btn):focus-visible { outline: none; box-shadow: var(--ra-ring); }
+
+/* ---------- the student's sheets -------------------------------------------- */
+html .ra-cards { display: grid; gap: 0.75rem; margin-top: 0.8rem; }
+
+html .ra-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem 9rem 13.5rem;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  padding: 0.9rem 0.95rem 0.9rem 1.2rem;
+  border: 1px solid var(--ra-line);
+  border-radius: 20px;
+  background: var(--ra-surface);
+  box-shadow: 0 12px 26px -24px rgba(76, 5, 25, 0.5);
+  transition: border-color 180ms ease;
+}
+html .ra-card:hover { border-color: var(--ra-line-strong); }
+html.dark .ra-card { background: rgba(255, 255, 255, 0.04); box-shadow: none; }
+
+html .ra-card-title { font-family: var(--ra-font); font-size: 1.12rem; font-weight: 800; line-height: 1.25; color: var(--ra-ink); }
+html .ra-card-text { margin-top: 0.1rem; font-size: 0.95rem; font-weight: 500; line-height: 1.4; color: var(--ra-soft); }
+html .ra-card-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; font-family: var(--ra-font); font-size: 0.92rem; font-weight: 600; color: var(--ra-soft); }
+html .ra-card-facts > span { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+html .ra-card-score { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+html .ra-score {
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  background: var(--ra-tint);
+  font-family: var(--ra-font);
+  font-size: 0.88rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ra-readable);
+}
+html .ra-score-label { font-weight: 600; }
+
+/* narrower: the facts go under the name, the button stays at the end */
+@media (max-width: 1279px) {
+  html .ra-card { grid-template-columns: auto minmax(0, 1fr) 13.5rem; padding: 1rem 1.1rem 1rem 1.2rem; }
+  html .ra-card-main { grid-column: 1 / 3; }
+  html .ra-card .ra-start { grid-row: 1 / 3; grid-column: 3; }
+}
+
+@media (max-width: 767px) {
+  html .ra-card { grid-template-columns: minmax(0, 1fr) auto; padding: 1.05rem 1.1rem 1.1rem; }
+  html .ra-card-main,
+  html .ra-card .ra-start { grid-column: 1 / -1; }
+  html .ra-card .ra-start { grid-row: auto; }
+}
+
+@media (max-width: 419px) {
+  html .ra-card { grid-template-columns: minmax(0, 1fr); }
+}
+
+html .ra-start {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #9a3412 0%, #c2410c 100%);
+  font-family: var(--ra-font);
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+  box-shadow: 0 14px 26px -18px rgba(154, 52, 18, 0.8);
+  transition: transform 180ms ease, filter 180ms ease;
+}
+html .ra-start:hover { transform: translateY(-1px); filter: brightness(1.08); }
+html .ra-start:active { transform: scale(0.99); }
+
+/* ---------- the teacher's filters and table ---------------------------------- */
+html .ra-page .ra-filters { display: grid; border-color: var(--ra-line) !important; gap: 1rem; padding: 1.1rem 1.25rem; }
+html .ra-modules { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+html .ra-module-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--ra-line-strong);
+  border-radius: 14px;
+  background: var(--ra-surface);
+  font-family: var(--ra-font);
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ra-readable);
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+html .ra-module-btn:hover { background: var(--ra-tint); }
+html .ra-module-btn[aria-pressed="true"] { border-color: transparent; background: linear-gradient(135deg, #5a2150 0%, #8a3a62 100%); color: #ffffff; }
+html .ra-module-btn-count { font-variant-numeric: tabular-nums; opacity: 0.8; }
+html .ra-fields { display: grid; grid-template-columns: minmax(0, 1fr) 11rem 11rem; gap: 0.8rem; }
+
+html .ra-table { min-width: 0; }
+html .ra-table > .ra-level-head { padding-bottom: 0.7rem; }
+
+/* Student | Sheet | Status | Last Score | Tries Used | Waiting | Review */
+html :is(.ra-cols, .ra-student) { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3.6fr); column-gap: 1.25rem; }
+html .ra-line { display: grid; grid-template-columns: minmax(9.5rem, 1.15fr) minmax(13.5rem, 1.35fr) minmax(5.5rem, 0.7fr) minmax(5.5rem, 0.7fr) minmax(5.5rem, 0.7fr) 5.75rem; align-items: center; column-gap: 1rem; }
+
+html .ra-cols { padding: 0.55rem 0.9rem; border-radius: 14px; background: var(--ra-tint); font-family: var(--ra-font); font-size: 0.85rem; font-weight: 800; color: var(--ra-soft); }
+html .ra-line-head > span { white-space: nowrap; }
+
+html .ra-student { align-items: start; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--ra-line); }
+html .ra-student:last-child { border-bottom: 0; padding-bottom: 0; }
+html .ra-who { display: grid; gap: 0.1rem; padding: 0.4rem 0; }
+html .ra-who-name { font-family: var(--ra-font); font-size: 1rem; font-weight: 800; line-height: 1.25; color: var(--ra-ink); }
+html .ra-who-code { font-family: var(--ra-font); font-size: 0.85rem; font-weight: 600; white-space: nowrap; color: var(--ra-soft); }
+html .ra-who .ra-earlier { margin-top: 0.2rem; }
+html .ra-lines { min-width: 0; }
+html .ra-lines .ra-line { padding: 0.4rem 0; }
+html .ra-cell-sheet { font-family: var(--ra-font); font-size: 0.97rem; font-weight: 700; white-space: nowrap; color: var(--ra-ink); }
+html .ra-cell { font-family: var(--ra-font); font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ra-ink); }
+html .ra-cell[data-old] { font-weight: 800; color: #be123c; }
+html.dark .ra-cell[data-old] { color: #fda4af; }
+html .ra-cell-state { justify-self: start; }
+html .ra-cell-state .mp-state-pill { white-space: nowrap; }
+
+html .ra-review {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  gap: 0.15rem;
+  padding: 0.42rem 0.55rem 0.42rem 0.8rem;
+  border: 1px solid var(--ra-line-strong);
+  border-radius: 12px;
+  background: var(--ra-surface);
+  font-family: var(--ra-font);
+  font-size: 0.9rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ra-readable);
+}
+html .ra-review:hover { background: var(--ra-tint); }
+
+/* Not wide enough for one row: the student's name goes on top, the sheets
+   take the full width under it, and nothing is dropped. */
+@media (max-width: 1279px) {
+  html .ra-cols { display: none; }
+  html .ra-student { grid-template-columns: minmax(0, 1fr); padding: 0.75rem 0; }
+  html .ra-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; padding: 0; }
+  html .ra-who .ra-earlier { margin-top: 0; }
+  html .ra-line { grid-template-columns: minmax(9.5rem, 1fr) minmax(13.5rem, 1.2fr) repeat(3, minmax(5rem, 0.6fr)) 5.75rem; }
+  html .ra-cell::before { content: attr(data-label); display: block; font-size: 0.78rem; font-weight: 600; color: var(--ra-soft); }
+  html .ra-table > .ra-level-head { border-bottom: 1px solid var(--ra-line); }
+}
+
+@media (max-width: 899px) {
+  html .ra-line { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0.55rem; }
+  html .ra-lines .ra-line { margin-top: 0.6rem; padding: 0.85rem 0.9rem; border: 1px solid var(--ra-line); border-radius: 16px; }
+  html .ra-cell-sheet { grid-column: 1 / 3; }
+  html .ra-line .ra-review { grid-row: 1; grid-column: 3; }
+  html .ra-cell-state { grid-column: 1 / -1; }
+  html .ra-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html .ra-fields > :first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 639px) {
+  html .ra-page :is(.ra-module, .ra-quiet, .ra-done) { border-radius: 24px; }
+  html .ra-module { gap: 1.2rem; padding: 1.1rem; }
+  html .ra-done { padding: 1.1rem; }
+  html .ra-page .ra-filters { padding: 1rem; }
+}
+
+/* ---------- the quiet lists below (waiting for someone else) ------------------- */
+html .ra-quiet { padding: 1.2rem 1.5rem; }
+html .ra-quiet-head { display: flex; align-items: center; gap: 0.85rem; }
+html .ra-quiet-icon { display: grid; width: 2.5rem; height: 2.5rem; flex-shrink: 0; place-items: center; border-radius: 14px; background: var(--ra-tint); color: var(--ra-readable); }
+html .ra-quiet-title { font-family: var(--ra-font); font-size: 1.1rem; font-weight: 800; line-height: 1.25; color: var(--ra-ink); }
+html .ra-quiet-text { font-size: 0.93rem; font-weight: 500; line-height: 1.4; color: var(--ra-soft); }
+html .ra-quiet-list { margin-top: 0.7rem; }
+html .ra-quiet-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(11rem, 1fr); align-items: center; gap: 0.15rem 1.25rem; padding: 0.65rem 0; border-top: 1px solid var(--ra-line); }
+html .ra-quiet-row:last-child { padding-bottom: 0.1rem; }
+html .math-role-student .ra-quiet-row { grid-template-columns: minmax(0, 1fr) auto; }
+html .ra-quiet-name { font-family: var(--ra-font); font-size: 0.97rem; font-weight: 700; line-height: 1.3; color: var(--ra-ink); }
+html .ra-quiet-name .ra-who-code { margin-left: 0.55rem; }
+html .ra-quiet-sheet { font-family: var(--ra-font); font-size: 0.93rem; font-weight: 600; color: var(--ra-ink); }
+html .ra-quiet-note:not(.ra-review) { font-family: var(--ra-font); font-size: 0.9rem; font-weight: 600; text-align: right; color: var(--ra-soft); }
+
+@media (max-width: 767px) {
+  html .ra-quiet { padding: 1.1rem; }
+  html .ra-quiet-row,
+  html .math-role-student .ra-quiet-row { grid-template-columns: minmax(0, 1fr); }
+  html .ra-quiet-note:not(.ra-review) { text-align: left; }
+  html .ra-quiet-row .ra-review { justify-self: start; margin-top: 0.3rem; }
+}
+
+html .ra-footnote { padding: 0 0.5rem; font-size: 0.95rem; font-weight: 500; line-height: 1.5; color: var(--ra-soft); }
