@@ -8,6 +8,7 @@ html .math-role-teacher {
   --ra-soft: var(--te-ink-soft);
   --ra-readable: var(--te-readable);
   --ra-surface: var(--te-surface);
+  --ra-surface-2: var(--te-surface-2);
   --ra-tint: var(--te-tint);
   --ra-line: var(--te-line);
   --ra-line-strong: var(--te-line-strong);
@@ -22,6 +23,7 @@ html .math-role-student {
   --ra-soft: var(--se-ink-soft);
   --ra-readable: var(--se-readable);
   --ra-surface: var(--se-surface);
+  --ra-surface-2: var(--se-surface-2);
   --ra-tint: var(--se-tint);
   --ra-line: var(--se-line);
   --ra-line-strong: var(--se-line-strong);
@@ -158,7 +160,7 @@ html .ra-page :is(.ra-module, .ra-quiet, .ra-done) {
   box-shadow: var(--ra-shadow);
 }
 
-html .ra-module { display: grid; gap: 1.4rem; padding: 1.35rem 1.5rem 1.5rem; }
+html .ra-module { display: grid; gap: 0.8rem; padding: 1.35rem 1.5rem 1.5rem; }
 
 html .ra-module-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
 html .ra-module-title { font-family: var(--ra-font); font-size: 1.35rem; font-weight: 800; line-height: 1.2; color: var(--ra-ink); }
@@ -176,7 +178,19 @@ html .ra-count {
 }
 html.dark .ra-count { background: rgba(251, 113, 133, 0.16); color: #fda4af; }
 
-html .ra-level-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+/* a level: a header that opens and closes its sheets */
+html .ra-level { border: 1px solid var(--ra-line); border-radius: 20px; background: var(--ra-surface-2); transition: border-color 180ms ease; }
+html .ra-level:hover,
+html .ra-level[data-open] { border-color: var(--ra-line-strong); }
+html .ra-level-head { display: flex; width: 100%; align-items: center; gap: 0.75rem; padding: 0.75rem 0.8rem 0.75rem 1.15rem; border-radius: 20px; text-align: left; cursor: pointer; }
+html .ra-level :is(h3, .ra-level-head) { letter-spacing: 0 !important; }
+html .ra-level-name { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.8rem; }
+html .ra-level-chips { display: flex; flex-shrink: 0; align-items: center; }
+html .ra-level-arrow { display: grid; width: 2.35rem; height: 2.35rem; flex-shrink: 0; place-items: center; border: 1px solid var(--ra-line); border-radius: 13px; background: var(--ra-surface); color: var(--ra-readable); }
+html .ra-level-arrow svg { transition: transform 200ms ease; }
+html .ra-level[data-open] .ra-level-arrow svg { transform: rotate(180deg); }
+html .ra-level-body { padding: 0.15rem 0.8rem 0.8rem; }
+html .ra-level-body[hidden] { display: none; }
 html .ra-level-title { font-family: var(--ra-font); font-size: 1.08rem; font-weight: 800; color: var(--ra-readable); }
 html .ra-level-count { font-family: var(--ra-font); font-size: 0.9rem; font-weight: 600; color: var(--ra-soft); }
 
@@ -225,10 +239,10 @@ html .ra-done-link {
 }
 html .ra-done-link:hover { background: var(--ra-tint); }
 
-html .ra-page :is(.ra-done-link, .ra-start, .ra-review, .ra-module-btn):focus-visible { outline: none; box-shadow: var(--ra-ring); }
+html .ra-page :is(.ra-done-link, .ra-start, .ra-review, .ra-module-btn, .ra-level-head):focus-visible { outline: none; box-shadow: var(--ra-ring); }
 
 /* ---------- the student's sheets -------------------------------------------- */
-html .ra-cards { display: grid; gap: 0.75rem; margin-top: 0.8rem; }
+html .ra-cards { display: grid; gap: 0.75rem; }
 
 html .ra-card {
   display: grid;
@@ -302,6 +316,9 @@ html .ra-start:active { transform: scale(0.99); }
 
 /* ---------- the teacher's filters and table ---------------------------------- */
 html .ra-page .ra-filters { display: grid; border-color: var(--ra-line) !important; gap: 1rem; padding: 1.1rem 1.25rem; }
+html .ra-tabs { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+html .ra-tab { display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+html .ra-tabs:not(:last-child) { padding-bottom: 1rem; border-bottom: 1px solid var(--ra-line); }
 html .ra-modules { display: flex; flex-wrap: wrap; gap: 0.55rem; }
 html .ra-module-btn {
   display: inline-flex;
@@ -324,12 +341,18 @@ html .ra-module-btn[aria-pressed="true"] { border-color: transparent; background
 html .ra-module-btn-count { font-variant-numeric: tabular-nums; opacity: 0.8; }
 html .ra-fields { display: grid; grid-template-columns: minmax(0, 1fr) 11rem 11rem; gap: 0.8rem; }
 
+html .ra-fields[data-two] { grid-template-columns: minmax(0, 1fr) 11rem; }
+
 html .ra-table { min-width: 0; }
-html .ra-table > .ra-level-head { padding-bottom: 0.7rem; }
 
 /* Student | Sheet | Status | Last Score | Tries Used | Waiting | Review */
 html :is(.ra-cols, .ra-student) { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3.6fr); column-gap: 1.25rem; }
 html .ra-line { display: grid; grid-template-columns: minmax(9.5rem, 1.15fr) minmax(13.5rem, 1.35fr) minmax(5.5rem, 0.7fr) minmax(5.5rem, 0.7fr) minmax(5.5rem, 0.7fr) 5.75rem; align-items: center; column-gap: 1rem; }
+
+/* a sheet named with its level needs a wider first column */
+html .ra-table[data-level] .ra-line { grid-template-columns: minmax(13.5rem, 1.5fr) minmax(12.5rem, 1.2fr) minmax(5.25rem, 0.6fr) minmax(5.25rem, 0.6fr) minmax(5.25rem, 0.6fr) 5.75rem; }
+html .ra-assess { grid-template-columns: minmax(10rem, 1.2fr) minmax(9rem, 1fr) minmax(14rem, 1.2fr) 7.5rem; }
+html .ra-student.ra-assess { align-items: center; }
 
 html .ra-cols { padding: 0.55rem 0.9rem; border-radius: 14px; background: var(--ra-tint); font-family: var(--ra-font); font-size: 0.85rem; font-weight: 800; color: var(--ra-soft); }
 html .ra-line-head > span { white-space: nowrap; }
@@ -377,24 +400,48 @@ html .ra-review:hover { background: var(--ra-tint); }
   html .ra-who .ra-earlier { margin-top: 0; }
   html .ra-line { grid-template-columns: minmax(9.5rem, 1fr) minmax(13.5rem, 1.2fr) repeat(3, minmax(5rem, 0.6fr)) 5.75rem; }
   html .ra-cell::before { content: attr(data-label); display: block; font-size: 0.78rem; font-weight: 600; color: var(--ra-soft); }
-  html .ra-table > .ra-level-head { border-bottom: 1px solid var(--ra-line); }
+  html .ra-table[data-level] .ra-line { grid-template-columns: minmax(13.5rem, 1.2fr) minmax(12.5rem, 1fr) repeat(3, minmax(5rem, 0.6fr)) 5.75rem; }
+  html .ra-table > .ra-student:nth-child(2) { padding-top: 0.2rem; }
+  html .ra-student.ra-assess { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(14rem, 1.2fr) 7.5rem; }
 }
 
 @media (max-width: 899px) {
-  html .ra-line { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0.55rem; }
+  html .ra-line,
+  html .ra-table[data-level] .ra-line { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0.55rem; }
+  html .ra-student.ra-assess { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.5rem; }
+  html .ra-assess .ra-who { grid-column: 1 / -1; }
+  html .ra-assess .ra-review { grid-column: 1 / -1; justify-self: start; }
   html .ra-lines .ra-line { margin-top: 0.6rem; padding: 0.85rem 0.9rem; border: 1px solid var(--ra-line); border-radius: 16px; }
   html .ra-cell-sheet { grid-column: 1 / 3; }
   html .ra-line .ra-review { grid-row: 1; grid-column: 3; }
   html .ra-cell-state { grid-column: 1 / -1; }
   html .ra-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html .ra-fields > :first-child { grid-column: 1 / -1; }
+  html .ra-fields[data-two] > :last-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 639px) {
   html .ra-page :is(.ra-module, .ra-quiet, .ra-done) { border-radius: 24px; }
-  html .ra-module { gap: 1.2rem; padding: 1.1rem; }
+  html .ra-module { padding: 1.1rem; }
   html .ra-done { padding: 1.1rem; }
   html .ra-page .ra-filters { padding: 1rem; }
+  html .ra-level-head { gap: 0.6rem; padding: 0.7rem 0.65rem 0.7rem 0.9rem; }
+  html .ra-level-body { padding: 0 0.6rem 0.65rem; }
+}
+
+@media (max-width: 479px) {
+  /* the counts keep one line; the chip goes under them */
+  html .ra-level-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.35rem; }
+  html .ra-level-arrow { grid-row: 1 / span 2; grid-column: 2; }
+  html .ra-level-chips { grid-column: 1; }
+}
+
+@media (max-width: 374px) {
+  html .ra-line,
+  html .ra-table[data-level] .ra-line { column-gap: 0.6rem; }
+  html .ra-lines .ra-line { padding: 0.75rem 0.7rem; }
+  html .ra-cell-sheet { white-space: normal; }
+  html .ra-line .ra-review { margin-left: -1rem; }
 }
 
 /* ---------- the quiet lists below (waiting for someone else) ------------------- */
@@ -403,21 +450,21 @@ html .ra-quiet-head { display: flex; align-items: center; gap: 0.85rem; }
 html .ra-quiet-icon { display: grid; width: 2.5rem; height: 2.5rem; flex-shrink: 0; place-items: center; border-radius: 14px; background: var(--ra-tint); color: var(--ra-readable); }
 html .ra-quiet-title { font-family: var(--ra-font); font-size: 1.1rem; font-weight: 800; line-height: 1.25; color: var(--ra-ink); }
 html .ra-quiet-text { font-size: 0.93rem; font-weight: 500; line-height: 1.4; color: var(--ra-soft); }
-html .ra-quiet-list { margin-top: 0.7rem; }
+html .ra-panel-body { margin-top: 0.9rem; }
+html .math-role-student .ra-quiet-list { margin-top: 0.7rem; }
 html .ra-quiet-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(11rem, 1fr); align-items: center; gap: 0.15rem 1.25rem; padding: 0.65rem 0; border-top: 1px solid var(--ra-line); }
 html .ra-quiet-row:last-child { padding-bottom: 0.1rem; }
 html .math-role-student .ra-quiet-row { grid-template-columns: minmax(0, 1fr) auto; }
 html .ra-quiet-name { font-family: var(--ra-font); font-size: 0.97rem; font-weight: 700; line-height: 1.3; color: var(--ra-ink); }
 html .ra-quiet-name .ra-who-code { margin-left: 0.55rem; }
 html .ra-quiet-sheet { font-family: var(--ra-font); font-size: 0.93rem; font-weight: 600; color: var(--ra-ink); }
-html .ra-quiet-note:not(.ra-review) { font-family: var(--ra-font); font-size: 0.9rem; font-weight: 600; text-align: right; color: var(--ra-soft); }
+html .ra-quiet-note { font-family: var(--ra-font); font-size: 0.9rem; font-weight: 600; text-align: right; color: var(--ra-soft); }
 
 @media (max-width: 767px) {
   html .ra-quiet { padding: 1.1rem; }
   html .ra-quiet-row,
   html .math-role-student .ra-quiet-row { grid-template-columns: minmax(0, 1fr); }
-  html .ra-quiet-note:not(.ra-review) { text-align: left; }
-  html .ra-quiet-row .ra-review { justify-self: start; margin-top: 0.3rem; }
+  html .ra-quiet-note { text-align: left; }
 }
 
 html .ra-footnote { padding: 0 0.5rem; font-size: 0.95rem; font-weight: 500; line-height: 1.5; color: var(--ra-soft); }

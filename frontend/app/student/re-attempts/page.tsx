@@ -4,7 +4,7 @@ import { AppShell } from "@/components/common/AppShell";
 import { StatePill, studentPracticeAction, type ChainTone } from "@/components/common/DetailWorkspaceViews";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
-import { EarlierLevelChip, ModuleHeading, groupByModuleAndLevel, plural, sheetName } from "@/components/reattempts/Reattempts";
+import { EarlierLevelChip, LevelBlock, ModuleHeading, groupByModuleAndLevel, plural, sheetName, useOpenLevels } from "@/components/reattempts/Reattempts";
 import { opensOnLabel } from "@/components/student/AssignmentCard";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import { useStudentReattempts } from "@/hooks/useReattempts";
@@ -12,16 +12,28 @@ import { apiErrorMessage } from "@/lib/api";
 import type { ReattemptRow } from "@/lib/api/reattempts";
 import { ClipboardList, Clock3, Hourglass, Lock, PlayCircle, RotateCcw, Trophy } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 
 // 2026-12-28: every sheet this student still has to try again, in one place.
 export default function StudentReattemptsPage() {
+  return (
+    <Suspense fallback={null}>
+      <StudentReattemptsContent />
+    </Suspense>
+  );
+}
+
+function StudentReattemptsContent() {
   const Ready = useProtectedPage(["STUDENT"]);
   const Query = useStudentReattempts(Boolean(Ready));
-  if (!Ready) return null;
-
   const Data = Query.data;
   const Rows = Data?.rows ?? [];
   const Now = Rows.filter((Row) => Row.group === "DO_NOW");
+  const Modules = groupByModuleAndLevel(Now);
+  // Only one level to show: nothing to choose between, so it is open.
+  const Levels = useOpenLevels(Modules.reduce((Sum, Module) => Sum + Module.levels.length, 0) === 1, "only");
+  if (!Ready) return null;
+
   const Later = Rows.filter((Row) => Row.group === "OPENS_LATER");
   // A sheet with nothing to open is the centre's to sort out, so to the
   // student it reads the same as one waiting for approval.
@@ -63,20 +75,22 @@ export default function StudentReattemptsPage() {
           </section>
         ) : null}
 
-        {groupByModuleAndLevel(Now).map((Module) => (
+        {Modules.map((Module) => (
           <section key={Module.moduleCode} className="ra-module" aria-label={`${Module.moduleName} re-attempts`}>
             <ModuleHeading Module={Module} />
             {Module.levels.map((Level) => (
-              <div key={Level.levelCode} className="ra-level">
-                <div className="ra-level-head">
-                  <h3 className="ra-level-title">{Level.levelCode}</h3>
-                  {Level.rows.some((Row) => Row.earlierLevel) ? <EarlierLevelChip /> : null}
-                  <span className="ra-level-count">{plural(Level.rows.length, "sheet", "sheets")}</span>
-                </div>
+              <LevelBlock
+                key={Level.levelCode}
+                Code={Level.levelCode}
+                Facts={`${plural(Level.rows.length, "sheet", "sheets")} to try again`}
+                Chips={Level.rows.some((Row) => Row.earlierLevel) ? <EarlierLevelChip /> : null}
+                Open={Levels.isOpen(Level.levelCode)}
+                onToggle={() => Levels.toggle(Level.levelCode)}
+              >
                 <div className="ra-cards">
                   {Level.rows.map((Row) => <SheetCard key={Row.key} Row={Row} />)}
                 </div>
-              </div>
+              </LevelBlock>
             ))}
           </section>
         ))}

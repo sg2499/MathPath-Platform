@@ -6,11 +6,12 @@
 
 import "./reattempts.css";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { ReattemptRow, ReattemptTotals } from "@/lib/api/reattempts";
 import { NaturalCompare } from "@/components/common/DetailWorkspaceViews";
+import { useUrlParamState } from "@/hooks/useUrlTabState";
 
 export function plural(Count: number, One: string, Many: string) {
   return `${Count} ${Count === 1 ? One : Many}`;
@@ -90,6 +91,42 @@ export function ModuleHeading({ Module, children }: { Module: ModuleGroup; child
       </h2>
       <span className="ra-count">{plural(Module.count, "Sheet", "Sheets")}</span>
       {children}
+    </div>
+  );
+}
+
+/** Which level blocks are open. They start closed. The open ones are kept in
+ *  the page address, so a refresh or coming back shows the same blocks. While
+ *  OpenAll holds (a search, one level picked, or only one level to show) every
+ *  block starts open instead, so what was asked for is never out of sight;
+ *  Context says which search that is, so a new one starts open again. */
+export function useOpenLevels(OpenAll: boolean, Context: string) {
+  const [Saved, SetSaved] = useUrlParamState("open", "");
+  const [Closed, SetClosed] = useState<{ context: string; codes: string[] }>({ context: "", codes: [] });
+  const Open = Saved.split(",").filter(Boolean);
+  const ClosedNow = Closed.context === Context ? Closed.codes : [];
+  const Flip = (Codes: string[], Code: string) => (Codes.includes(Code) ? Codes.filter((Item) => Item !== Code) : [...Codes, Code]);
+  return {
+    isOpen: (Code: string) => (OpenAll ? !ClosedNow.includes(Code) : Open.includes(Code)),
+    toggle: (Code: string) => (OpenAll ? SetClosed({ context: Context, codes: Flip(ClosedNow, Code) }) : SetSaved(Flip(Open, Code).join(","))),
+  };
+}
+
+export function LevelBlock({ Code, Facts, Chips, Open, onToggle, children }: { Code: string; Facts: string; Chips?: ReactNode; Open: boolean; onToggle: () => void; children: ReactNode }) {
+  const PanelId = useId();
+  return (
+    <div className="ra-level" data-open={Open ? "true" : undefined}>
+      <h3>
+        <button type="button" className="ra-level-head" aria-expanded={Open} aria-controls={PanelId} onClick={onToggle}>
+          <span className="ra-level-name">
+            <span className="ra-level-title">{Code}</span>
+            <span className="ra-level-count">{Facts}</span>
+          </span>
+          {Chips ? <span className="ra-level-chips">{Chips}</span> : null}
+          <span className="ra-level-arrow" aria-hidden="true"><ChevronDown size={18} /></span>
+        </button>
+      </h3>
+      <div id={PanelId} hidden={!Open} className="ra-level-body">{Open ? children : null}</div>
     </div>
   );
 }
