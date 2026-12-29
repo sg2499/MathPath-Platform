@@ -4,7 +4,8 @@ centre (client document §8, answers G1-G9).
   * A balance per item and centre, changed only together with a movement
     row: OPENING, INWARD (supplier, bill number, unit cost), ISSUE (a line
     of an invoice), CANCEL_RETURN (that invoice cancelled), TRANSFER_OUT /
-    TRANSFER_IN, WRITE_OFF (with a reason). Movements are never edited or
+    TRANSFER_IN, WRITE_OFF (with a reason), INTERNAL_USE / INTERNAL_RETURN
+    (internal_use_service.py). Movements are never edited or
     deleted; the ledger always adds up to the balance.
   * Balances are locked (SELECT ... FOR UPDATE, in item-then-centre order)
     before they change, so two sales can never take the last one and the
@@ -30,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
-from app.models import FeeItem, InventorySettings, PaymentCentre, PaymentInvoice, PaymentInvoiceLine, StockBalance, StockMovement, Student, User
+from app.models import FeeItem, InternalUse, InventorySettings, PaymentCentre, PaymentInvoice, PaymentInvoiceLine, StockBalance, StockMovement, Student, User
 from app.services.payments.articles_service import EnsureInventorySettings, KindOf
 from app.services.payments.audit import WritePaymentAudit
 from app.services.payments.money import FormatIndianRupees, ParseRupeesToPaise
@@ -43,6 +44,8 @@ MOVEMENT_TYPES = {
     "TRANSFER_OUT": "Sent to another centre",
     "TRANSFER_IN": "Received from another centre",
     "WRITE_OFF": "Written off",
+    "INTERNAL_USE": "Internal use",
+    "INTERNAL_RETURN": "Back from internal use",
 }
 MAX_QUANTITY = 100000
 MAX_LINES = 50
@@ -525,6 +528,8 @@ def StockSummary(db: Session) -> dict[str, Any]:
                 "transferredIn": Flow.get("TRANSFER_IN", 0),
                 "transferredOut": -Flow.get("TRANSFER_OUT", 0),
                 "writtenOff": -Flow.get("WRITE_OFF", 0),
+                "internalUse": -Flow.get("INTERNAL_USE", 0),
+                "internalReturned": Flow.get("INTERNAL_RETURN", 0),
                 "ledgerMatches": Ledger == Quantity,
             })
         Total = sum(Row["quantity"] for Row in PerCentre)
@@ -580,6 +585,8 @@ def MovementPayloads(db: Session, Rows: list[StockMovement]) -> list[dict[str, A
     Centres = {Row.id: Row.name for Row in db.query(PaymentCentre).all()}
     InvoiceIds = {Row.invoice_id for Row in Rows if Row.invoice_id}
     Invoices = {Row.id: Row for Row in db.query(PaymentInvoice).filter(PaymentInvoice.id.in_(InvoiceIds)).all()} if InvoiceIds else {}
+    EntryIds = {Row.internal_use_id for Row in Rows if Row.internal_use_id}
+    Entries = {Row.id: Row for Row in db.query(InternalUse).filter(InternalUse.id.in_(EntryIds)).all()} if EntryIds else {}
     StudentIds = {Row.student_id for Row in Rows if Row.student_id}
     Students = {}
     if StudentIds:
@@ -589,6 +596,7 @@ def MovementPayloads(db: Session, Rows: list[StockMovement]) -> list[dict[str, A
     for Row in Rows:
         Item = Items.get(Row.fee_item_id)
         Invoice = Invoices.get(Row.invoice_id)
+        Entry = Entries.get(Row.internal_use_id)
         Name, Code = Students.get(Row.student_id, (None, None))
         Out.append({
             "movementId": Row.id,
@@ -611,6 +619,9 @@ def MovementPayloads(db: Session, Rows: list[StockMovement]) -> list[dict[str, A
             "studentId": Row.student_id,
             "studentName": Name,
             "studentCode": Code,
+            "internalUseId": Row.internal_use_id,
+            "internalUseNumber": Entry.entry_number if Entry else None,
+            "givenTo": Entry.given_to if Entry else None,
             "actorName": Row.actor_name,
             "createdAt": Row.created_at.isoformat() if Row.created_at else None,
         })

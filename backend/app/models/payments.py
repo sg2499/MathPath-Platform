@@ -699,6 +699,7 @@ __all__ = [
     "StockBalance",
     "StockMovement",
     "BookInvoiceTask",
+    "InternalUse",
 ]
 
 
@@ -797,7 +798,8 @@ class StockMovement(Base):
 
     OPENING, INWARD (supplier, bill number, unit cost), ISSUE (an invoice
     line), CANCEL_RETURN (its invoice cancelled), TRANSFER_OUT / TRANSFER_IN
-    (one transfer_id), WRITE_OFF (with a reason). quantity is signed;
+    (one transfer_id), WRITE_OFF (with a reason), INTERNAL_USE and
+    INTERNAL_RETURN (one internal_use_id). quantity is signed;
     balance_after is the centre's balance once this movement is counted."""
 
     __tablename__ = "stock_movements"
@@ -816,10 +818,40 @@ class StockMovement(Base):
     invoice_line_id = Column(String, nullable=True)
     student_id = Column(String, nullable=True, index=True)
     transfer_id = Column(String, nullable=True)
+    # 2026-12-29: taken for internal use, or brought back from it.
+    internal_use_id = Column(String, nullable=True, index=True)
     actor_user_id = Column(String, nullable=True)
     actor_name = Column(String(150), nullable=True)
     # Set here (not by the database), so movements made in one transaction
     # still read back in the order they were made.
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now(), index=True)
+
+
+class InternalUse(Base):
+    """Stock taken out for something other than a student: a trainee
+    teacher's books, office use, a sample (2026-12-29, Shailesh). Numbered
+    MP-IU-0001.
+
+    What was taken, and what came back, is its INTERNAL_USE and
+    INTERNAL_RETURN movements and nowhere else, so an entry can never
+    disagree with the stock. status: RECORDED, or CANCELLED (a mistake: all
+    of it went back)."""
+
+    __tablename__ = "internal_uses"
+    id = Column(String, primary_key=True, default=uuid_str)
+    entry_number = Column(String(40), unique=True, nullable=False)
+    given_to = Column(String(150), nullable=False)
+    purpose = Column(String(30), nullable=False, index=True)
+    note = Column(Text, nullable=True)
+    centre_id = Column(String, nullable=False, index=True)
+    use_date = Column(Date, nullable=False, index=True)
+    status = Column(String(20), nullable=False, default="RECORDED", index=True)
+    idempotency_key = Column(String(80), unique=True, nullable=True)
+    cancelled_at = Column(DateTime(timezone=True), nullable=True)
+    cancelled_by_name = Column(String(150), nullable=True)
+    cancel_reason = Column(Text, nullable=True)
+    created_by_user_id = Column(String, nullable=True)
+    created_by_name = Column(String(150), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now(), index=True)
 
 

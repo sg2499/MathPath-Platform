@@ -319,14 +319,14 @@ def BuildStockWorkbook(Summary: dict[str, Any], Movements: list[dict[str, Any]])
     for Item in Summary["items"]:
         for Centre in Item["centres"]:
             Rows.append([Item["name"], Item["sku"] or "", Item["levelCode"] or "", Centre["centreName"], Centre["opening"], Centre["received"], Centre["transferredIn"],
-                         Centre["issued"], Centre["returned"], Centre["transferredOut"], Centre["writtenOff"], Centre["quantity"], "Low" if Centre["isLow"] else "",
+                         Centre["issued"], Centre["returned"], Centre["transferredOut"], Centre["writtenOff"], Centre["internalUse"], Centre["internalReturned"], Centre["quantity"], "Low" if Centre["isLow"] else "",
                          "Yes" if Centre["ledgerMatches"] else "CHECK"])
     _Sheet(Book, "Stock summary", [("Item", 34), ("Code", 12), ("Level", 9), ("Centre", 13), ("Opening", 9), ("Received", 9), ("Transfer in", 11), ("Issued", 8),
-                                   ("Returned", 9), ("Transfer out", 12), ("Written off", 11), ("In stock", 9), ("Low", 6), ("Ledger adds up", 14)], Rows, set(), First=True)
+                                   ("Returned", 9), ("Transfer out", 12), ("Written off", 11), ("Internal use", 12), ("Back from internal use", 21), ("In stock", 9), ("Low", 6), ("Ledger adds up", 14)], Rows, set(), First=True)
     _Sheet(Book, "Movements", [("Date", 12), ("Item", 30), ("Code", 12), ("Centre", 13), ("Movement", 26), ("Quantity", 9), ("Balance after", 13), ("Invoice", 16), ("Student", 24),
-                               ("Student ID", 13), ("Supplier", 20), ("Bill No.", 14), ("Unit cost", 11), ("Reason", 28), ("By", 18)],
+                               ("Student ID", 13), ("Internal use no.", 16), ("Given to", 24), ("Supplier", 20), ("Bill No.", 14), ("Unit cost", 11), ("Reason", 28), ("By", 18)],
            [[Row["date"], Row["itemName"], Row["sku"] or "", Row["centreName"], Row["typeLabel"], Row["quantity"], Row["balanceAfter"], Row["invoiceNumber"] or "", Row["studentName"] or "",
-             Row["studentCode"] or "", Row["supplier"] or "", Row["billNumber"] or "", Row["unitCostDisplay"] or "", Row["reason"] or "", Row["actorName"] or ""] for Row in Movements], set())
+             Row["studentCode"] or "", Row["internalUseNumber"] or "", Row["givenTo"] or "", Row["supplier"] or "", Row["billNumber"] or "", Row["unitCostDisplay"] or "", Row["reason"] or "", Row["actorName"] or ""] for Row in Movements], set())
     Buffer = BytesIO()
     Book.save(Buffer)
     return Buffer.getvalue()

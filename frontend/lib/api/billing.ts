@@ -247,6 +247,8 @@ export type StockCentreRow = {
   transferredIn: number;
   transferredOut: number;
   writtenOff: number;
+  internalUse: number;
+  internalReturned: number;
   ledgerMatches: boolean;
 };
 
@@ -276,7 +278,7 @@ export type StockSummary = {
   ledgerMatches: boolean;
 };
 
-export type StockMovementType = "OPENING" | "INWARD" | "ISSUE" | "CANCEL_RETURN" | "TRANSFER_OUT" | "TRANSFER_IN" | "WRITE_OFF";
+export type StockMovementType = "OPENING" | "INWARD" | "ISSUE" | "CANCEL_RETURN" | "TRANSFER_OUT" | "TRANSFER_IN" | "WRITE_OFF" | "INTERNAL_USE" | "INTERNAL_RETURN";
 export const MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
   OPENING: "Opening stock",
   INWARD: "Stock received",
@@ -285,6 +287,8 @@ export const MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
   TRANSFER_OUT: "Sent to another centre",
   TRANSFER_IN: "Received from another centre",
   WRITE_OFF: "Written off",
+  INTERNAL_USE: "Internal use",
+  INTERNAL_RETURN: "Back from internal use",
 };
 
 export type StockMovementRow = {
@@ -308,6 +312,9 @@ export type StockMovementRow = {
   studentId: string | null;
   studentName: string | null;
   studentCode: string | null;
+  internalUseId: string | null;
+  internalUseNumber: string | null;
+  givenTo: string | null;
   actorName: string | null;
   createdAt: string | null;
 };
@@ -352,6 +359,64 @@ export async function listStockMovements(filters: MovementFilters, page = 1, pag
 
 export async function recordStock(kind: "opening" | "inward" | "transfer" | "write-off", payload: StockRequest): Promise<{ recorded: number; summary: StockSummary }> {
   const { data } = await api.post(`/admin/payments/inventory/${kind}`, payload);
+  return data;
+}
+
+// 2026-12-29: stock taken out without a student invoice.
+export type InternalPurpose = "TEACHER_TRAINING" | "OFFICE_USE" | "SAMPLE" | "EVENT_GIFT" | "OTHER";
+export const INTERNAL_PURPOSE_LABELS: Record<InternalPurpose, string> = {
+  TEACHER_TRAINING: "Teacher Training",
+  OFFICE_USE: "Office Use",
+  SAMPLE: "Demo Or Sample",
+  EVENT_GIFT: "Event Or Gift",
+  OTHER: "Other",
+};
+
+export type InternalUseItem = { feeItemId: string; name: string; taken: number; returned: number; stillOut: number };
+
+export type InternalUseEntry = {
+  entryId: string;
+  entryNumber: string;
+  date: string;
+  givenTo: string;
+  purpose: InternalPurpose;
+  purposeLabel: string;
+  note: string | null;
+  centreId: string;
+  centreName: string;
+  status: "RECORDED" | "CANCELLED";
+  items: InternalUseItem[];
+  taken: number;
+  returned: number;
+  stillOut: number;
+  createdByName: string | null;
+  createdAt: string | null;
+  cancelReason: string | null;
+  cancelledByName: string | null;
+  cancelledAt: string | null;
+};
+
+export type InternalUseFilters = { search?: string; purpose?: string; centreId?: string; status?: string; dateFrom?: string; dateTo?: string };
+export type InternalUseList = { page: number; pageSize: number; totalCount: number; taken: number; returned: number; stillOut: number; entries: InternalUseEntry[] };
+type ItemLine = { feeItemId: string; quantity: number };
+
+export async function listInternalUses(filters: InternalUseFilters, page = 1, pageSize = 25): Promise<InternalUseList> {
+  const { data } = await api.get<InternalUseList>("/admin/payments/inventory/internal-use", { params: { ...Clean(filters), page, pageSize } });
+  return data;
+}
+
+export async function recordInternalUse(payload: { idempotencyKey: string; givenTo: string; purpose: InternalPurpose; centreId: string; date: string; note?: string; lines: ItemLine[] }): Promise<InternalUseEntry> {
+  const { data } = await api.post<InternalUseEntry>("/admin/payments/inventory/internal-use", payload);
+  return data;
+}
+
+export async function takeBackInternalUse(entryId: string, payload: { date: string; note?: string; lines: ItemLine[] }): Promise<InternalUseEntry> {
+  const { data } = await api.post<InternalUseEntry>(`/admin/payments/inventory/internal-use/${encodeURIComponent(entryId)}/take-back`, payload);
+  return data;
+}
+
+export async function cancelInternalUse(entryId: string, reason: string): Promise<InternalUseEntry> {
+  const { data } = await api.post<InternalUseEntry>(`/admin/payments/inventory/internal-use/${encodeURIComponent(entryId)}/cancel`, { reason });
   return data;
 }
 

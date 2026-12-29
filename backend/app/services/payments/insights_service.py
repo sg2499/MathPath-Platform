@@ -753,6 +753,15 @@ def _Describe(Row: PaymentAuditLog) -> dict[str, Any]:
             Text = f"Moved {Count} items from {After.get('from') or ''} to {After.get('to') or ''} ({What})"
         elif Action == "WRITE_OFF":
             Text = f"Wrote off {Count} items at {After.get('centre') or 'a centre'} ({What})"
+        elif Action == "INTERNAL_USE":
+            Text = f"Gave {_Plural(Count, 'item')} from {After.get('centre') or 'a centre'} to {After.get('givenTo') or 'someone'} for {After.get('purpose') or 'internal use'} ({What}), {After.get('entry') or ''}"
+            Href = "/admin/payments/inventory?tab=internal"
+        elif Action == "INTERNAL_RETURN":
+            Text = f"Took back {_Plural(Count, 'item')} from {After.get('givenTo') or 'someone'} at {After.get('centre') or 'a centre'} ({What}), {After.get('entry') or ''}"
+            Href = "/admin/payments/inventory?tab=internal"
+        elif Action == "INTERNAL_CANCEL":
+            Text = f"Cancelled internal use {After.get('entry') or ''} ({After.get('givenTo') or 'someone'})"
+            Href = "/admin/payments/inventory?tab=internal"
     elif Kind == "INVENTORY_SETTINGS":
         Href = "/admin/payments/inventory?tab=setup"
         if Before.get("stockTrackingEnabled") != After.get("stockTrackingEnabled"):

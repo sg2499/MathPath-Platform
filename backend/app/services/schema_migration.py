@@ -1823,6 +1823,7 @@ def ensure_payments_foundation() -> None:
 
     ensure_billing_rates_columns()
     ensure_billing_release2_columns()
+    ensure_internal_use_column()
 
     from app.services.payments.setup_service import EnsurePaymentDefaults
 
@@ -1927,6 +1928,20 @@ def ensure_billing_release2_columns() -> None:
                     connection.execute(text(f"CREATE INDEX {if_not_exists}ix_payment_invoices_parent_invoice_id ON payment_invoices (parent_invoice_id)"))
         except Exception:  # noqa: BLE001 -- the second worker may have made them a moment ago
             logging.getLogger(__name__).info("Release 2 invoice indexes were not created by this worker.")
+
+
+def ensure_internal_use_column() -> None:
+    """2026-12-29 (Shailesh): stock taken for internal use. The entries'
+    table is made by create_all; every stock read and every invoice with
+    stock needs this column, so it must be here before the app serves."""
+    inspector = inspect(engine)
+    if "stock_movements" not in inspector.get_table_names():
+        return
+    if_not_exists = "" if engine.dialect.name == "sqlite" else "IF NOT EXISTS "
+    with engine.begin() as connection:
+        if "internal_use_id" not in {column["name"] for column in inspector.get_columns("stock_movements")}:
+            connection.execute(text(f"ALTER TABLE stock_movements ADD COLUMN {if_not_exists}internal_use_id VARCHAR"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_stock_movements_internal_use_id ON stock_movements (internal_use_id)"))
 
 
 def ensure_billing_rates_columns() -> None:
