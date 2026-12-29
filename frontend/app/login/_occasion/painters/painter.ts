@@ -20,6 +20,8 @@ export type Room = {
 };
 
 export type Painter = {
+  /** With motion reduced it is drawn once and stands still: for a look whose picture leaves something to be painted. */
+  Still?: boolean;
   Fit: (Room: Room) => void;
   /** Behind: on the picture, under the hero. Front: over the hero. Thin: 1 down to 0 on a struggling device. */
   Draw: (T: number, Behind: CanvasRenderingContext2D, Front: CanvasRenderingContext2D, Thin: number) => void;

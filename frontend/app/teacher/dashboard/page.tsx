@@ -89,7 +89,7 @@ export default function TeacherDashboardPage() {
     <AppShell>
       <main className="math-dashboard-page math-dashboard-teacher w-full space-y-5">
         <ReattemptAlert Role="teacher" Totals={PracticeQuery.data?.summary} />
-        <section className="math-dashboard-hero math-dashboard-hero-teacher math-dashboard-hero-clean" data-occasion={Occasion.Key || undefined}>
+        <section className="math-dashboard-hero math-dashboard-hero-teacher math-dashboard-hero-clean" {...Occasion.Marks}>
           <div className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-[#E6B8A2]/20 blur-3xl" />
           <OccasionTrim State={Occasion} />
           <div className="pointer-events-none absolute bottom-0 left-1/3 h-36 w-36 rounded-full bg-[#B76E79]/18 blur-3xl" />

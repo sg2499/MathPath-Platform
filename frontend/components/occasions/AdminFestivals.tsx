@@ -16,7 +16,7 @@ import { LoadingState } from "@/components/common/LoadingState";
 import { PaymentsDialog } from "@/components/payments/PaymentsUi";
 import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
 import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalDates, type FestivalList, type FestivalStatus, type PlannedFestival, type WishAudience } from "@/lib/api/occasions";
-import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
+import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionMarks, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
 import { OccasionPill, OccasionTrim } from "./DashboardOccasion";
 import { OccasionOverlay } from "./OccasionOverlay";
 import "./festivals.css";
@@ -86,14 +86,14 @@ function useSaved() {
 
 // ---------- how one day looks -----------------------------------------------------------------
 
-type PreviewDay = { id: string; text: string; phase: OccasionNow["phase"]; toGo: number };
+type PreviewDay = { id: string; text: string; phase: OccasionNow["phase"]; toGo: number; day?: string };
 
 function PreviewDays(Item: FestivalDates): PreviewDay[] {
   if (!Complete(Item)) return [{ id: "day", text: "The Day", phase: "day", toGo: 0 }];
   const Build = Math.max(0, Math.min(14, Serial(Item.mainFrom) - Serial(Item.startsAt)));
   const Out: PreviewDay[] = [];
-  if (Build > 1) Out.push({ id: "build", text: DayText(Item.startsAt, false), phase: "soon", toGo: Build });
-  if (Build > 0) Out.push({ id: "eve", text: DayText(FromSerial(Serial(Item.mainFrom) - 1), false), phase: "soon", toGo: 1 });
+  if (Build > 1) Out.push({ id: "build", text: DayText(Item.startsAt, false), phase: "soon", toGo: Build, day: Item.startsAt.slice(0, 10) });
+  if (Build > 0) Out.push({ id: "eve", text: DayText(FromSerial(Serial(Item.mainFrom) - 1), false), phase: "soon", toGo: 1, day: FromSerial(Serial(Item.mainFrom) - 1) });
   Out.push({ id: "day", text: SpanText(Item.mainFrom, Item.mainTo).replace(/ \d{4}$/, ""), phase: "day", toGo: 0 });
   if (Serial(Item.endsAt) > Serial(Item.mainTo)) Out.push({ id: "after", text: SpanText(FromSerial(Serial(Item.mainTo) + 1), Item.endsAt).replace(/ \d{4}$/, ""), phase: "belated", toGo: 0 });
   return Out;
@@ -109,7 +109,7 @@ function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: s
   const Key: OccasionKey = item.key;
   const Days = PreviewDays(dates);
   const Shown = Days.find((Each) => Each.id === Day) ?? Days.find((Each) => Each.id === "day")!;
-  const Now: OccasionNow = { key: Key, phase: Shown.phase, toGo: Shown.toGo, year: item.year, scene: sceneOn };
+  const Now: OccasionNow = { key: Key, phase: Shown.phase, toGo: Shown.toGo, year: item.year, scene: sceneOn, day: Shown.day };
   const Belated = Shown.phase === "belated" && Boolean(OCCASIONS[Key].Belated);
   const Line = (Shown.phase === "belated" && wishes.after[Who].trim()) || wishes.day[Who].trim() || item.planned.wishes.day[Who];
   const Plays = sceneOn && Shown.phase !== "soon";
@@ -134,7 +134,7 @@ function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: s
       </div>
       <div className="mp-fest-looks">
         <figure>
-          <div className="mp-fest-header" data-occasion={Key}>
+          <div className="mp-fest-header" {...OccasionMarks(Now)}>
             <OccasionTrim State={{ Now }} Plain />
             <p className="mp-fest-header-label">
               Dashboard
@@ -144,7 +144,7 @@ function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: s
           <figcaption className="ad-rw-sub">Dashboard Header</figcaption>
         </figure>
         <figure>
-          <div className="mp-fest-login" data-occasion={Key}>
+          <div className="mp-fest-login" {...OccasionMarks(Now)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={OccasionArt(Now, "login-wide.webp")} alt="" />
             <span>{OccasionWords(Now).long}</span>
@@ -161,7 +161,7 @@ function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: s
           <ExternalLink size={15} /> Open Sign-In Page
         </a>
       </div>
-      {Playing ? <OccasionOverlay Occasion={Key} Wish={{ title: item.title, firstName: you, line: Line, belated: Belated }} OnDone={() => SetPlaying(false)} /> : null}
+      {Playing ? <OccasionOverlay Occasion={Now} Wish={{ title: item.title, firstName: you, line: Line, belated: Belated }} OnDone={() => SetPlaying(false)} /> : null}
     </div>
   );
 }
@@ -280,7 +280,7 @@ function Editor({ item, you, onClose }: { item: Festival; you: string; onClose: 
               <input type="checkbox" checked={Draft_.sceneOn} onChange={(Event) => Set_("sceneOn", Event.target.checked)} />
               <span>
                 <span className="ad-rw-name block">Cut Scene</span>
-                <span className="ad-rw-sub">Off: the look stays, with no scene.</span>
+                <span className="ad-rw-sub">{item.opens ? "Off: the look stays, with no scene." : "It does not open by itself: people play it from their dashboard. Off: the look stays, with no scene."}</span>
               </span>
             </label>
           </div>
@@ -321,7 +321,7 @@ function Row({ item, allOn, onEdit }: { item: Festival; allOn: boolean; onEdit: 
     <li className="mp-fest-row">
       <span className="mp-fest-thumb" aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {Known ? <img src={OccasionArt({ key: item.key as OccasionKey, phase: "day", toGo: 0 }, "login-wide.webp")} alt="" /> : null}
+        {Known ? <img src={OccasionArt({ key: item.key as OccasionKey, phase: "day", toGo: 0, year: item.year }, "login-wide.webp")} alt="" /> : null}
       </span>
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -332,7 +332,7 @@ function Row({ item, allOn, onEdit }: { item: Festival; allOn: boolean; onEdit: 
         <span className="ad-rw-sub">
           On from {SpanText(item.startsAt, item.endsAt)}
           {Midnights(item) ? "" : `, ${TimeText(item.startsAt)} on the first day until ${TimeText(item.endsAt)} on the last`}. Main {item.mainFrom === item.mainTo ? "day" : "days"} {SpanText(item.mainFrom, item.mainTo)}.
-          {item.sceneOn ? "" : " Cut scene off."}
+          {item.sceneOn ? (item.opens ? "" : " Its cut scene does not open by itself.") : " Cut scene off."}
         </span>
         {Toggle.error ? <ErrorState message={Say(Toggle.error)} /> : null}
       </div>
@@ -449,8 +449,9 @@ function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festiva
   // the month it is listed under: the one chosen, or the month of its first main day
   const Under = (Each: Entry): string | null => {
     if (Month !== "ALL") return Each.months.find((Of) => Of.slice(5) === Month && (Year === "ALL" || Of.slice(0, 4) === Year)) ?? null;
-    if (Year !== "ALL" && String(Each.year) !== Year) return null;
-    return Each.from ? Each.from.slice(0, 7) : "";
+    if (!Each.from) return Year === "ALL" || String(Each.year) === Year ? "" : null;
+    const Main = Each.from.slice(0, 7);
+    return Year === "ALL" || Main.slice(0, 4) === Year ? Main : Each.months.find((Of) => Of.slice(0, 4) === Year) ?? null;
   };
   const Groups = new Map<string, Entry[]>();
   for (const Each of Named) {
@@ -465,6 +466,7 @@ function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festiva
     SetPicked({ month: null, year: null });
   };
   const Where = Month === "ALL" ? (Year === "ALL" ? "Any Month" : Year) : `${LONG_MONTHS[Number(Month) - 1]}${Year === "ALL" ? "" : ` ${Year}`}`;
+  const Undated = Month === "ALL" ? 0 : Named.filter((Each) => !Each.from && (Year === "ALL" || String(Each.year) === Year)).length;
   const Elsewhere = Typed ? Named.find((Each) => Each.from && Each.from >= list.now.slice(0, 10)) ?? Named.find((Each) => Each.from) : undefined;
 
   return (
@@ -526,10 +528,16 @@ function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festiva
           </div>
           <EmptyState
             title={Typed ? "No Festival Matches" : "No Festivals"}
-            description={Elsewhere?.from ? `${Elsewhere.name} is in ${MonthTitle(Elsewhere.from)}. Choose that month and year, or All Months and All Years.` : Typed ? "No festival has that name. Check the spelling, or clear the filters." : `Nothing is planned for ${Where}. Choose another month or year.`}
+            description={Elsewhere?.from ? `${Elsewhere.name} is in ${MonthTitle(Elsewhere.from)}.` : Typed ? "No festival has that name. Check the spelling, or clear the filters." : `Nothing is planned for ${Where}. Choose another month or year.`}
           />
+          {Elsewhere?.from ? (
+            <button type="button" className="ad-rw-quick justify-self-center" onClick={() => SetPicked({ month: Elsewhere.from!.slice(5, 7), year: Elsewhere.from!.slice(0, 4) })}>
+              Show {MonthTitle(Elsewhere.from)}
+            </button>
+          ) : null}
         </>
       )}
+      {Undated ? <p className="ad-rw-hint">{Undated} more {Year === "ALL" ? "" : `in ${Year} `}{Undated === 1 ? "is" : "are"} waiting for {Undated === 1 ? "its" : "their"} date. Choose All Months to see {Undated === 1 ? "it" : "them"}.</p> : null}
     </div>
   );
 }

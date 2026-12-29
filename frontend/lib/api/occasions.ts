@@ -55,6 +55,8 @@ export type Festival = FestivalDates & {
   year: number;
   isOn: boolean;
   sceneOn: boolean;
+  /** false: a calm festival, whose scene waits to be played from the dashboard. */
+  opens: boolean;
   status: FestivalStatus;
   /** The wishes in use; after is empty where the day's own go on. */
   wishes: { day: Record<WishAudience, string>; after: Record<WishAudience, string> };

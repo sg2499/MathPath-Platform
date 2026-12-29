@@ -1241,7 +1241,7 @@ export default function StudentDashboardPage() {
         <ReattemptAlert Role="student" Totals={ReattemptQuery.data?.summary} />
 
         {/* ROW 1: HERO & HUD - Premium Glassmorphism */}
-        <section className="math-dashboard-hero math-dashboard-hero-student se-hero shrink-0 relative overflow-hidden" data-occasion={Occasion.Key || undefined}>
+        <section className="math-dashboard-hero math-dashboard-hero-student se-hero shrink-0 relative overflow-hidden" {...Occasion.Marks}>
           <OccasionTrim State={Occasion} Student />
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between w-full">
             

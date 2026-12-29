@@ -24,7 +24,7 @@ const MUSIC = MANUAL ? null : fetch(new URL(`./audio/${SCENE}.mp3${V}`, import.m
 
 const world = await import(`./${SCENE}.js${V}`);
 const T = world.T, END = T.actions + 0.7;
-for (const k of ["a", "b", "c", "glow", "shade"]) if (world.LOOK[k]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
+for (const k of ["a", "b", "c", "glow", "shade", "veil", "veil2", "ink", "ink2"]) if (world.LOOK[k]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
 
 // ---------------------------------------------------------------------------
 // the wish
@@ -240,6 +240,7 @@ window.addEventListener("keydown", (e) => {
   else if ((e.key === "Enter" || e.key === " ") && !(document.activeElement && document.activeElement.tagName === "BUTTON")) { e.preventDefault(); if (now < END) skip(); else finish(); }
 });
 const layout = () => { document.body.classList.toggle("tall", tall()); fitTitle(); };
+document.body.classList.toggle("bright", !!world.LOOK.ink);
 window.addEventListener("resize", () => { layout(); if (!picture) return; picture.fit(); if (still || !started) picture.draw(now); });
 
 const embedded = window.parent !== window;

@@ -65,6 +65,7 @@ class Run:
     scene_on: bool = True
     wishes: dict[str, dict[str, str]] = field(default_factory=dict)  # "day" / "after": what an admin has written
     row: OccasionSetting | None = None
+    opens: bool = True  # its scene opens by itself; otherwise only when it is asked for
 
     @property
     def key(self) -> str:
@@ -89,12 +90,13 @@ class Run:
         return {Part: {Audience: self.Words(Part, Audience) for Audience in AUDIENCES} for Part in ("day", "after")}
 
 
-def _Planned(Slot: C.Slot, Year: int) -> Run:
-    Main = date(Year, *Slot.main)
+def _Planned(Slot: C.Slot) -> Run:
+    Main = Slot.main
     Last = Main + timedelta(days=Slot.days - 1)
     return Run(
         item=Slot.item,
-        year=Year,
+        year=Slot.year,
+        opens=Slot.opens,
         starts_at=datetime.combine(Main - timedelta(days=Slot.before), time(0, 0), INDIA),
         main_from=Main,
         main_to=Last,
@@ -112,6 +114,7 @@ def _Apply(Plan: Run, Row: OccasionSetting | None) -> Run:
     return Run(
         item=Plan.item,
         year=Plan.year,
+        opens=Plan.opens,
         starts_at=_India(Row.starts_at),
         main_from=Row.main_from,
         main_to=Row.main_to,
@@ -126,7 +129,7 @@ def _Apply(Plan: Run, Row: OccasionSetting | None) -> Run:
 def Runs(Db: Session, Years: tuple[int, ...]) -> list[Run]:
     """Every festival's run in those years, where that year has a look of its own."""
     Rows = {(Row.occasion_key, Row.year): Row for Row in Db.query(OccasionSetting).filter(OccasionSetting.year.in_(Years))}
-    return [_Apply(_Planned(Slot, Year), Rows.get((Slot.item.key, Year))) for Slot in C.CALENDAR for Year in Slot.looks if Year in Years]
+    return [_Apply(_Planned(Slot), Rows.get((Slot.item.key, Slot.year))) for Slot in C.CALENDAR if Slot.year in Years]
 
 
 def _Around(Day: date) -> tuple[int, ...]:
@@ -191,8 +194,7 @@ def _Local(Moment: datetime) -> str:
 
 
 def Payload(Each: Run, Moment: datetime, Off: bool = False) -> dict[str, Any]:
-    Slot = next(One for One in C.CALENDAR if One.item.key == Each.key)
-    Plan = _Planned(Slot, Each.year)
+    Plan = _Planned(next(One for One in C.CALENDAR if (One.item.key, One.year) == (Each.key, Each.year)))
     return {
         "key": Each.key,
         "name": Each.item.name,
@@ -204,6 +206,7 @@ def Payload(Each: Run, Moment: datetime, Off: bool = False) -> dict[str, Any]:
         "endsAt": _Local(Each.ends_at),
         "isOn": Each.is_on,
         "sceneOn": Each.scene_on,
+        "opens": Each.opens,
         "status": _Status(Each, Moment, Off),
         "wishes": Each.AllWords(),
         "planned": {"wishes": Plan.AllWords(), "startsAt": _Local(Plan.starts_at), "mainFrom": Plan.main_from.isoformat(), "mainTo": Plan.main_to.isoformat(), "endsAt": _Local(Plan.ends_at)},
@@ -230,21 +233,14 @@ def _History(Db: Session) -> list[dict[str, Any]]:
 
 
 def _Coming() -> list[C.Planned]:
-    """What is planned and has no look yet, the festivals of CALENDAR in the
-    years after theirs included: their look is made anew."""
-    Out = list(C.COMING)
-    for Slot in C.CALENDAR:
-        for Year in range(min(Slot.looks) + 1, C.LAST_YEAR + 1):
-            if Year not in Slot.looks:
-                Plan = _Planned(Slot, Year)
-                Out.append(C.Planned(Slot.item.name, Year, Plan.main_from, Plan.main_to))
-    return sorted(Out, key=lambda Each: (Each.year, Each.first or date(Each.year, 12, 31), Each.first is None))
+    """What is planned and has no look yet."""
+    return sorted(C.COMING, key=lambda Each: (Each.year, Each.first or date(Each.year, 12, 31), Each.first is None))
 
 
 def AdminList(Db: Session, Actor: User | None = None) -> dict[str, Any]:
     Moment = Now()
     Off = SwitchedOff(Db)
-    Made = sorted(Runs(Db, tuple({Year for Slot in C.CALENDAR for Year in Slot.looks})), key=lambda One: One.starts_at)
+    Made = sorted(Runs(Db, tuple({Slot.year for Slot in C.CALENDAR})), key=lambda One: One.starts_at)
     Before = {(Each.item.name, Each.year) for Each in Made}
     Coming = _Coming()
     return {
@@ -274,11 +270,11 @@ def _Audit(Db: Session, Actor: User | None, Event: str, What: str, Extra: dict[s
 
 
 def _Find(Db: Session, Key: str, Year: int) -> tuple[C.Slot, Run]:
-    Slot = next((Each for Each in C.CALENDAR if Each.item.key == Key), None)
-    if Slot is None or Year not in Slot.looks:
+    Slot = next((Each for Each in C.CALENDAR if (Each.item.key, Each.year) == (Key, Year)), None)
+    if Slot is None:
         raise ScheduleError(404, "NOT_FOUND", "That festival isn't on the list.")
     Row = Db.query(OccasionSetting).filter(OccasionSetting.occasion_key == Key, OccasionSetting.year == Year).first()
-    return Slot, _Apply(_Planned(Slot, Year), Row)
+    return Slot, _Apply(_Planned(Slot), Row)
 
 
 def _Moment(Value: datetime) -> datetime:
@@ -362,7 +358,7 @@ def Update(Db: Session, Key: str, Year: int, Fields: dict[str, Any], Actor: User
         ends_at=_Moment(Fields["endsAt"]) if Fields.get("endsAt") else Old.ends_at,
         is_on=Old.is_on if Fields.get("isOn") is None else bool(Fields["isOn"]),
         scene_on=Old.scene_on if Fields.get("sceneOn") is None else bool(Fields["sceneOn"]),
-        wishes=_CleanWishes(_Planned(Slot, Year), Fields["wishes"]) if Fields.get("wishes") is not None else {Part: Old.wishes.get(Part) or {} for Part in ("day", "after")},
+        wishes=_CleanWishes(_Planned(Slot), Fields["wishes"]) if Fields.get("wishes") is not None else {Part: Old.wishes.get(Part) or {} for Part in ("day", "after")},
     )
     _Check(Db, New)
     What = _Changes(Old, New)
@@ -390,7 +386,7 @@ def _Write(Db: Session, Old: Run, New: Run, Actor: User | None, Event: str, What
 def Reset(Db: Session, Key: str, Year: int, Actor: User | None) -> None:
     """Back to the planned dates and wishes. What was switched off stays off."""
     Slot, Old = _Find(Db, Key, Year)
-    New = _Planned(Slot, Year)
+    New = _Planned(Slot)
     if Old.row is None or _Same(Old) == _Same(New):
         return
     New.is_on, New.scene_on, New.wishes = Old.is_on, Old.scene_on, {"day": {}, "after": {}}

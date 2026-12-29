@@ -17,10 +17,11 @@ import { Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getOccasionToday, markOccasionSeen, OCCASION_KEY, type OccasionToday } from "@/lib/api/occasions";
-import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
+import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionLookName, OccasionMarks, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
 import { OccasionOverlay } from "./OccasionOverlay";
 import { JustPlayed, RememberHere, SavesData, SeenHere } from "./occasionMemory";
 import "./occasions.css";
+import "./festivals-2027.css";
 
 const SomethingElseIsOpen = () => Boolean(document.querySelector('[aria-modal="true"]'));
 
@@ -28,6 +29,8 @@ export type DashboardOccasionState = {
   Item: OccasionToday | null;
   Key: OccasionKey | null;
   Now: OccasionNow | null;
+  /** What the header is marked with, for the day's colours. */
+  Marks: ReturnType<typeof OccasionMarks>;
   /** Whether the poster pop-up may open: not on the visit that plays the scene. */
   PosterAllowed: boolean;
   Replay: () => void;
@@ -45,7 +48,7 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   const Query = useQuery({ queryKey: OCCASION_KEY, queryFn: getOccasionToday, enabled: Ready, staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: true, refetchInterval: 10 * 60_000 });
   const Item = Query.data ?? null;
   const Key = Item && IsOccasionKey(Item.key) ? Item.key : null;
-  const Now: OccasionNow | null = Item && Key ? { key: Key, phase: Item.phase, toGo: Item.toGo, year: Item.year, scene: Item.scene } : null;
+  const Now: OccasionNow | null = Item && Key ? { key: Key, phase: Item.phase, toGo: Item.toGo, year: Item.year, scene: Item.scene, day: Item.day } : null;
   const [Open, SetOpen] = useState(false);
   const [PlayedNow, SetPlayedNow] = useState(false);
   const [Glow, SetGlow] = useState(false);
@@ -112,10 +115,11 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
     Item,
     Key,
     Now,
+    Marks: OccasionMarks(Now),
     PosterAllowed: Query.isFetched && !JustPlayed() && !Open && !PlayedNow && !(WillPlay && Item && !SeenHere(Item.key, Item.personId) && !SavesData()),
     Replay,
     Glow,
-    Overlay: Open && Item && Key ? <OccasionOverlay Occasion={Key} Wish={Item} OnDone={Close} /> : null,
+    Overlay: Open && Item && Key ? <OccasionOverlay Occasion={{ key: Key, year: Item.year }} Wish={Item} OnDone={Close} /> : null,
   };
 }
 
@@ -126,7 +130,7 @@ export function OccasionTrim({ State, Student = false, Plain = false }: { State:
   if (!Now) return null;
   const Look = OCCASIONS[Now.key];
   return (
-    <div className="mp-occ-trim" data-occasion={Now.key} data-stage={Look.Stage?.(Now)} aria-hidden="true">
+    <div className="mp-occ-trim" {...OccasionMarks(Now)} data-stage={Look.Stage?.(Now)} aria-hidden="true">
       <picture>
         <source media="(max-width: 767px)" srcSet={OccasionArt(Now, "header-tall.webp")} />
         {Look.RoomyHeader ? <source media={Plain ? undefined : `(max-width: ${Student ? 1399 : 1199}px)`} srcSet={OccasionArt(Now, "header-plain.webp")} /> : null}
@@ -157,13 +161,13 @@ export function OccasionPill({ State }: { State: Pick<DashboardOccasionState, "N
     );
   if (Now.phase === "soon" || Now.scene === false) {
     return (
-      <span className="mp-occ-pill is-soon" data-occasion={Now.key}>
+      <span className="mp-occ-pill is-soon" data-occasion={OccasionLookName(Now)}>
         {Text}
       </span>
     );
   }
   return (
-    <button type="button" className={`mp-occ-pill${State.Glow ? " is-found" : ""}`} data-occasion={Now.key} onClick={State.Replay} aria-label={`${Words.long}. Play It Again`} title="Play It Again">
+    <button type="button" className={`mp-occ-pill${State.Glow ? " is-found" : ""}`} data-occasion={OccasionLookName(Now)} onClick={State.Replay} aria-label={`${Words.long}. Play It Again`} title="Play It Again">
       {Text}
       <i className="mp-occ-play" aria-hidden="true">
         <Play size={9} fill="currentColor" />
