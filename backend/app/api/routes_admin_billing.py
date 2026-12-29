@@ -301,6 +301,63 @@ def admin_stock_write_off(payload: StockRequest, db: Session = Depends(get_db), 
     return RecordWriteOff(db, Request=payload.model_dump(), Actor=user)
 
 
+# --- Internal use: stock without a student invoice (2026-12-29) ---------------
+
+class InternalUseRequest(BaseModel):
+    idempotencyKey: str = Field(max_length=80)
+    givenTo: str | None = None
+    purpose: str | None = None
+    centreId: str | None = None
+    date: str | None = None
+    note: str | None = None
+    lines: list[StockLine] = Field(default_factory=list)
+
+
+class TakeBackRequest(BaseModel):
+    date: str | None = None
+    note: str | None = None
+    lines: list[StockLine] = Field(default_factory=list)
+
+
+class CancelInternalUseRequest(BaseModel):
+    reason: str | None = None
+
+
+@router.get("/inventory/internal-use")
+def admin_internal_uses(
+    search: str | None = None, purpose: str | None = None, centreId: str | None = None, status: str | None = None,
+    dateFrom: str | None = None, dateTo: str | None = None, page: int = 1, pageSize: int = 25,
+    db: Session = Depends(get_db), user: User = Depends(admin_dep),
+):
+    from app.services.payments.internal_use_service import ListInternalUses
+
+    Filters = {"search": search, "purpose": purpose, "centreId": centreId, "status": status, "dateFrom": dateFrom, "dateTo": dateTo}
+    return ListInternalUses(db, Filters=Filters, Page=page, PageSize=pageSize)
+
+
+@router.post("/inventory/internal-use")
+def admin_record_internal_use(payload: InternalUseRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.internal_use_service import RecordInternalUse
+
+    Request = payload.model_dump()
+    Key = Request.pop("idempotencyKey")
+    return RecordInternalUse(db, Request=Request, IdempotencyKey=Key, Actor=user)
+
+
+@router.post("/inventory/internal-use/{entry_id}/take-back")
+def admin_take_back_internal_use(entry_id: str, payload: TakeBackRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.internal_use_service import TakeBack
+
+    return TakeBack(db, EntryId=entry_id, Request=payload.model_dump(), Actor=user)
+
+
+@router.post("/inventory/internal-use/{entry_id}/cancel")
+def admin_cancel_internal_use(entry_id: str, payload: CancelInternalUseRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.internal_use_service import CancelInternalUse
+
+    return CancelInternalUse(db, EntryId=entry_id, Reason=payload.reason, Actor=user)
+
+
 # --- Book queue --------------------------------------------------------------
 
 class BookRaiseRequest(BaseModel):

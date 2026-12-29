@@ -5,7 +5,8 @@
 //
 //   Stock      what each centre holds, low stock, and the four ways stock
 //              changes by hand: opening count, stock received, transfer,
-//              write-off. Sales take stock on their own.
+//              write-off. Sales take stock on their own. Internal use has
+//              its own form and tab (2026-12-29).
 //   Movements  every change, never edited, with Excel.
 //   Book Queue the next level's book for students who cleared a level.
 //   Setup      the tracking switch, low-stock level, which centres keep
@@ -14,6 +15,7 @@ import { HeroSearch } from "@/components/payments/CommandPalette";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { FieldLabel, InlineError, PaymentsDialog, PaymentsLoading, PaymentsMetric } from "@/components/payments/PaymentsUi";
+import { InternalUseDialog } from "@/components/payments/panels/InternalUseDialog";
 import { StudentLink } from "@/components/payments/StudentPanel";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
 import {
@@ -47,6 +49,7 @@ import {
   FileSpreadsheet,
   Loader2,
   PackageMinus,
+  PackageOpen,
   PackagePlus,
   Plus,
   RotateCcw,
@@ -230,6 +233,7 @@ function StockActionDialog({ action, items, centres, onClose, onDone }: { action
 export function StockPanel() {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const [action, setAction] = useState<StockAction | null>(null);
+  const [internal, setInternal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [onlyLow, setOnlyLow] = useState(false);
   const query = useQuery({ queryKey: [...KEY, "summary"], queryFn: getStockSummary, enabled: ready });
@@ -247,7 +251,7 @@ export function StockPanel() {
           <div>
             <p className="math-block-header"><Boxes size={14} />Inventory</p>
             <h1 className="math-title">Stock</h1>
-            <p className="math-subtitle">Books and kit at each centre. A sale takes stock as the invoice is raised; a cancelled invoice puts it back.</p>
+            <p className="math-subtitle">Books and kit at each centre. A sale takes stock as the invoice is raised; a cancelled invoice puts it back. For anything given out without a student invoice, use Internal Use.</p>
             <HeroSearch />
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:shrink-0">
@@ -263,6 +267,7 @@ export function StockPanel() {
           <div className="flex flex-wrap gap-2">
             <button type="button" className="math-button-primary" onClick={() => setAction("inward")}><PackagePlus size={17} />Stock In</button>
             <button type="button" className="math-button-secondary" onClick={() => setAction("transfer")}><ArrowRightLeft size={17} />Transfer</button>
+            <button type="button" className="math-button-secondary" onClick={() => setInternal(true)}><PackageOpen size={17} />Internal Use</button>
             <button type="button" className="math-button-secondary" onClick={() => setAction("write-off")}><PackageMinus size={17} />Write Off</button>
             <button type="button" className="math-button-secondary" onClick={() => setAction("opening")}><ClipboardList size={17} />Opening Stock</button>
           </div>
@@ -314,7 +319,7 @@ export function StockPanel() {
                       {item.centres.map((centre) => (
                         <td key={centre.centreId} className="px-2 py-3 text-right">
                           <span className={`inline-flex min-w-[2.5rem] justify-end rounded-full px-2 py-0.5 text-base font-black tabular-nums ${centre.isLow ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" : "text-slate-900 dark:text-white"}`}>{centre.quantity}</span>
-                          <div className="mt-0.5 text-[11px] font-semibold text-slate-400">+{centre.opening + centre.received + centre.transferredIn + centre.returned} / −{centre.issued + centre.transferredOut + centre.writtenOff}</div>
+                          <div className="mt-0.5 text-[11px] font-semibold text-slate-400">+{centre.opening + centre.received + centre.transferredIn + centre.returned + centre.internalReturned} / −{centre.issued + centre.transferredOut + centre.writtenOff + centre.internalUse}</div>
                         </td>
                       ))}
                       <td className="px-2 py-3 text-right text-base font-black tabular-nums">{item.total}</td>
@@ -327,6 +332,15 @@ export function StockPanel() {
           )}
         </div>
       </section>
+      {internal && data ? (
+        <InternalUseDialog
+          items={data.items}
+          centres={data.centres}
+          threshold={data.lowStockThreshold}
+          onClose={() => setInternal(false)}
+          onDone={(entry) => { setNotice(`${entry.entryNumber}: ${entry.taken} item${entry.taken === 1 ? "" : "s"} given to ${entry.givenTo}. It is in the Internal Use tab.`); setInternal(false); }}
+        />
+      ) : null}
       {action && data ? <StockActionDialog key={action} action={action} items={data.items} centres={data.centres} onClose={() => setAction(null)} onDone={(text) => { setNotice(text); setAction(null); }} /> : null}
     </>
   );
@@ -392,7 +406,7 @@ export function MovementsPanel() {
           {query.isLoading ? (
             <PaymentsLoading label="Loading movements…" />
           ) : !data?.movements.length ? (
-            <EmptyState title="No Movements" description="Stock received, sold, moved or written off shows here." />
+            <EmptyState title="No Movements" description="Stock received, sold, moved, given out or written off shows here." />
           ) : (
             <>
               <div className="overflow-x-auto">
@@ -421,6 +435,7 @@ export function MovementsPanel() {
                           {row.invoiceNumber ? (
                             <Link className="underline" href={`/admin/payments/invoices?tab=all&search=${encodeURIComponent(row.invoiceNumber)}&open=${encodeURIComponent(row.invoiceId ?? "")}`}>{row.invoiceNumber}</Link>
                           ) : null}
+                          {row.internalUseNumber ? <><Link className="underline" href={`/admin/payments/inventory?tab=internal&search=${encodeURIComponent(row.internalUseNumber)}`}>{row.internalUseNumber}</Link> · {row.givenTo}</> : null}
                           {row.studentId && row.studentName ? <> · <StudentLink studentId={row.studentId}>{row.studentName}</StudentLink></> : null}
                           {[row.supplier, row.billNumber ? `bill ${row.billNumber}` : null, row.unitCostDisplay ? `${row.unitCostDisplay} each` : null, row.reason].filter(Boolean).map((part) => <span key={String(part)}> · {part}</span>)}
                           {row.actorName ? <span className="block">by {row.actorName}</span> : null}

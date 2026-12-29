@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
-from app.models import Expense, PaymentInvoice, PaymentNumberSequence, PaymentReceipt, User
+from app.models import Expense, InternalUse, PaymentInvoice, PaymentNumberSequence, PaymentReceipt, User
 from app.services.payments.audit import WritePaymentAudit
 
 SEQUENCE_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -39,7 +39,12 @@ TEST_SEQUENCES: dict[str, dict[str, Any]] = {
     "TEST_INVOICE": {"prefix": "TEST-INV-", "pad_width": 4, "label": "Test invoice", "configured": True},
     "TEST_RECEIPT": {"prefix": "TEST-MRCPT-", "pad_width": 4, "label": "Test money receipt", "configured": True},
 }
-ALL_SEQUENCES: dict[str, dict[str, Any]] = {**SEQUENCE_DEFAULTS, **TEST_SEQUENCES}
+# 2026-12-29 (Shailesh): stock taken out without a student invoice. Ready from
+# the start; not a tax document, so not shown in Document Numbering.
+INTERNAL_SEQUENCES: dict[str, dict[str, Any]] = {
+    "INTERNAL_USE": {"prefix": "MP-IU-", "pad_width": 4, "label": "Internal use", "configured": True},
+}
+ALL_SEQUENCES: dict[str, dict[str, Any]] = {**SEQUENCE_DEFAULTS, **TEST_SEQUENCES, **INTERNAL_SEQUENCES}
 MAX_SEQUENCE_NUMBER = 99_999_999
 
 # 2026-11-27: where each series' numbers live. Carried-over documents (the old
@@ -51,6 +56,7 @@ DOCUMENT_COLUMNS = {
     "EXPENSE": (Expense, "expense_number"),
     "TEST_INVOICE": (PaymentInvoice, "invoice_number"),
     "TEST_RECEIPT": (PaymentReceipt, "receipt_number"),
+    "INTERNAL_USE": (InternalUse, "entry_number"),
 }
 
 
