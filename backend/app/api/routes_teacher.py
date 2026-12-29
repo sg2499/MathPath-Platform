@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from datetime import datetime, timezone, timedelta
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends
 
@@ -2697,6 +2697,13 @@ def teacher_mock_leaderboard_hierarchy(db: Session = Depends(get_db), teacher: T
         db.query(CompetitionMockExam)
         # Mock papers only: never Annual Competition papers (2026-11-02).
         .filter(CompetitionMockExam.is_active == True, CompetitionMockExam.status != "ARCHIVED", MockPaperCondition())  # noqa: E712
+        # Only mocks some student has been given, now or in the past: ten
+        # sets are made at a time (2026-12-29) and an unused one has no
+        # leaderboard to show.
+        .filter(or_(
+            db.query(CompetitionMockAssignment.id).filter(CompetitionMockAssignment.mock_exam_id == CompetitionMockExam.id).exists(),
+            db.query(CompetitionMockAttempt.id).filter(CompetitionMockAttempt.mock_exam_id == CompetitionMockExam.id).exists(),
+        ))
         .order_by(CompetitionMockExam.title.asc())
         .all()
     )

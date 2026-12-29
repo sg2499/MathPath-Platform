@@ -3252,7 +3252,7 @@ def _EnsureUniqueMockCode(db: Session, *, LevelId: str, MockCode: str) -> None:
     )
     if ExistingRecord:
         api_error(400, "DUPLICATE_MOCK_CODE", "This mock code already exists for the selected level. Please use a different code.")
-def GenerateCompetitionMockDraft(
+def _BuildCompetitionMockDraft(
     db: Session,
     *,
     LevelId: str,
@@ -3266,7 +3266,10 @@ def GenerateCompetitionMockDraft(
     DifficultyBand: str = "COMPETITION",
     SectionCounts: dict[str, Any] | None = None,
     SectionPlan: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
+    SetDetails: dict[str, Any] | None = None,
+) -> CompetitionMockExam:
+    """One draft mock, flushed but not committed: the caller commits, so one
+    mock and a whole run of sets are made by the same code (2026-12-29)."""
     # Admin-chosen total marks, 10-100 inclusive, default 100 -- see
     # CompetitionMockSectionPlan's MarksTargetClamped for the same clamp,
     # kept in sync so the live preview and the actual generation always
@@ -3445,6 +3448,7 @@ def GenerateCompetitionMockDraft(
             "marksMode": "SECTION_SET" if SectionMarksSetting is not None else "CONCEPT_RULE",
             "freshnessWindowMockCount": CoveragePayload.get("freshnessWindowMockCount"),
             "recentBlockedSignatureCount": CoveragePayload.get("recentBlockedSignatureCount"),
+            **({"mockSet": SetDetails} if SetDetails else {}),
         }),
         created_by_user_id=CreatedBy.id if CreatedBy else None,
         is_active=True,
@@ -3505,6 +3509,11 @@ def GenerateCompetitionMockDraft(
         db.flush()
         _StoreQuestionOptions(db, QuestionRecord, Question.get("options") or [])
 
+    return ExamRecord
+
+
+def GenerateCompetitionMockDraft(db: Session, **Values: Any) -> dict[str, Any]:
+    ExamRecord = _BuildCompetitionMockDraft(db, **Values)
     db.commit()
     db.refresh(ExamRecord)
     return CompetitionMockExamPayload(db, ExamRecord, IncludeQuestions=True)

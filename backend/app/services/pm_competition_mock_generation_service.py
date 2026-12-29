@@ -48,6 +48,7 @@ from collections import defaultdict
 from typing import Any
 from uuid import uuid4
 
+from app.services.mock_set_freshness import ConceptFreshness
 from app.core.errors import api_error
 from app.models import Level
 from app.question_engine.pm import PMConfig, generate_pm_question_set
@@ -626,15 +627,18 @@ def _pm_l3_fill_concept(concept_spec: dict[str, Any], needed_count: int, used_si
     if needed_count <= 0:
         return accepted
     attempts = 0
-    while len(accepted) < needed_count and attempts < max(needed_count * 4, 20):
+    max_attempts = max(needed_count * 4, 20)
+    freshness = ConceptFreshness(max_attempts)
+    while len(accepted) < needed_count and attempts < max_attempts:
         remaining = needed_count - len(accepted)
         seed = f"COMPETITION-PM-L3-{section_key}-{concept_spec['title']}-{uuid4().hex}-{attempts}"
-        batch = _generate_pm_l3_competition_batch(concept_spec, remaining, seed)
+        batch = freshness.HeldBatch(attempts) or _generate_pm_l3_competition_batch(concept_spec, remaining, seed)
         for question in batch:
             signature = _pm_l3_question_signature(question)
-            if signature in used_signatures:
+            if signature in used_signatures or freshness.Hold(signature, question, attempts):
                 continue
             used_signatures.add(signature)
+            freshness.Take(signature)
             metadata = dict(question.get("metadata") or {})
             metadata.update({
                 "competitionConceptKey": concept_spec["title"],
@@ -1056,15 +1060,18 @@ def _pm_l4_fill_concept(concept_spec: dict[str, Any], needed_count: int, used_si
     if needed_count <= 0:
         return accepted
     attempts = 0
-    while len(accepted) < needed_count and attempts < max(needed_count * 4, 20):
+    max_attempts = max(needed_count * 4, 20)
+    freshness = ConceptFreshness(max_attempts)
+    while len(accepted) < needed_count and attempts < max_attempts:
         remaining = needed_count - len(accepted)
         seed = f"COMPETITION-PM-L4-{section_key}-{concept_spec['title']}-{uuid4().hex}-{attempts}"
-        batch = _generate_pm_l4_competition_batch(concept_spec, remaining, seed)
+        batch = freshness.HeldBatch(attempts) or _generate_pm_l4_competition_batch(concept_spec, remaining, seed)
         for question in batch:
             signature = _pm_l4_question_signature(question)
-            if signature in used_signatures:
+            if signature in used_signatures or freshness.Hold(signature, question, attempts):
                 continue
             used_signatures.add(signature)
+            freshness.Take(signature)
             metadata = dict(question.get("metadata") or {})
             metadata.update({
                 "competitionConceptKey": concept_spec["title"],
@@ -1283,19 +1290,22 @@ def _pm_l2_fill_concept(
     if NeededCount <= 0:
         return Accepted
     Attempts = 0
-    while len(Accepted) < NeededCount and Attempts < max(NeededCount * 4, 20):
+    MaxAttempts = max(NeededCount * 4, 20)
+    Freshness = ConceptFreshness(MaxAttempts)
+    while len(Accepted) < NeededCount and Attempts < MaxAttempts:
         Remaining = NeededCount - len(Accepted)
         Seed = f"COMPETITION-PM-L2-{SectionKey}-{ConceptSpec['title']}-{uuid4().hex}-{Attempts}"
         if IsConceptDrillSection:
             Batch = _generate_pm_l2_concept_drill_batch(ConceptSpec, Remaining, Seed)
         else:
-            Config = _build_pm_l2_config(ConceptSpec, Remaining, Seed)
+            Config = _build_pm_l2_config(ConceptSpec, Freshness.Ask(Remaining, Attempts), Seed)
             Batch = generate_pm_l2_question_set(Config)
-        for Question in Batch:
+        for Question in Freshness.HeldBatch(Attempts) or Batch:
             Signature = _pm_l2_question_signature(Question)
-            if Signature in UsedSignatures:
+            if Signature in UsedSignatures or Freshness.Hold(Signature, Question, Attempts):
                 continue
             UsedSignatures.add(Signature)
+            Freshness.Take(Signature)
             Metadata = dict(Question.get("metadata") or {})
             Metadata.update({
                 "competitionConceptKey": ConceptSpec["title"],
@@ -1540,16 +1550,19 @@ def _pm_fill_concept(
     if NeededCount <= 0:
         return Accepted
     Attempts = 0
-    while len(Accepted) < NeededCount and Attempts < max(NeededCount * 4, 20):
+    MaxAttempts = max(NeededCount * 4, 20)
+    Freshness = ConceptFreshness(MaxAttempts)
+    while len(Accepted) < NeededCount and Attempts < MaxAttempts:
         Remaining = NeededCount - len(Accepted)
         Seed = f"COMPETITION-PM-{SectionKey}-{ConceptSpec['title']}-{uuid4().hex}-{Attempts}"
-        Config = _build_pm_config(ConceptSpec, Remaining, Seed)
+        Config = _build_pm_config(ConceptSpec, Freshness.Ask(Remaining, Attempts), Seed)
         Batch = generate_pm_question_set(Config)
-        for Question in Batch:
+        for Question in Freshness.HeldBatch(Attempts) or Batch:
             Signature = tuple(Question["operands"])
-            if Signature in UsedSignatures:
+            if Signature in UsedSignatures or Freshness.Hold(Signature, Question, Attempts):
                 continue
             UsedSignatures.add(Signature)
+            Freshness.Take(Signature)
             Metadata = dict(Question.get("metadata") or {})
             Metadata.update({
                 "competitionConceptKey": ConceptSpec["title"],

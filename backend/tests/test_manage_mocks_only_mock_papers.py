@@ -24,7 +24,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api import routes_admin, routes_teacher
 from app.models import models
-from app.models.models import CompetitionMockExam, Level, Module, Teacher, User
+from app.models.models import CompetitionMockAssignment, CompetitionMockExam, Level, Module, Teacher, User
 from app.services.competition_mock_assignment_service import _ValidatedMockExams
 from app.services.competition_mock_generation_service import DeleteCompetitionMockExam, ListCompetitionMockDrafts
 from app.services.mock_paper_scope import IsAnnualCompetitionPaper
@@ -125,7 +125,14 @@ def test_mock_actions_still_work_on_mocks(db):
 def test_teacher_mock_picker_leaves_annual_papers_out(db):
     module, level = _setup(db)
     mock = _paper(db, module, level, "Mock A")
-    _annual_set(db, module, level)
+    past = _paper(db, module, level, "Mock B")
+    # 2026-12-29: mocks are made ten at a time, so one nobody was ever given
+    # has no leaderboard to pick.
+    _paper(db, module, level, "Mock C, not given to anyone")
+    annual = _annual_set(db, module, level)
+    # One given now, one taken back later (its results stay), and annual ones.
+    for exam, active in ((mock, True), (past, False), (annual[0], True), (annual[1], True)):
+        db.add(CompetitionMockAssignment(mock_exam_id=exam.id, student_id="s-1", is_active=active))
     user = User(full_name="Teacher", role="TEACHER", email="t@test.local", password_hash="x")
     db.add(user)
     db.flush()
@@ -133,7 +140,7 @@ def test_teacher_mock_picker_leaves_annual_papers_out(db):
     db.add(teacher)
     db.commit()
     exams = routes_teacher.teacher_mock_leaderboard_hierarchy(db, teacher)["exams"]
-    assert [exam["id"] for exam in exams] == [mock.id]
+    assert [exam["id"] for exam in exams] == [mock.id, past.id]
 
 
 def test_annual_maintenance_can_still_clear_old_annual_papers(db):

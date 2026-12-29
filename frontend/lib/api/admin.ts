@@ -1429,6 +1429,8 @@ export type CompetitionMockExamSummary = {
   instructions?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
+  // mockSet: only on mocks made as one of several sets (2026-12-29).
+  generationConfig?: { mockSet?: { batchId: string; number: number; count: number } } | null;
 };
 
 export type CompetitionMockQuestionOption = {
@@ -1555,6 +1557,19 @@ export async function getCompetitionMockSectionPlan(levelId: string, totalQuesti
 
 export async function generateCompetitionMockDraft(payload: GenerateCompetitionMockPayload): Promise<CompetitionMockExamDetail> {
   const { data } = await api.post<CompetitionMockExamDetail>("/admin/competition/mock-exams/generate-draft", payload, { timeout: 60000 });
+  return data;
+}
+
+// 2026-12-29: several sets of one mock, made together with numbered names.
+export type MockSetName = { title: string; mockCode: string | null };
+
+export async function getMockSetNames(params: { levelId: string; title?: string; mockCode?: string; count: number }): Promise<{ sets: MockSetName[]; skippedTitles: string[] }> {
+  const { data } = await api.get("/admin/competition/mock-set-names", { params });
+  return data;
+}
+
+export async function generateCompetitionMockSets(payload: GenerateCompetitionMockPayload & { sets: MockSetName[] }): Promise<{ batchId: string; count: number; mockExams: CompetitionMockExamSummary[] }> {
+  const { data } = await api.post("/admin/competition/mock-exams/generate-sets", payload, { timeout: 180000 });
   return data;
 }
 

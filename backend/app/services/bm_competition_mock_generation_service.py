@@ -44,6 +44,7 @@ from collections import defaultdict
 from typing import Any
 from uuid import uuid4
 
+from app.services.mock_set_freshness import ConceptFreshness
 from app.core.errors import api_error
 from app.models import Level
 
@@ -302,15 +303,18 @@ def _bm_fill_concept(concept_spec: dict[str, Any], needed_count: int, used_signa
     if needed_count <= 0:
         return accepted
     attempts = 0
-    while len(accepted) < needed_count and attempts < max(needed_count * 4, 20):
+    max_attempts = max(needed_count * 4, 20)
+    freshness = ConceptFreshness(max_attempts)
+    while len(accepted) < needed_count and attempts < max_attempts:
         remaining = needed_count - len(accepted)
         seed = f"COMPETITION-BM-L1-{section_key}-{concept_spec['title']}-{uuid4().hex}-{attempts}"
-        batch = _generate_bm_competition_batch(concept_spec, remaining, seed)
+        batch = freshness.HeldBatch(attempts) or _generate_bm_competition_batch(concept_spec, remaining, seed)
         for question in batch:
             signature = _bm_question_signature(question)
-            if signature in used_signatures:
+            if signature in used_signatures or freshness.Hold(signature, question, attempts):
                 continue
             used_signatures.add(signature)
+            freshness.Take(signature)
             metadata = dict(question.get("metadata") or {})
             metadata.update({
                 "competitionConceptKey": concept_spec["title"],
