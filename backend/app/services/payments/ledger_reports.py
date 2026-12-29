@@ -35,6 +35,7 @@ TYPE_LABELS = {
     "SALE": "Sale",
     "LATE_FEE": "Late fee",
     "OTHER": "Other",
+    "INTERNAL": "Internal use",
 }
 
 
@@ -200,6 +201,13 @@ def InvoiceRegister(db: Session, *, Filters: dict[str, Any]) -> list[dict[str, A
             Out.append({**Common, "lineNo": Row.line_no, "item": Row.description or Row.name, "quantity": Row.quantity, "ratePaise": Row.unit_paise,
                         "lineDiscountPaise": Row.discount_paise, "invoiceDiscountSharePaise": Row.invoice_discount_share_paise, "lineAmountPaise": Row.final_paise,
                         "kit": "Yes" if Row.is_kit else "", "handedOver": Row.handed_over_on.isoformat() if Row.handed_over_on else ""})
+    # 2026-12-29: internal use that was billed is a sale too, so it is in the
+    # register (the record used for GST) though it has no student.
+    if not Filters.get("studentId") and str(Filters.get("invoiceType") or "INTERNAL").upper() == "INTERNAL":
+        from app.services.payments.internal_bills import RegisterRows
+
+        Out += RegisterRows(db, From=From, To=To, CentreId=Filters.get("centreId"), IncludeCancelled=bool(Filters.get("includeCancelled")))
+        Out.sort(key=lambda Row: Row["invoiceDate"])
     return Out
 
 

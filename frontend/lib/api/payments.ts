@@ -655,11 +655,15 @@ export type MoneyValue = { paise: number; display: string };
 export type MethodTotal = MoneyValue & { method: PaymentMethodCode; methodLabel: string };
 export type DuesBucketKey = "NOT_DUE" | "D0_30" | "D31_60" | "D61_90" | "D90_PLUS";
 
+// 2026-12-29: internal use bills inside a total; All Payments lists students only.
+export type InternalShare = MoneyValue & { count: number };
+
 export type PaymentsOverview = {
   today: string;
   todayCollected: MoneyValue;
   todayPaymentCount: number;
   todayByMethod: MethodTotal[];
+  todayInternalBills: InternalShare | null;
   thisMonthLabel: string;
   thisMonthCollected: MoneyValue;
   lastMonthLabel: string;
@@ -686,10 +690,12 @@ export type CollectionsReport = {
   total: MoneyValue;
   discount: MoneyValue;
   paymentCount: number;
+  internalBills: InternalShare | null;
   byMethod: MethodTotal[];
   byStaff: (MoneyValue & { userId: string | null; name: string; paymentCount: number; byMethod: MethodTotal[] })[];
   byDay: (MoneyValue & { date: string; paymentCount: number; byMethod: MethodTotal[] })[];
-  payments: (Payment & { inFilterPaise: number; inFilterDisplay: string })[];
+  // studentId is null on an internal bill (2026-12-29).
+  payments: (Omit<Payment, "studentId"> & { studentId: string | null; inFilterPaise: number; inFilterDisplay: string })[];
   paymentsTruncated: boolean;
 };
 
@@ -1003,6 +1009,7 @@ export type PaymentsHome = {
   todayCollected: MoneyValue;
   todayPaymentCount: number;
   todayByMethod: MethodTotal[];
+  todayInternalBills: InternalShare | null;
   thisMonthLabel: string;
   thisMonthCollected: MoneyValue;
   lastMonthLabel: string;
@@ -1026,6 +1033,8 @@ export type PaymentsHome = {
     checks: { key: string; count: number; text: string; examples: string[] }[];
     // 2026-12-09: today's fee reminders, waiting to go at 5 pm.
     reminders: { families: number; title: string; goesAt: string; isToday: boolean; sendAt: string; amountDisplay: string } | null;
+    // 2026-12-29: internal use billed and not paid yet.
+    internalBills: { count: number; paise: number; display: string } | null;
   };
   online: { live: boolean; enabled: boolean; keyMode: "TEST" | "LIVE" | null; recent: (OnlineOrder & { displayStatus: OnlineOrderStatus })[] };
   recentPayments: Payment[];

@@ -10,6 +10,7 @@ cannot be generated against a student, that has to be different").
   * CancelInternalUse: the entry was a mistake; whatever is still out goes
     back. Nothing is ever edited or deleted.
   * Like a write-off, it is recorded whether or not tracking is on.
+  * Free, or billed to the person it was given to (internal_bills.py).
 """
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
-from app.models import FeeItem, InternalUse, PaymentCentre, StockMovement, User
+from app.models import FeeItem, InternalBill, InternalUse, PaymentCentre, StockMovement, User
+from app.services.payments import internal_bills
 from app.services.payments.audit import WritePaymentAudit
 from app.services.payments.inventory_service import (
     LockBalances,
@@ -70,6 +72,7 @@ def _Payloads(db: Session, Rows: list[InternalUse]) -> list[dict[str, Any]]:
     ItemIds = {ItemId for Items in Out.values() for ItemId in Items}
     Items = {Row.id: Row for Row in db.query(FeeItem).filter(FeeItem.id.in_(ItemIds)).all()} if ItemIds else {}
     Centres = {Row.id: Row.name for Row in db.query(PaymentCentre).all()}
+    Bills = {Row.internal_use_id: Row for Row in db.query(InternalBill).filter(InternalBill.internal_use_id.in_([Row.id for Row in Rows])).all()} if Rows else {}
     Result = []
     for Row in Rows:
         Lines = [
@@ -94,6 +97,7 @@ def _Payloads(db: Session, Rows: list[InternalUse]) -> list[dict[str, Any]]:
             "centreId": Row.centre_id,
             "centreName": Centres.get(Row.centre_id, ""),
             "status": Row.status,
+            "bill": internal_bills.BillPayload(Bills[Row.id]) if Row.id in Bills else None,
             "items": Lines,
             "taken": sum(Line["taken"] for Line in Lines),
             "returned": sum(Line["returned"] for Line in Lines),
@@ -150,6 +154,7 @@ def RecordInternalUse(db: Session, *, Request: dict[str, Any], IdempotencyKey: s
     Centre = _StockCentre(db, Request.get("centreId"))
     Day = _ParseDay(Request.get("date"))
     Needs = _Needs(db, Request)
+    Billing = internal_bills.CheckedBill(db, Request, Needs, Day) if Request.get("billed") else None
     try:
         Balances = LockBalances(db, [(Item.id, Centre.id) for Item, _ in Needs])
         # The same press twice, on the last piece: the first one took it.
@@ -173,6 +178,8 @@ def RecordInternalUse(db: Session, *, Request: dict[str, Any], IdempotencyKey: s
             _Move(db, Balances[(Item.id, Centre.id)], Type="INTERNAL_USE", Quantity=-Quantity, Day=Day, Actor=Actor, internal_use_id=Entry.id,
                   reason=PURPOSES[Purpose] + (f": {Note}" if Note else ""))
         _Audit(db, Entry, "INTERNAL_USE", Actor, [(Item.name, Quantity) for Item, Quantity in Needs], Day.isoformat(), Note)
+        if Billing:
+            internal_bills.RaiseBill(db, Entry, Billing, PURPOSES[Purpose], Actor)
         db.commit()
     except IntegrityError:
         # The same press, twice at once: the first one stands.
@@ -206,6 +213,10 @@ def _PutBack(db: Session, Entry: InternalUse, Wanted: dict[str, int], Day, Reaso
 
 def TakeBack(db: Session, *, EntryId: str, Request: dict[str, Any], Actor: User | None) -> dict[str, Any]:
     Entry = _LockEntry(db, EntryId)
+    Bill = internal_bills.BillOf(db, Entry.id)
+    if Bill:
+        # A bill always says what was sold, so it is cancelled whole.
+        api_error(409, "BILLED", f"This was billed on {Bill.bill_number}. Cancel it, then make a new entry for what was kept.")
     Day = _ParseDay(Request.get("date"))
     if Day < Entry.use_date:
         api_error(422, "DATE_BEFORE_USE", f"It was given on {Entry.use_date.strftime('%d %b %Y')}, so it cannot come back before that.")
@@ -225,11 +236,14 @@ def TakeBack(db: Session, *, EntryId: str, Request: dict[str, Any], Actor: User 
     return _Payloads(db, [Entry])[0]
 
 
-def CancelInternalUse(db: Session, *, EntryId: str, Reason: Any, Actor: User | None) -> dict[str, Any]:
+def CancelInternalUse(db: Session, *, EntryId: str, Reason: Any, Actor: User | None, Refund: dict[str, Any] | None = None) -> dict[str, Any]:
     Entry = _LockEntry(db, EntryId)
     Why = _Clean(Reason, 300)
     if not Why:
         api_error(422, "REASON_REQUIRED", "Please say why this entry is being cancelled.")
+    Bill = internal_bills.BillOf(db, Entry.id)
+    if Bill:
+        internal_bills.CancelBill(db, Bill, Why, Refund or {}, Actor)
     Still = {ItemId: Row["taken"] - Row["returned"] for ItemId, Row in _Out(db, [Entry.id])[Entry.id].items() if Row["taken"] > Row["returned"]}
     Items = _PutBack(db, Entry, Still, _Today(), f"{Entry.entry_number} cancelled: {Why}", Actor) if Still else []
     Entry.status = "CANCELLED"
@@ -241,6 +255,21 @@ def CancelInternalUse(db: Session, *, EntryId: str, Reason: Any, Actor: User | N
     return _Payloads(db, [Entry])[0]
 
 
+def RecordBillPayment(db: Session, *, EntryId: str, Request: dict[str, Any], Actor: User | None) -> dict[str, Any]:
+    Entry = _LockEntry(db, EntryId)
+    Bill = internal_bills.BillOf(db, Entry.id)
+    if not Bill:
+        api_error(409, "NOT_BILLED", f"{Entry.entry_number} was given free, so there is nothing to collect.")
+    internal_bills.PayBill(db, Bill, Request, Actor)
+    db.commit()
+    return _Payloads(db, [Entry])[0]
+
+
+def PreviewBill(db: Session, *, Request: dict[str, Any]) -> dict[str, Any]:
+    """The bill's lines and totals, before anything is saved."""
+    return internal_bills.PreviewPayload(internal_bills.CheckedBill(db, {**Request, "payment": None}, _Needs(db, Request), _ParseDay(Request.get("date")), Preview=True))
+
+
 def _Filtered(db: Session, Filters: dict[str, Any]):
     from app.services.payments.invoices_service import _ParseDate
 
@@ -249,8 +278,14 @@ def _Filtered(db: Session, Filters: dict[str, Any]):
         Query = Query.filter(InternalUse.purpose == str(Filters["purpose"]).upper())
     if Filters.get("centreId"):
         Query = Query.filter(InternalUse.centre_id == Filters["centreId"])
-    if str(Filters.get("status") or "").upper() in ("RECORDED", "CANCELLED"):
-        Query = Query.filter(InternalUse.status == str(Filters["status"]).upper())
+    Status = str(Filters.get("status") or "").upper()
+    if Status in ("RECORDED", "CANCELLED"):
+        Query = Query.filter(InternalUse.status == Status)
+    elif Status in ("FREE", "BILLED", "TO_COLLECT"):
+        Billed = db.query(InternalBill.internal_use_id)
+        if Status == "TO_COLLECT":
+            Billed = Billed.filter(InternalBill.status == "PENDING")
+        Query = Query.filter(InternalUse.status == "RECORDED", InternalUse.id.notin_(Billed) if Status == "FREE" else InternalUse.id.in_(Billed))
     From = _ParseDate(Filters.get("dateFrom"), "From date")
     To = _ParseDate(Filters.get("dateTo"), "To date")
     if From:
@@ -270,6 +305,7 @@ def _Filtered(db: Session, Filters: dict[str, Any]):
             func.lower(InternalUse.entry_number).like(Like, escape="\\"),
             func.lower(func.coalesce(InternalUse.note, "")).like(Like, escape="\\"),
             InternalUse.id.in_(ByItem),
+            InternalUse.id.in_(db.query(InternalBill.internal_use_id).filter(func.lower(InternalBill.bill_number).like(Like, escape="\\"))),
         ))
     return Query
 
@@ -282,9 +318,10 @@ def ListInternalUses(db: Session, *, Filters: dict[str, Any], Page: int = 1, Pag
     Rows = Query.order_by(InternalUse.use_date.desc(), InternalUse.created_at.desc(), InternalUse.id.desc()).offset((Page - 1) * PageSize).limit(PageSize).all()
     # Over everything the filters match, not only this page; cancelled
     # entries took nothing in the end.
+    Live = Query.filter(InternalUse.status == "RECORDED").with_entities(InternalUse.id)
     Sums = dict(
         db.query(StockMovement.movement_type, func.sum(StockMovement.quantity))
-        .filter(StockMovement.internal_use_id.in_(Query.filter(InternalUse.status == "RECORDED").with_entities(InternalUse.id)))
+        .filter(StockMovement.internal_use_id.in_(Live))
         .group_by(StockMovement.movement_type)
         .all()
     )
@@ -292,6 +329,7 @@ def ListInternalUses(db: Session, *, Filters: dict[str, Any], Page: int = 1, Pag
     return {
         "page": Page, "pageSize": PageSize, "totalCount": Total,
         "taken": Taken, "returned": Returned, "stillOut": Taken - Returned,
+        "toCollect": internal_bills.ToCollect(db, Live),
         "purposes": [{"key": Key, "label": Label} for Key, Label in PURPOSES.items()],
         "entries": _Payloads(db, Rows),
     }

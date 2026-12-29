@@ -54,6 +54,12 @@ const PRESETS: [Preset, string][] = [
   ["custom", "Custom"],
 ];
 
+// 2026-12-29: a student, or the person an internal use was billed to.
+function PayerLink({ payment, className }: { payment: { studentId: string | null; studentName: string; receiptNumber: string }; className: string }) {
+  if (payment.studentId) return <StudentLink studentId={payment.studentId} className={className}>{payment.studentName}</StudentLink>;
+  return <Link href={`/admin/payments/inventory?tab=internal&search=${encodeURIComponent(payment.receiptNumber)}`} className={className}>{payment.studentName} <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">(Internal Use)</span></Link>;
+}
+
 export function CollectionsReportPanel() {
   const ready = useProtectedPage(["ADMIN", "SUPER_ADMIN"]);
   const today = TodayInIndia();
@@ -84,7 +90,7 @@ export function CollectionsReportPanel() {
           <div>
             <p className="math-block-header"><BarChart3 size={14} />Reports</p>
             <h1 className="math-title">Collections</h1>
-            <p className="math-subtitle">Money received for {periodText}, by method, staff and day. Cancelled payments are left out.</p>
+            <p className="math-subtitle">Money received for {periodText}, by method, staff and day. Cancelled payments are left out.{data?.internalBills ? ` Includes ${data.internalBills.display} from ${data.internalBills.count} internal use ${data.internalBills.count === 1 ? "bill" : "bills"}, not listed in All Payments.` : ""}</p>
             <HeroSearch />
           </div>
           {data ? (
@@ -225,7 +231,7 @@ export function CollectionsReportPanel() {
               {data.payments.map((payment) => (
                 <li key={payment.paymentId} className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
                   <div className="flex items-baseline justify-between gap-3">
-                    <StudentLink studentId={payment.studentId} className="min-w-0 truncate font-black text-slate-900 dark:text-white">{payment.studentName}</StudentLink>
+                    <PayerLink payment={payment} className="min-w-0 truncate font-black text-slate-900 dark:text-white" />
                     <span className="shrink-0 font-black tabular-nums">{payment.inFilterDisplay}</span>
                   </div>
                   <p className="text-xs font-semibold text-slate-500">{payment.receiptNumber} · {FormatDate(payment.paymentDate)} · {payment.methodSummary}</p>
@@ -250,7 +256,7 @@ export function CollectionsReportPanel() {
                       <td className="whitespace-nowrap px-2 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300">{FormatDate(payment.paymentDate)}</td>
                       <td className="whitespace-nowrap px-2 py-2.5 font-black tabular-nums">{payment.receiptNumber}</td>
                       <td className="max-w-[220px] truncate px-2 py-2.5">
-                        <StudentLink studentId={payment.studentId} className="font-bold text-slate-900 hover:underline dark:text-white">{payment.studentName}</StudentLink>
+                        <PayerLink payment={payment} className="font-bold text-slate-900 hover:underline dark:text-white" />
                       </td>
                       <td className="px-2 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300">{payment.methodSummary}</td>
                       <td className="px-2 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300">{payment.receivedByName ?? "—"}</td>

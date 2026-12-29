@@ -374,6 +374,22 @@ export const INTERNAL_PURPOSE_LABELS: Record<InternalPurpose, string> = {
 
 export type InternalUseItem = { feeItemId: string; name: string; taken: number; returned: number; stillOut: number };
 
+// The bill of an entry that is paid for (its own MP-TB numbers).
+export type InternalBill = {
+  billNumber: string;
+  amountPaise: number;
+  amountDisplay: string;
+  phone: string | null;
+  discountReason: string | null;
+  status: "PENDING" | "PAID" | "CANCELLED";
+  statusLabel: string;
+  paymentDate: string | null;
+  methodLabel: string | null;
+  reference: string | null;
+  receivedByName: string | null;
+  refundLabel: string | null;
+};
+
 export type InternalUseEntry = {
   entryId: string;
   entryNumber: string;
@@ -385,6 +401,7 @@ export type InternalUseEntry = {
   centreId: string;
   centreName: string;
   status: "RECORDED" | "CANCELLED";
+  bill: InternalBill | null;
   items: InternalUseItem[];
   taken: number;
   returned: number;
@@ -397,7 +414,21 @@ export type InternalUseEntry = {
 };
 
 export type InternalUseFilters = { search?: string; purpose?: string; centreId?: string; status?: string; dateFrom?: string; dateTo?: string };
-export type InternalUseList = { page: number; pageSize: number; totalCount: number; taken: number; returned: number; stillOut: number; entries: InternalUseEntry[] };
+export type InternalUseList = { page: number; pageSize: number; totalCount: number; taken: number; returned: number; stillOut: number; toCollect: { count: number; paise: number; display: string }; entries: InternalUseEntry[] };
+export type BillPaymentInput = { date?: string; method: string; reference?: string };
+export type InternalBillDiscount = { discountType?: "FIXED" | "PERCENT"; discountValue?: string };
+export type InternalBillPreview = {
+  lines: { feeItemId: string; quantity: number; unitDisplay: string; netDisplay: string }[];
+  subtotalDisplay: string;
+  invoiceDiscountPaise: number;
+  invoiceDiscountDisplay: string;
+  totalPaise: number;
+  totalDisplay: string;
+  taxableDisplay: string;
+  cgstDisplay: string;
+  sgstDisplay: string;
+  gstRatePercent: number;
+};
 type ItemLine = { feeItemId: string; quantity: number };
 
 export async function listInternalUses(filters: InternalUseFilters, page = 1, pageSize = 25): Promise<InternalUseList> {
@@ -405,8 +436,23 @@ export async function listInternalUses(filters: InternalUseFilters, page = 1, pa
   return data;
 }
 
-export async function recordInternalUse(payload: { idempotencyKey: string; givenTo: string; purpose: InternalPurpose; centreId: string; date: string; note?: string; lines: ItemLine[] }): Promise<InternalUseEntry> {
+export async function recordInternalUse(payload: { idempotencyKey: string; givenTo: string; purpose: InternalPurpose; centreId: string; date: string; note?: string; lines: ItemLine[]; billed?: boolean; phone?: string; discountReason?: string; expectedTotalPaise?: number; payment?: BillPaymentInput | null } & InternalBillDiscount): Promise<InternalUseEntry> {
   const { data } = await api.post<InternalUseEntry>("/admin/payments/inventory/internal-use", payload);
+  return data;
+}
+
+export async function previewInternalBill(payload: { date: string; lines: ItemLine[] } & InternalBillDiscount): Promise<InternalBillPreview> {
+  const { data } = await api.post<InternalBillPreview>("/admin/payments/inventory/internal-use/bill/preview", payload);
+  return data;
+}
+
+export async function payInternalBill(entryId: string, payload: BillPaymentInput): Promise<InternalUseEntry> {
+  const { data } = await api.post<InternalUseEntry>(`/admin/payments/inventory/internal-use/${encodeURIComponent(entryId)}/payment`, payload);
+  return data;
+}
+
+export async function downloadInternalBill(entryId: string): Promise<Blob> {
+  const { data } = await api.get(`/admin/payments/inventory/internal-use/${encodeURIComponent(entryId)}/bill.pdf`, { responseType: "blob" });
   return data;
 }
 
@@ -415,8 +461,8 @@ export async function takeBackInternalUse(entryId: string, payload: { date: stri
   return data;
 }
 
-export async function cancelInternalUse(entryId: string, reason: string): Promise<InternalUseEntry> {
-  const { data } = await api.post<InternalUseEntry>(`/admin/payments/inventory/internal-use/${encodeURIComponent(entryId)}/cancel`, { reason });
+export async function cancelInternalUse(entryId: string, reason: string, refund?: BillPaymentInput): Promise<InternalUseEntry> {
+  const { data } = await api.post<InternalUseEntry>(`/admin/payments/inventory/internal-use/${encodeURIComponent(entryId)}/cancel`, { reason, refund });
   return data;
 }
 

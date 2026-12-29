@@ -338,7 +338,7 @@ export function StockPanel() {
           centres={data.centres}
           threshold={data.lowStockThreshold}
           onClose={() => setInternal(false)}
-          onDone={(entry) => { setNotice(`${entry.entryNumber}: ${entry.taken} item${entry.taken === 1 ? "" : "s"} given to ${entry.givenTo}. It is in the Internal Use tab.`); setInternal(false); }}
+          onDone={(entry) => { setNotice(`${entry.entryNumber}: ${entry.taken} item${entry.taken === 1 ? "" : "s"} given to ${entry.givenTo}${entry.bill ? `, billed on ${entry.bill.billNumber} (${entry.bill.amountDisplay}, ${entry.bill.statusLabel})` : ""}. It is in the Internal Use tab.`); setInternal(false); }}
         />
       ) : null}
       {action && data ? <StockActionDialog key={action} action={action} items={data.items} centres={data.centres} onClose={() => setAction(null)} onDone={(text) => { setNotice(text); setAction(null); }} /> : null}

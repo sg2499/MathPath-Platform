@@ -210,7 +210,11 @@ def BuildCollectionsWorkbook(Report: dict[str, Any], Lines: list[dict[str, Any]]
     Book = Workbook()
     Methods = [Row["methodLabel"] for Row in Report["byMethod"]]
     Summary = [[Row["methodLabel"], _Rs(Row["paise"])] for Row in Report["byMethod"]]
-    _Sheet(Book, "Summary", [("Method", 18), ("Amount (Rs)", 16)], Summary, {2}, ["Total", _Rs(Report["total"]["paise"])], First=True)
+    Internal = Report.get("internalBills")
+    Sheet = _Sheet(Book, "Summary", [("Method", 28 if Internal else 18), ("Amount (Rs)", 16)], Summary, {2}, ["Total", _Rs(Report["total"]["paise"])], First=True)
+    if Internal:
+        Sheet.append(["Of this, internal use bills", _Rs(Internal["paise"])])
+        Sheet.cell(row=Sheet.max_row, column=2).number_format = "#,##0.00"
     Staff = [[Row["name"], Row["paymentCount"]] + [_Rs(next((M["paise"] for M in Row["byMethod"] if M["methodLabel"] == Method), 0)) for Method in Methods] + [_Rs(Row["paise"])] for Row in Report["byStaff"]]
     _Sheet(Book, "By Staff", [("Received By", 24), ("Payments", 10)] + [(Method, 14) for Method in Methods] + [("Total (Rs)", 14)], Staff, set(range(3, 4 + len(Methods))))
     Days = [[Row["date"], Row["paymentCount"]] + [_Rs(next((M["paise"] for M in Row["byMethod"] if M["methodLabel"] == Method), 0)) for Method in Methods] + [_Rs(Row["paise"])] for Row in Report["byDay"]]

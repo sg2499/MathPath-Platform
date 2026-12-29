@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import api_error
-from app.models import Expense, InternalUse, PaymentInvoice, PaymentNumberSequence, PaymentReceipt, User
+from app.models import Expense, InternalBill, InternalUse, PaymentInvoice, PaymentNumberSequence, PaymentReceipt, User
 from app.services.payments.audit import WritePaymentAudit
 
 SEQUENCE_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -40,9 +40,11 @@ TEST_SEQUENCES: dict[str, dict[str, Any]] = {
     "TEST_RECEIPT": {"prefix": "TEST-MRCPT-", "pad_width": 4, "label": "Test money receipt", "configured": True},
 }
 # 2026-12-29 (Shailesh): stock taken out without a student invoice. Ready from
-# the start; not a tax document, so not shown in Document Numbering.
+# the start and not shown in Document Numbering. A billed one has its own
+# consecutive bill numbers beside the student invoices.
 INTERNAL_SEQUENCES: dict[str, dict[str, Any]] = {
     "INTERNAL_USE": {"prefix": "MP-IU-", "pad_width": 4, "label": "Internal use", "configured": True},
+    "INTERNAL_BILL": {"prefix": "MP-TB-", "pad_width": 4, "label": "Internal bill", "configured": True},
 }
 ALL_SEQUENCES: dict[str, dict[str, Any]] = {**SEQUENCE_DEFAULTS, **TEST_SEQUENCES, **INTERNAL_SEQUENCES}
 MAX_SEQUENCE_NUMBER = 99_999_999
@@ -57,6 +59,7 @@ DOCUMENT_COLUMNS = {
     "TEST_INVOICE": (PaymentInvoice, "invoice_number"),
     "TEST_RECEIPT": (PaymentReceipt, "receipt_number"),
     "INTERNAL_USE": (InternalUse, "entry_number"),
+    "INTERNAL_BILL": (InternalBill, "bill_number"),
 }
 
 

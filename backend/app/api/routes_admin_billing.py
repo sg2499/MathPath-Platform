@@ -303,6 +303,12 @@ def admin_stock_write_off(payload: StockRequest, db: Session = Depends(get_db), 
 
 # --- Internal use: stock without a student invoice (2026-12-29) ---------------
 
+class BillPaymentRequest(BaseModel):
+    date: str | None = None
+    method: str | None = None
+    reference: str | None = None
+
+
 class InternalUseRequest(BaseModel):
     idempotencyKey: str = Field(max_length=80)
     givenTo: str | None = None
@@ -311,6 +317,22 @@ class InternalUseRequest(BaseModel):
     date: str | None = None
     note: str | None = None
     lines: list[StockLine] = Field(default_factory=list)
+    # 2026-12-29: billed to the person instead of given free.
+    billed: bool = False
+    phone: str | None = None
+    discountType: str | None = None
+    discountValue: str | float | int | None = None
+    discountReason: str | None = None
+    # The total on the button, so a price changed meanwhile is never billed unseen.
+    expectedTotalPaise: int | None = None
+    payment: BillPaymentRequest | None = None
+
+
+class InternalBillPreviewRequest(BaseModel):
+    date: str | None = None
+    lines: list[StockLine] = Field(default_factory=list)
+    discountType: str | None = None
+    discountValue: str | float | int | None = None
 
 
 class TakeBackRequest(BaseModel):
@@ -321,6 +343,8 @@ class TakeBackRequest(BaseModel):
 
 class CancelInternalUseRequest(BaseModel):
     reason: str | None = None
+    # How the money of a paid bill went back.
+    refund: BillPaymentRequest | None = None
 
 
 @router.get("/inventory/internal-use")
@@ -355,7 +379,29 @@ def admin_take_back_internal_use(entry_id: str, payload: TakeBackRequest, db: Se
 def admin_cancel_internal_use(entry_id: str, payload: CancelInternalUseRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
     from app.services.payments.internal_use_service import CancelInternalUse
 
-    return CancelInternalUse(db, EntryId=entry_id, Reason=payload.reason, Actor=user)
+    return CancelInternalUse(db, EntryId=entry_id, Reason=payload.reason, Actor=user, Refund=payload.refund.model_dump() if payload.refund else None)
+
+
+@router.post("/inventory/internal-use/bill/preview")
+def admin_preview_internal_bill(payload: InternalBillPreviewRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.internal_use_service import PreviewBill
+
+    return PreviewBill(db, Request=payload.model_dump())
+
+
+@router.post("/inventory/internal-use/{entry_id}/payment")
+def admin_pay_internal_bill(entry_id: str, payload: BillPaymentRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.internal_use_service import RecordBillPayment
+
+    return RecordBillPayment(db, EntryId=entry_id, Request=payload.model_dump(), Actor=user)
+
+
+@router.get("/inventory/internal-use/{entry_id}/bill.pdf")
+def admin_internal_bill_pdf(entry_id: str, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    from app.services.payments.internal_bills import BillPdf
+
+    Content, Name = BillPdf(db, entry_id)
+    return Response(content=Content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{Name}"', "Cache-Control": "no-store"})
 
 
 # --- Book queue --------------------------------------------------------------

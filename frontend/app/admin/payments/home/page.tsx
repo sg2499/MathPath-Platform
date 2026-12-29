@@ -20,6 +20,7 @@ import {
   HandCoins,
   History,
   Link2,
+  PackageOpen,
   PhoneCall,
   ReceiptText,
   ShieldAlert,
@@ -177,7 +178,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
   if (follow.promisedToday) followItems.push({ key: "today", view: "today", text: `${follow.promisedToday} promised payment${follow.promisedToday === 1 ? "" : "s"} due today (${follow.promisedTodayAmount.display}).` });
   if (follow.promiseMissed) followItems.push({ key: "missed", view: "missed", text: `${follow.promiseMissed} promise${follow.promiseMissed === 1 ? "" : "s"} to pay missed.` });
   const unusualOpen = data.insights.unusualOpen;
-  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0) + (data.attention.checks ?? []).length + (data.attention.reminders ? 1 : 0);
+  const attentionCount = (unusualOpen ? 1 : 0) + followItems.length + data.attention.online.length + data.attention.setup.length + (data.attention.failedToday ? 1 : 0) + billingItems.length + (data.attention.advance ? 1 : 0) + (data.attention.checks ?? []).length + (data.attention.reminders ? 1 : 0) + (data.attention.internalBills ? 1 : 0);
   const monthUp = data.lastMonthToDateCollected.paise > 0 ? Math.round(((data.thisMonthCollected.paise - data.lastMonthToDateCollected.paise) / data.lastMonthToDateCollected.paise) * 100) : null;
 
   return (
@@ -187,7 +188,7 @@ function HomeBody({ data }: { data: PaymentsHome }) {
           <div className="min-w-0">
             <p className="math-block-header"><Wallet size={14} />Payments</p>
             <h1 className="math-title">{Greeting()}</h1>
-            <p className="math-subtitle">{LongDate(data.today)}. {data.todayPaymentCount ? `${data.todayPaymentCount} payment${data.todayPaymentCount === 1 ? "" : "s"} so far today.` : "No payments yet today."}</p>
+            <p className="math-subtitle">{LongDate(data.today)}. {data.todayPaymentCount ? `${data.todayPaymentCount} payment${data.todayPaymentCount === 1 ? "" : "s"} so far today${data.todayInternalBills ? `, including ${data.todayInternalBills.display} for internal use` : ""}.` : "No payments yet today."}</p>
             <HeroSearch />
           </div>
           <div className="flex flex-wrap gap-2 lg:justify-end">
@@ -273,6 +274,13 @@ function HomeBody({ data }: { data: PaymentsHome }) {
                 {data.attention.reminders ? <RemindersItem item={data.attention.reminders} /> : null}
                 {(data.attention.checks ?? []).map((item) => <CheckItem key={item.key} item={item} />)}
                 {data.attention.advance ? <HeldItem held={data.attention.advance} /> : null}
+                {data.attention.internalBills ? (
+                  <li>
+                    <Link href="/admin/payments/inventory?tab=internal&status=TO_COLLECT" className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm font-bold text-amber-900 transition hover:border-amber-300 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
+                      <PackageOpen size={16} className="shrink-0" /><span className="min-w-0 flex-1">{data.attention.internalBills.count} internal use bill{data.attention.internalBills.count === 1 ? "" : "s"} to collect ({data.attention.internalBills.display}).</span><ArrowRight size={15} className="shrink-0" />
+                    </Link>
+                  </li>
+                ) : null}
                 {data.attention.setup.map((item) => (
                   <li key={item.key}>
                     <Link href={item.href} className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm font-bold text-amber-900 transition hover:border-amber-300 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">

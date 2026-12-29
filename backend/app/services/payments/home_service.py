@@ -115,6 +115,7 @@ def PaymentsHome(db: Session) -> dict[str, Any]:
         "todayCollected": Base["todayCollected"],
         "todayPaymentCount": Base["todayPaymentCount"],
         "todayByMethod": Base["todayByMethod"],
+        "todayInternalBills": Base["todayInternalBills"],
         "thisMonthLabel": Base["thisMonthLabel"],
         "thisMonthCollected": Base["thisMonthCollected"],
         "lastMonthLabel": Base["lastMonthLabel"],
@@ -149,6 +150,9 @@ def PaymentsHome(db: Session) -> dict[str, Any]:
             "checks": _ChecksAttention(db),
             # 2026-12-09: today's fee reminders, waiting to go at 5 pm.
             "reminders": _RemindersAttention(db),
+            # 2026-12-29: internal use billed and not paid yet. Nobody is
+            # reminded about these, so they are shown here.
+            "internalBills": _InternalBillsAttention(db),
         },
         "online": {
             "live": Online["onlinePaymentsLive"],
@@ -336,6 +340,13 @@ def _RemindersAttention(db: Session) -> dict[str, Any] | None:
     except Exception:  # never let Home fail because of it
         db.rollback()
         return None
+
+
+def _InternalBillsAttention(db: Session) -> dict[str, Any] | None:
+    from app.services.payments.internal_bills import ToCollect
+
+    Due = ToCollect(db)
+    return Due if Due["count"] else None
 
 
 def _ChecksAttention(db: Session) -> list[dict[str, Any]]:
