@@ -65,6 +65,7 @@ from collections import defaultdict
 from typing import Any
 from uuid import uuid4
 
+from app.services.mock_set_freshness import ConceptFreshness
 from app.core.errors import api_error
 from app.models import Level
 from app.question_engine.ylm import YLMConfig, generate_ylm_question_set
@@ -401,15 +402,18 @@ def _ylm_fill_concept(concept_spec: dict[str, Any], needed_count: int, used_sign
     if needed_count <= 0:
         return accepted
     attempts = 0
-    while len(accepted) < needed_count and attempts < max(needed_count * 4, 20):
+    max_attempts = max(needed_count * 4, 20)
+    freshness = ConceptFreshness(max_attempts)
+    while len(accepted) < needed_count and attempts < max_attempts:
         remaining = needed_count - len(accepted)
         seed = f"COMPETITION-{concept_spec.get('levelCode', 'YLM')}-{section_key}-{concept_spec['title']}-{uuid4().hex}-{attempts}"
-        batch = _generate_ylm_competition_batch(concept_spec, remaining, seed)
+        batch = freshness.HeldBatch(attempts) or _generate_ylm_competition_batch(concept_spec, freshness.Ask(remaining, attempts), seed)
         for question in batch:
             signature = _ylm_question_signature(question)
-            if signature in used_signatures:
+            if signature in used_signatures or freshness.Hold(signature, question, attempts):
                 continue
             used_signatures.add(signature)
+            freshness.Take(signature)
             metadata = dict(question.get("metadata") or {})
             metadata.update({
                 "competitionConceptKey": concept_spec["title"],

@@ -205,6 +205,16 @@ class CompetitionMockGenerateRequest(BaseModel):
     sectionPlan: list[CompetitionMockSectionPlanRow] | None = None
 
 
+class CompetitionMockSetName(BaseModel):
+    title: str
+    mockCode: str | None = None
+
+
+class CompetitionMockSetsRequest(CompetitionMockGenerateRequest):
+    # 2026-12-29: the names exactly as the admin saw them, one per set.
+    sets: list[CompetitionMockSetName]
+
+
 class CompetitionMockAssignRequest(BaseModel):
     levelId: str
     mockExamIds: list[str]
@@ -6827,6 +6837,35 @@ def admin_generate_competition_mock_draft(payload: CompetitionMockGenerateReques
         DifficultyBand=payload.difficultyBand or "COMPETITION",
         SectionCounts=payload.sectionCounts,
         SectionPlan=[row.model_dump() for row in payload.sectionPlan] if payload.sectionPlan is not None else None,
+    )
+
+
+@router.get("/competition/mock-set-names")
+def admin_competition_mock_set_names(levelId: str, count: int = 10, title: str | None = None, mockCode: str | None = None, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    """The names a run of mock sets would get (2026-12-29)."""
+    from app.services.competition_mock_set_service import MockSetNames
+
+    return MockSetNames(db, LevelId=levelId, Title=title, MockCode=mockCode, Count=count)
+
+
+@router.post("/competition/mock-exams/generate-sets")
+def admin_generate_competition_mock_sets(payload: CompetitionMockSetsRequest, db: Session = Depends(get_db), user: User = Depends(admin_dep)):
+    """Several sets of one mock: the same plan and rules, different questions,
+    numbered names. All of them are saved, or none (2026-12-29)."""
+    from app.services.competition_mock_set_service import GenerateCompetitionMockSets
+
+    return GenerateCompetitionMockSets(
+        db,
+        LevelId=payload.levelId,
+        CreatedBy=user,
+        Sets=[Item.model_dump() for Item in payload.sets],
+        TotalQuestions=payload.totalQuestions,
+        TotalMarks=payload.totalMarks,
+        DurationSeconds=payload.durationSeconds,
+        CompetitionScope=payload.competitionScope or "GENERAL",
+        DifficultyBand=payload.difficultyBand or "COMPETITION",
+        SectionCounts=payload.sectionCounts,
+        SectionPlan=[Row.model_dump() for Row in payload.sectionPlan] if payload.sectionPlan is not None else None,
     )
 
 

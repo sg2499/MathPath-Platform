@@ -6,12 +6,13 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { useProtectedPage } from "@/hooks/useProtectedPage";
-import { apiErrorMessage } from "@/lib/api";
+import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
 import {
   archiveCompetitionMockExam,
   assignCompetitionMockExams,
   deleteCompetitionMockExam,
   generateCompetitionMockDraft,
+  generateCompetitionMockSets,
   getCompetitionMockSectionPlan,
   getAdminStudents,
   getLevels,
@@ -24,8 +25,9 @@ import type { AdminStudent } from "@/types/student";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Archive, CheckCircle2, Eye, FilePenLine, FilePlus, Loader2, PackageOpen, Plus, Search, Send, Settings2, ShieldCheck, SlidersHorizontal, Target, Trash2, UserCheck, UsersRound } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useUrlTabState } from "@/hooks/useUrlTabState";
+import { useUrlParamState, useUrlTabState } from "@/hooks/useUrlTabState";
 import type { ReactNode } from "react";
+import { MaxMockSets, MockSetBlock, MockSetNamesPanel, groupMockSets, useMockSetNames } from "./MockSets";
 
 const DefaultQuestionCount = 40;
 const MmDefaultQuestionCount = 100;
@@ -79,7 +81,7 @@ function FormatDuration(SecondsValue: number | null | undefined) {
   return `${Seconds} Sec${Seconds !== 1 ? "s" : ""}`;
 }
 
-function StatusChip({ status }: { status: string }) {
+function StatusChip({ status, count }: { status: string; count?: number }) {
   const StatusValue = String(status || "DRAFT").toUpperCase();
   // CLOSED (2026-12-02): closed to new assignments; students who have it keep it.
   // READY (2026-12-22): a corrected copy nobody holds yet; assignable, shown green.
@@ -90,7 +92,7 @@ function StatusChip({ status }: { status: string }) {
       : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200";
   return (
     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-black ${ChipClass}`}>
-      {StatusValue}
+      {count ? `${count} ` : ""}{StatusValue}
     </span>
   );
 }
@@ -104,6 +106,8 @@ function SectionTitle({ kicker, title, description, icon }: { kicker: string; ti
     </div>
   );
 }
+
+const NoAnswerMessage = "The server took too long to answer. The sets may still have been made: check Manage Mocks before trying again.";
 
 const STUDIO_TABS = ["CREATE", "MANAGE"] as const;
 
@@ -123,6 +127,8 @@ function AdminCompetitionMockStudioPageContent() {
   const [SelectedLevelId, SetSelectedLevelId] = useState("");
   const [MockTitle, SetMockTitle] = useState("");
   const [MockCode, SetMockCode] = useState("");
+  // 2026-12-29 (Shailesh): one mock gives ten sets; fewer can be picked.
+  const [SetCount, SetSetCount] = useState(MaxMockSets);
   const [QuestionCount, SetQuestionCount] = useState(String(DefaultQuestionCount));
   // Admin-chosen total marks for a weighted level (Concept Drill/Skill
   // Stacker present) -- 10-100 inclusive, default 100. Irrelevant for a
@@ -140,6 +146,10 @@ function AdminCompetitionMockStudioPageContent() {
   // 2026-10-14: the tab lives in the page address, so a refresh keeps it.
   const [ActiveStudioTab, SetActiveStudioTab] = useUrlTabState<"CREATE" | "MANAGE">("tab", STUDIO_TABS, "CREATE");
   const [ManageSearch, SetManageSearch] = useState("");
+  // The open blocks of sets, kept in the address like the tab.
+  const [OpenSets, SetOpenSets] = useUrlParamState("open", "");
+  const [ClosedInSearch, SetClosedInSearch] = useState<{ search: string; codes: string[] }>({ search: "", codes: [] });
+  const [NewBatchId, SetNewBatchId] = useState<string | null>(null);
   const [ManageStatusFilter, SetManageStatusFilter] = useState("ALL");
   // ManageLevelFilterId is deliberately independent from SelectedLevelId
   // (Create Mock's own level picker) -- 2026-07-19, Shailesh: they used to
@@ -410,8 +420,10 @@ function AdminCompetitionMockStudioPageContent() {
     SetSelectedStudentIds((CurrentValue) => CurrentValue.filter((StudentId) => EligibleStudentIds.has(StudentId)));
   }, [LevelStudents]);
 
-  const GenerateMutation = useMutation({
-    mutationFn: () => generateCompetitionMockDraft({
+  const SetNames = useMockSetNames({ LevelId: SelectedLevelId, Title: MockTitle, Code: MockCode, Count: SetCount, Enabled: ActiveStudioTab === "CREATE" });
+
+  function MockPlan() {
+    return {
       levelId: SelectedLevelId,
       title: MockTitle.trim() || undefined,
       mockCode: MockCode.trim() || undefined,
@@ -433,8 +445,46 @@ function AdminCompetitionMockStudioPageContent() {
         questionCount: SectionValue.row.included ? SectionValue.liveCount : 0,
         marksPerQuestion: SectionValue.liveMarks,
       })),
-    }),
-    onSuccess: (ResultValue) => {
+    };
+  }
+
+  const GenerateMutation = useMutation({
+    mutationFn: async () => {
+      if (SetCount > 1) {
+        try {
+          return { batch: await generateCompetitionMockSets({ ...MockPlan(), sets: SetNames.Sets.map((Item) => ({ title: Item.title, mockCode: Item.mockCode })) }) };
+        } catch (ErrorValue) {
+          // No answer from the server's own code: it may still be saving them.
+          if (!apiErrorDetail(ErrorValue)) throw new Error(NoAnswerMessage);
+          throw ErrorValue;
+        }
+      }
+      return { single: await generateCompetitionMockDraft(MockPlan()) };
+    },
+    onError: (ErrorValue) => {
+      // The names stay as they were after no answer, so pressing again can
+      // never make a second run beside a first one that did get saved.
+      if (ErrorValue instanceof Error && ErrorValue.message === NoAnswerMessage) QueryClient.invalidateQueries({ queryKey: ["admin", "competition", "mocks"] });
+      else void SetNames.Refresh();
+    },
+    onSuccess: (Made) => {
+      if (Made.batch) {
+        const { batchId, mockExams } = Made.batch;
+        SetLastMessage(`${mockExams.length} mock sets generated: ${mockExams[0].title} to ${mockExams[mockExams.length - 1].title}`);
+        SetMockTitle("");
+        SetMockCode("");
+        // Nothing is ticked for assigning; the library opens on the new
+        // block, so no filter may be hiding it.
+        SetSelectedMockIds([]);
+        SetManageSearch("");
+        SetManageStatusFilter("ALL");
+        SetManageLevelFilterId("");
+        SetActiveStudioTab("MANAGE");
+        SetNewBatchId(batchId);
+        QueryClient.invalidateQueries({ queryKey: ["admin", "competition", "mocks"] });
+        return;
+      }
+      const ResultValue = Made.single;
       SetLastMessage(`Draft mock generated: ${ResultValue.title}`);
       SetMockTitle("");
       SetMockCode("");
@@ -454,9 +504,10 @@ function AdminCompetitionMockStudioPageContent() {
   // input that feeds a future generate attempt changes, so a stale error can
   // never outlive the form state that produced it.
   useEffect(() => {
-    GenerateMutation.reset();
+    // Never mid-way: that would free the button while the sets are being made.
+    if (!GenerateMutation.isPending) GenerateMutation.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [SelectedLevelId, MockMarksTarget, QuestionCount, SectionRows, DurationMinutes]);
+  }, [SelectedLevelId, MockMarksTarget, QuestionCount, SectionRows, DurationMinutes, SetCount, MockTitle, MockCode]);
 
   const AssignMutation = useMutation({
     mutationFn: () => assignCompetitionMockExams({
@@ -514,7 +565,7 @@ function AdminCompetitionMockStudioPageContent() {
     SetSelectedStudentIds((CurrentValue) => CurrentValue.includes(StudentId) ? CurrentValue.filter((Item) => Item !== StudentId) : [...CurrentValue, StudentId]);
   }
 
-  const CanGenerate = Boolean(SelectedLevelId) && AllocationValid && !GenerateMutation.isPending;
+  const CanGenerate = Boolean(SelectedLevelId) && AllocationValid && SetNames.Ready && !GenerateMutation.isPending;
   const CanAssign = Boolean(AssignmentScope) && SelectedMockIds.length > 0 && (AssignToAll || SelectedStudentIds.length > 0) && !AssignMutation.isPending;
 
   const FilteredMockExams = useMemo(() => {
@@ -530,6 +581,70 @@ function AdminCompetitionMockStudioPageContent() {
     });
   }, [MockExams, ManageSearch, ManageStatusFilter]);
 
+  const LibraryEntries = useMemo(() => groupMockSets(FilteredMockExams), [FilteredMockExams]);
+  // While searching every block starts open, so a match is never out of sight.
+  const SearchValue = ManageSearch.trim();
+  const ClosedNow = ClosedInSearch.search === SearchValue ? ClosedInSearch.codes : [];
+  const FlipCode = (Codes: string[], Code: string) => (Codes.includes(Code) ? Codes.filter((Item) => Item !== Code) : [...Codes, Code]);
+  const IsSetBlockOpen = (BatchId: string) => (SearchValue ? !ClosedNow.includes(BatchId) : OpenSets.split(",").includes(BatchId.slice(0, 8)));
+
+  function ToggleSetBlock(BatchId: string) {
+    if (SearchValue) SetClosedInSearch({ search: SearchValue, codes: FlipCode(ClosedNow, BatchId) });
+    else SetOpenSets(FlipCode(OpenSets.split(",").filter(Boolean), BatchId.slice(0, 8)).join(","));
+  }
+
+  // Open the sets just made and bring them into view once the library has them.
+  useEffect(() => {
+    if (!NewBatchId) return;
+    const Block = document.querySelector(`[data-mock-set-block="${NewBatchId}"]`);
+    if (!Block) return;
+    const Codes = OpenSets.split(",").filter(Boolean);
+    if (!Codes.includes(NewBatchId.slice(0, 8))) {
+      SetOpenSets([...Codes, NewBatchId.slice(0, 8)].join(",")); // runs again once it is open
+      return;
+    }
+    Block.scrollIntoView({ block: "start", behavior: "smooth" });
+    SetNewBatchId(null);
+  }, [NewBatchId, LibraryEntries, OpenSets, SetOpenSets]);
+
+  // Inside a block of sets the block already says the level, the questions and
+  // the minutes, so a row keeps to its own name, status and code.
+  function MockRow(MockValue: CompetitionMockExamSummary, InSet = false) {
+    const IsArchived = String(MockValue.status || "").toUpperCase() === "ARCHIVED";
+    // A closed mock can't be assigned again; it can still be viewed, archived or deleted.
+    const IsClosed = String(MockValue.status || "").toUpperCase() === "CLOSED";
+    const CannotAssign = IsArchived || IsClosed;
+    return (
+      <article key={MockValue.mockExamId} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950/50">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+          <label className={`flex min-w-0 flex-1 items-start gap-3 ${CannotAssign ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+            <input type="checkbox" disabled={CannotAssign} checked={SelectedMockIds.includes(MockValue.mockExamId)} onChange={() => ToggleMock(MockValue.mockExamId)} className="mt-1 h-4 w-4 accent-[var(--mp-role-primary)]" />
+            <span className="min-w-0">
+              <span className={`text-sm font-black text-slate-950 dark:text-white ${InSet ? "flex flex-wrap items-center gap-x-3 gap-y-1" : "block"}`}>{MockValue.title}{InSet && <StatusChip status={MockValue.status} />}</span>
+              <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-slate-400">{MockValue.mockCode}{!InSet && <> · {MockValue.levelCode || "-"} · {MockValue.totalQuestions} Questions · {FormatDuration(MockValue.durationSeconds)}</>}</span>
+              {IsClosed && <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-slate-400">Closed to new assignments. Students who already have it keep it and their results.</span>}
+            </span>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {!InSet && <StatusChip status={MockValue.status} />}
+            <Link href={`/admin/competition/mock-studio/${MockValue.mockExamId}`} className={AdminRowActionButtonClass}>
+              <Eye size={14} className="mr-1 inline" /> View
+            </Link>
+            <button disabled={CannotAssign} onClick={() => ToggleMock(MockValue.mockExamId)} className={AdminRowActionButtonClass}>
+              <Send size={14} className="mr-1 inline" /> Assign
+            </button>
+            <button disabled={IsArchived} onClick={() => SetArchiveMockId(MockValue.mockExamId)} className={AdminRowActionButtonClass}>
+              <Archive size={14} className="mr-1 inline" /> Archive
+            </button>
+            <button onClick={() => SetDeleteMockId(MockValue.mockExamId)} className="rounded-full border border-rose-200 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-600 hover:text-white dark:border-rose-900/60 dark:text-rose-200 dark:hover:bg-rose-700">
+              <Trash2 size={14} className="mr-1 inline" /> Delete
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   if (!Ready) return null;
   if (ModulesQuery.isLoading) return <AppShell title="Mock Studio"><LoadingState label="Loading Mock Studio..." /></AppShell>;
 
@@ -544,8 +659,8 @@ function AdminCompetitionMockStudioPageContent() {
           </p>
         </div>
 
-        {(ModulesQuery.error || LevelsQuery.error || StudentsQuery.error || MocksQuery.error || ManageLevelsQuery.error || SectionPlanQuery.error || GenerateMutation.error || AssignMutation.error || DeleteMutation.error || ArchiveMutation.error) && (
-          <ErrorState message={apiErrorMessage(ModulesQuery.error || LevelsQuery.error || StudentsQuery.error || MocksQuery.error || ManageLevelsQuery.error || SectionPlanQuery.error || GenerateMutation.error || AssignMutation.error || DeleteMutation.error || ArchiveMutation.error)} />
+        {(ModulesQuery.error || LevelsQuery.error || StudentsQuery.error || MocksQuery.error || ManageLevelsQuery.error || SectionPlanQuery.error || SetNames.Error || GenerateMutation.error || AssignMutation.error || DeleteMutation.error || ArchiveMutation.error) && (
+          <ErrorState message={apiErrorMessage(ModulesQuery.error || LevelsQuery.error || StudentsQuery.error || MocksQuery.error || ManageLevelsQuery.error || SectionPlanQuery.error || SetNames.Error || GenerateMutation.error || AssignMutation.error || DeleteMutation.error || ArchiveMutation.error)} />
         )}
 
         {LastMessage && (
@@ -625,7 +740,7 @@ function AdminCompetitionMockStudioPageContent() {
                     </label>
                   </div>
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Mock Code is optional. Use A-Z, 0-9, hyphen, or underscore. If left blank, the system will create one automatically.</p>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <label className="space-y-2 text-sm font-black text-slate-700 dark:text-slate-200">
                       Total Marks
                       {HasWeightedSection ? (
@@ -641,7 +756,16 @@ function AdminCompetitionMockStudioPageContent() {
                       Duration Minutes
                       <input value={DurationMinutes} onChange={(EventValue) => SetDurationMinutes(EventValue.target.value)} type="number" min={5} max={120} className="math-input" />
                     </label>
+                    <label className="space-y-2 text-sm font-black text-slate-700 dark:text-slate-200">
+                      Number Of Sets
+                      <select data-mock-set-count value={SetCount} onChange={(EventValue) => SetSetCount(Number(EventValue.target.value))} className="math-input">
+                        {Array.from({ length: MaxMockSets }, (_, Index) => MaxMockSets - Index).map((Value) => <option key={Value} value={Value}>{Value === 1 ? "1 Set" : `${Value} Sets`}</option>)}
+                      </select>
+                      <span className="block text-xs font-bold text-slate-400 dark:text-slate-500">Counting this one. The names carry on from the Mock Title.</span>
+                    </label>
                   </div>
+
+                  {SetNames.Active && <MockSetNamesPanel Sets={SetNames.Sets} Skipped={SetNames.Skipped} Problem={SetNames.Problem} onEdit={(Index, Change) => { if (!GenerateMutation.isPending) GenerateMutation.reset(); SetNames.Edit(Index, Change); }} />}
 
                   <div className="rounded-[24px] border border-[color:var(--mp-role-border)] bg-[var(--mp-role-soft)]/60 p-3 shadow-sm dark:bg-slate-950/40">
                     <button
@@ -651,7 +775,7 @@ function AdminCompetitionMockStudioPageContent() {
                       className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border px-5 py-3 text-sm font-black shadow-lg transition ${CanGenerate ? "border-[color:var(--mp-role-border-strong)] bg-[image:var(--mp-role-action-bg)] text-white shadow-blue-900/20 hover:-translate-y-0.5 hover:shadow-xl" : "cursor-not-allowed border-slate-300 bg-slate-100 text-slate-500 shadow-none dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-400"}`}
                     >
                       {GenerateMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
-                      Generate Draft Mock
+                      {SetCount > 1 ? (GenerateMutation.isPending ? `Generating ${SetCount} Mock Sets...` : `Generate ${SetCount} Mock Sets`) : "Generate Draft Mock"}
                     </button>
                   </div>
 
@@ -787,39 +911,23 @@ function AdminCompetitionMockStudioPageContent() {
                 <div className="mt-5 space-y-3">
                   {MocksQuery.isLoading && <LoadingState label="Loading mock papers..." />}
                   {!MocksQuery.isLoading && FilteredMockExams.length === 0 && <EmptyState title="No mock papers found" description="Create a draft mock or adjust the search/filter values." />}
-                  {FilteredMockExams.map((MockValue: CompetitionMockExamSummary) => {
-                    const IsArchived = String(MockValue.status || "").toUpperCase() === "ARCHIVED";
-                    // A closed mock can't be assigned again; it can still be viewed, archived or deleted.
-                    const IsClosed = String(MockValue.status || "").toUpperCase() === "CLOSED";
-                    const CannotAssign = IsArchived || IsClosed;
+                  {LibraryEntries.map((Entry) => {
+                    if (Entry.batchId === undefined) return MockRow(Entry.mock);
+                    const First = Entry.sets[0];
+                    const Statuses = [...new Set(Entry.sets.map((MockValue) => String(MockValue.status || "DRAFT").toUpperCase()))];
                     return (
-                      <article key={MockValue.mockExamId} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950/50">
-                        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-                          <label className={`flex min-w-0 flex-1 items-start gap-3 ${CannotAssign ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
-                            <input type="checkbox" disabled={CannotAssign} checked={SelectedMockIds.includes(MockValue.mockExamId)} onChange={() => ToggleMock(MockValue.mockExamId)} className="mt-1 h-4 w-4 accent-[var(--mp-role-primary)]" />
-                            <span className="min-w-0">
-                              <span className="block text-sm font-black text-slate-950 dark:text-white">{MockValue.title}</span>
-                              <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-slate-400">{MockValue.mockCode} · {MockValue.levelCode || "-"} · {MockValue.totalQuestions} Questions · {FormatDuration(MockValue.durationSeconds)}</span>
-                              {IsClosed && <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-slate-400">Closed to new assignments. Students who already have it keep it and their results.</span>}
-                            </span>
-                          </label>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <StatusChip status={MockValue.status} />
-                            <Link href={`/admin/competition/mock-studio/${MockValue.mockExamId}`} className={AdminRowActionButtonClass}>
-                              <Eye size={14} className="mr-1 inline" /> View
-                            </Link>
-                            <button disabled={CannotAssign} onClick={() => ToggleMock(MockValue.mockExamId)} className={AdminRowActionButtonClass}>
-                              <Send size={14} className="mr-1 inline" /> Assign
-                            </button>
-                            <button disabled={IsArchived} onClick={() => SetArchiveMockId(MockValue.mockExamId)} className={AdminRowActionButtonClass}>
-                              <Archive size={14} className="mr-1 inline" /> Archive
-                            </button>
-                            <button onClick={() => SetDeleteMockId(MockValue.mockExamId)} className="rounded-full border border-rose-200 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-600 hover:text-white dark:border-rose-900/60 dark:text-rose-200 dark:hover:bg-rose-700">
-                              <Trash2 size={14} className="mr-1 inline" /> Delete
-                            </button>
-                          </div>
-                        </div>
-                      </article>
+                      <MockSetBlock
+                        key={Entry.batchId}
+                        BatchId={Entry.batchId}
+                        Sets={Entry.sets}
+                        Facts={`${Entry.sets.length} Sets \u00b7 ${First.levelCode || "-"} \u00b7 ${First.totalQuestions} Questions \u00b7 ${FormatDuration(First.durationSeconds)}`}
+                        Selected={Entry.sets.filter((MockValue) => SelectedMockIds.includes(MockValue.mockExamId)).length}
+                        Chips={Statuses.map((StatusValue) => <StatusChip key={StatusValue} status={StatusValue} count={Entry.sets.filter((MockValue) => String(MockValue.status || "DRAFT").toUpperCase() === StatusValue).length} />)}
+                        Open={IsSetBlockOpen(Entry.batchId)}
+                        onToggle={() => ToggleSetBlock(Entry.batchId)}
+                      >
+                        {Entry.sets.map((MockValue) => MockRow(MockValue, true))}
+                      </MockSetBlock>
                     );
                   })}
                 </div>
