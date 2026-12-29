@@ -7,9 +7,10 @@
 // Everything is in India's time. Untouched, each festival runs as planned.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, ExternalLink, Loader2, PartyPopper, Pencil, Play, Power, RotateCcw } from "lucide-react";
+import { CalendarClock, Check, ExternalLink, Loader2, PartyPopper, Pencil, Play, Power, RotateCcw, Search, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { PaymentsDialog } from "@/components/payments/PaymentsUi";
@@ -404,80 +405,95 @@ function When(Iso: string | null) {
   return `${DayText(India)}, ${TimeText(India)}`;
 }
 
-// ---------- by year and month -----------------------------------------------------------------
+// ---------- by month and year -----------------------------------------------------------------
 
-type Entry = { id: string; year: number; from: string | null; to: string | null; ready?: Festival; planned?: PlannedFestival };
-type Period = "NEXT" | number;
+/** months: every month its look is on in ("2026-12", "2027-01"), so what is on now is always in this month's list. */
+type Entry = { id: string; name: string; year: number; from: string | null; months: string[]; ready?: Festival; planned?: PlannedFestival };
 
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MonthTitle = (Of: string) => `${LONG_MONTHS[Number(Of.slice(5, 7)) - 1]} ${Of.slice(0, 4)}`;
+
+function MonthsOf(From: string | null, To: string | null): string[] {
+  if (!From || !To) return [];
+  const Out: string[] = [];
+  let [Y, M] = From.slice(0, 7).split("-").map(Number);
+  while (Out.length < 24) {
+    const Of = `${Y}-${String(M).padStart(2, "0")}`;
+    if (Of > To.slice(0, 7)) break;
+    Out.push(Of);
+    [Y, M] = M === 12 ? [Y + 1, 1] : [Y, M + 1];
+  }
+  return Out;
+}
 
 function Entries(List: FestivalList): Entry[] {
   return [
-    ...List.festivals.map((Each) => ({ id: IdOf(Each), year: Each.year, from: Each.mainFrom, to: Each.endsAt.slice(0, 10), ready: Each })),
-    ...List.coming.map((Each) => ({ id: `${Each.name}-${Each.year}`, year: Each.year, from: Each.from, to: Each.to, planned: Each })),
+    ...List.festivals.map((Each) => ({ id: IdOf(Each), name: Each.name, year: Each.year, from: Each.mainFrom, months: MonthsOf(Each.startsAt, Each.endsAt), ready: Each })),
+    ...List.coming.map((Each) => ({ id: `${Each.name}-${Each.year}`, name: Each.name, year: Each.year, from: Each.from, months: MonthsOf(Each.from, Each.to), planned: Each })),
   ].sort((A, B) => (A.from ?? "9999").localeCompare(B.from ?? "9999"));
 }
 
-function Pill({ on, text, count, onClick }: { on: boolean; text: string; count?: number; onClick: () => void }) {
-  return (
-    <button type="button" className={`ad-rw-quick mp-fest-pill ${on ? "is-on" : ""}`} aria-pressed={on} onClick={onClick} disabled={count === 0}>
-      {text}
-      {count === undefined ? null : <span className="tabular-nums">{count}</span>}
-    </button>
-  );
-}
-
-/** A festival belongs to the month of its first main day. */
+/** Opens on this month of this year (Shailesh, 29 Dec 2026), with the platform's usual search box and dropdowns. */
 function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festival) => void }) {
-  const [When_, SetWhen] = useState<Period>("NEXT");
-  const [Month, SetMonth] = useState<number | null>(null);
+  const Current = { month: list.now.slice(5, 7), year: list.now.slice(0, 4) };
+  // null: nothing chosen yet, so it is this month and this year, and moves on with them
+  const [Picked, SetPicked] = useState<{ month: string | null; year: string | null }>({ month: null, year: null });
+  const [Search_, SetSearch] = useState("");
+  const Month = Picked.month ?? Current.month;
+  const Year = Picked.year ?? Current.year;
+  const Typed = Search_.trim().toLowerCase();
   const All = Entries(list);
-  const Today = list.now.slice(0, 10);
-  const InAYear = `${Number(Today.slice(0, 4)) + 1}${Today.slice(4)}`;
-  const InPeriod = (Each: Entry, Of: Period) => (Of === "NEXT" ? Boolean(Each.from && Each.to && Each.to >= Today && Each.from < InAYear) : Each.year === Of);
-  const Listed = All.filter((Each) => InPeriod(Each, When_));
-  const MonthOf = (Each: Entry) => (Each.from ? Number(Each.from.slice(5, 7)) - 1 : null);
-  const Counts = MONTHS.map((_, Index) => Listed.filter((Each) => MonthOf(Each) === Index).length);
-  const Shown = Month === null ? Listed : Listed.filter((Each) => MonthOf(Each) === Month);
-  const Groups = new Map<string, Entry[]>();
-  for (const Each of Shown) {
-    const Title = Each.from ? `${LONG_MONTHS[Number(Each.from.slice(5, 7)) - 1]} ${Each.from.slice(0, 4)}` : "Date To Be Confirmed";
-    Groups.set(Title, [...(Groups.get(Title) ?? []), Each]);
-  }
-  const Undated = Month === null ? 0 : Listed.filter((Each) => !Each.from).length;
-  const Choose = (Of: Period) => {
-    SetWhen(Of);
-    // a month with nothing in the new year would leave the list empty
-    if (Month !== null && !All.some((Each) => InPeriod(Each, Of) && MonthOf(Each) === Month)) SetMonth(null);
+  const Named = Typed ? All.filter((Each) => Each.name.toLowerCase().includes(Typed)) : All;
+  const Years = [...new Set([Number(Current.year), ...list.years])].sort((A, B) => A - B);
+
+  // the month it is listed under: the one chosen, or the month of its first main day
+  const Under = (Each: Entry): string | null => {
+    if (Month !== "ALL") return Each.months.find((Of) => Of.slice(5) === Month && (Year === "ALL" || Of.slice(0, 4) === Year)) ?? null;
+    if (Year !== "ALL" && String(Each.year) !== Year) return null;
+    return Each.from ? Each.from.slice(0, 7) : "";
   };
+  const Groups = new Map<string, Entry[]>();
+  for (const Each of Named) {
+    const Of = Under(Each);
+    if (Of !== null) Groups.set(Of, [...(Groups.get(Of) ?? []), Each]);
+  }
+  const Sorted = [...Groups].sort(([A], [B]) => (A || "9999").localeCompare(B || "9999"));
+
+  const Changed = Boolean(Typed) || Month !== Current.month || Year !== Current.year;
+  const Clear = () => {
+    SetSearch("");
+    SetPicked({ month: null, year: null });
+  };
+  const Where = Month === "ALL" ? (Year === "ALL" ? "Any Month" : Year) : `${LONG_MONTHS[Number(Month) - 1]}${Year === "ALL" ? "" : ` ${Year}`}`;
+  const Elsewhere = Typed ? Named.find((Each) => Each.from && Each.from >= list.now.slice(0, 10)) ?? Named.find((Each) => Each.from) : undefined;
+
   return (
     <div className="grid gap-5">
-      <div className="mp-fest-filters">
-        <div className="grid gap-2">
-          <span className="ad-rw-label" id="mp-fest-year">Year</span>
-          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="mp-fest-year">
-            <Pill on={When_ === "NEXT"} text="Next 12 Months" count={All.filter((Each) => InPeriod(Each, "NEXT")).length} onClick={() => Choose("NEXT")} />
-            {list.years.map((Year) => (
-              <Pill key={Year} on={When_ === Year} text={String(Year)} count={All.filter((Each) => Each.year === Year).length} onClick={() => Choose(Year)} />
-            ))}
-          </div>
+      <div className="grid w-full gap-3 min-[360px]:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_170px]">
+        <div className="relative min-[360px]:col-span-2 xl:col-span-1">
+          <Search className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400" size={18} />
+          <input className="math-input pl-11" value={Search_} onChange={(Event) => SetSearch(Event.target.value)} placeholder="Search by festival name" aria-label="Search festivals" />
         </div>
-        <div className="grid gap-2">
-          <span className="ad-rw-label" id="mp-fest-month">Month</span>
-          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="mp-fest-month">
-            <Pill on={Month === null} text="All Months" onClick={() => SetMonth(null)} />
-            {MONTHS.map((Name, Index) => (
-              <Pill key={Name} on={Month === Index} text={Name} count={Counts[Index]} onClick={() => SetMonth(Index)} />
-            ))}
-          </div>
-        </div>
+        <select className="math-select" value={Month} onChange={(Event) => SetPicked((Now) => ({ ...Now, month: Event.target.value }))} aria-label="Filter by month">
+          <option value="ALL">All Months</option>
+          {LONG_MONTHS.map((Name, Index) => <option key={Name} value={String(Index + 1).padStart(2, "0")}>{Name}</option>)}
+        </select>
+        <select className="math-select" value={Year} onChange={(Event) => SetPicked((Now) => ({ ...Now, year: Event.target.value }))} aria-label="Filter by year">
+          <option value="ALL">All Years</option>
+          {Years.map((Each) => <option key={Each} value={String(Each)}>{Each}</option>)}
+        </select>
       </div>
-      {[...Groups].map(([Title, Items]) => {
+      {Sorted.map(([Of, Items], Index) => {
         const Ready = Items.flatMap((Each) => (Each.ready ? [Each.ready] : []));
         const Planned = Items.flatMap((Each) => (Each.planned ? [Each.planned] : []));
+        const Title = Of ? MonthTitle(Of) : "Date To Be Confirmed";
         return (
-          <section key={Title} className="grid gap-2.5" aria-label={Title}>
-            <h3 className="mp-fest-month">{Title}</h3>
+          <section key={Of || "none"} className="grid gap-2.5" aria-label={Title}>
+            <div className="mp-fest-monthbar">
+              <h3 className="mp-fest-month">{Title}</h3>
+              <span className="ad-rw-sub">{Items.length} {Items.length === 1 ? "Festival" : "Festivals"}</span>
+              {Index === 0 && Changed ? <ClearFilters onClick={Clear} /> : null}
+            </div>
             {Ready.length ? (
               <ul className="grid gap-2.5">
                 {Ready.map((Each) => (
@@ -488,7 +504,7 @@ function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festiva
             {Planned.length ? (
               <ul className="mp-fest-coming">
                 {Planned.map((Each) => (
-                  <li key={Each.name}>
+                  <li key={`${Each.name}-${Each.year}`}>
                     <span className="ad-rw-name">{Each.name}</span>
                     <span className="ad-rw-sub">
                       {Each.from && Each.to ? `${SpanText(Each.from, Each.to)}${Each.moon ? ", by the moon" : ""}` : "Date To Be Confirmed"}
@@ -501,8 +517,28 @@ function Calendar({ list, onEdit }: { list: FestivalList; onEdit: (Item: Festiva
           </section>
         );
       })}
-      {Undated ? <p className="ad-rw-hint">{Undated} more in {When_} {Undated === 1 ? "is" : "are"} waiting for {Undated === 1 ? "its" : "their"} date. Choose All Months to see {Undated === 1 ? "it" : "them"}.</p> : null}
+      {Sorted.length ? null : (
+        <>
+          <div className="mp-fest-monthbar">
+            <h3 className="mp-fest-month">{Where}</h3>
+            <span className="ad-rw-sub">0 Festivals</span>
+            {Changed ? <ClearFilters onClick={Clear} /> : null}
+          </div>
+          <EmptyState
+            title={Typed ? "No Festival Matches" : "No Festivals"}
+            description={Elsewhere?.from ? `${Elsewhere.name} is in ${MonthTitle(Elsewhere.from)}. Choose that month and year, or All Months and All Years.` : Typed ? "No festival has that name. Check the spelling, or clear the filters." : `Nothing is planned for ${Where}. Choose another month or year.`}
+          />
+        </>
+      )}
     </div>
+  );
+}
+
+function ClearFilters({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="ad-rw-sub mp-fest-clear" onClick={onClick}>
+      <X size={12} aria-hidden="true" />Clear Filters
+    </button>
   );
 }
 
