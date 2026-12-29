@@ -305,7 +305,7 @@ def _QrDrawing(Text: str, Size: float):
     return Picture
 
 
-def _PayBox(Invoice: PaymentInvoice, Pay: dict[str, Any], Balance: int, S: dict[str, ParagraphStyle], W: float) -> list:
+def _PayBox(Invoice: PaymentInvoice, Pay: dict[str, Any], Balance: int, S: dict[str, ParagraphStyle], W: float, Internal: bool = False) -> list:
     """2026-12-02: "Pay by UPI or bank transfer" on an unpaid invoice: a UPI
     QR with this invoice's balance and number filled in, the UPI ID and the
     bank account (pay_details.PayDetails). The office confirms the payment
@@ -337,7 +337,8 @@ def _PayBox(Invoice: PaymentInvoice, Pay: dict[str, Any], Balance: int, S: dict[
         Spacer(1, 1.6 * mm),
         Facts,
         Spacer(1, 1.6 * mm),
-        Paragraph("Your receipt follows once the office confirms the payment.", S["small"]),
+        # An internal bill (2026-12-29) has no receipt; the bill itself turns to Paid.
+        *([] if Internal else [Paragraph("Your receipt follows once the office confirms the payment.", S["small"])]),
     ]
     if Pay.get("upiId"):
         Qr = _QrDrawing(UpiUri(UpiId=Pay["upiId"], Payee=Pay.get("payeeName"), AmountPaise=Balance, Note=Invoice.invoice_number), QrSize)
@@ -368,7 +369,7 @@ def _InvoiceStory(Invoice: PaymentInvoice, S: dict[str, ParagraphStyle], Content
         Spacer(1, 2 * mm),
         Paragraph(f"<b>{_T(Invoice.invoice_number)}</b>", S["rightBold"]),
         Paragraph(f"Invoice date: {_FormatDate(Invoice.invoice_date)}", S["right"]),
-        Paragraph(f"Due date: {_FormatDate(Invoice.due_date)}", S["right"]),
+        *([] if Snap.get("internal") else [Paragraph(f"Due date: {_FormatDate(Invoice.due_date)}", S["right"])]),
         Spacer(1, 1.5 * mm),
         Paragraph(f'<font color="{StatusColour}"><b>{STATUS_LABELS.get(Status, Status)}</b></font>', S["rightBold"]),
     ]
@@ -393,6 +394,8 @@ def _InvoiceStory(Invoice: PaymentInvoice, S: dict[str, ParagraphStyle], Content
         ("Invoice for", {"ADMISSION": "Admission", "STUDY_MATERIAL": "Study material", "SALE": "Sale", "LATE_FEE": "Late fee"}.get(Invoice.invoice_type or "")),
         ("Period", (f"{_MonthName(Invoice.billing_month)} {Invoice.billing_year}" if Invoice.billing_month and Invoice.billing_year else None)),
     ]
+    # An internal bill (2026-12-29) says what it was for and how it was paid.
+    DetailRows += [(Label, Value) for Label, Value in Snap.get("extraDetails") or []]
     Details = [Paragraph("DETAILS", S["label"])]
     for Label, Value in DetailRows:
         if Value:
@@ -505,7 +508,7 @@ def _InvoiceStory(Invoice: PaymentInvoice, S: dict[str, ParagraphStyle], Content
     Summary.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     if Pay and Status in ("PENDING", "PART_PAID") and Balance > 0:
         Story += [Summary, Spacer(1, 6 * mm)]
-        Story += _PayBox(Invoice, Pay, Balance, S, W)
+        Story += _PayBox(Invoice, Pay, Balance, S, W, Internal=bool(Snap.get("internal")))
     else:
         Story += [Summary, Spacer(1, 14 * mm)]
 
@@ -729,7 +732,11 @@ def RenderCollectionSummaryPdf(Business: dict[str, Any], Report: dict[str, Any],
     Table1 = Table(Rows, colWidths=[W * 0.35, W * 0.2])
     Table1.setStyle(TableStyle(Grid))
     Table1.hAlign = "LEFT"
-    Story += [Paragraph("BY METHOD", S["label"]), Spacer(1, 1.5 * mm), Table1, Spacer(1, 5 * mm)]
+    Story += [Paragraph("BY METHOD", S["label"]), Spacer(1, 1.5 * mm), Table1]
+    Internal = Report.get("internalBills")
+    if Internal:
+        Story += [Spacer(1, 1.5 * mm), Paragraph(f"Includes {Money(Internal['paise'])} from {Internal['count']} internal use {'bill' if Internal['count'] == 1 else 'bills'}.", S["small"])]
+    Story.append(Spacer(1, 5 * mm))
 
     # By staff (staff x method).
     if Report["byStaff"]:

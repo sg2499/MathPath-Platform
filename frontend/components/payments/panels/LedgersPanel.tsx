@@ -249,6 +249,7 @@ export function LedgersPanel() {
             <select className="math-input" value={register.invoiceType ?? ""} onChange={(event) => setRegister((current) => ({ ...current, invoiceType: event.target.value || undefined }))}>
               <option value="">All Types</option>
               {Object.entries(INVOICE_TYPE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              <option value="INTERNAL">Internal Use</option>
             </select>
           </label>
           <button type="button" className="math-button-primary" disabled={registerExcel.isPending} onClick={() => registerExcel.mutate()}>{registerExcel.isPending ? <Loader2 size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />}Download</button>

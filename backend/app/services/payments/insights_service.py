@@ -64,7 +64,7 @@ SETTING_LIMITS = {
 # Activity filters: which history rows each one shows.
 ACTIVITY_TYPES = {
     "PAYMENTS": ("PAYMENT", "DAY_CLOSE", "PAY_LINK"),
-    "INVOICES": ("INVOICE", "BILLING", "INVOICE_DRAFT", "HISTORY_IMPORT", "BOOK_TASK"),
+    "INVOICES": ("INVOICE", "INTERNAL_BILL", "BILLING", "INVOICE_DRAFT", "HISTORY_IMPORT", "BOOK_TASK"),
     # 2026-11-27 (billing Release 2): stock in, transfers, write-offs.
     "STOCK": ("STOCK", "INVENTORY_SETTINGS"),
     "EXPENSES": ("EXPENSE", "EXPENSE_CATEGORY"),
@@ -762,6 +762,16 @@ def _Describe(Row: PaymentAuditLog) -> dict[str, Any]:
         elif Action == "INTERNAL_CANCEL":
             Text = f"Cancelled internal use {After.get('entry') or ''} ({After.get('givenTo') or 'someone'})"
             Href = "/admin/payments/inventory?tab=internal"
+    elif Kind == "INTERNAL_BILL":
+        # 2026-12-29: internal use that is paid for.
+        Icon = "invoice"
+        Href = f"/admin/payments/inventory?tab=internal&search={After.get('bill') or ''}"
+        Who, Amount = After.get("billedTo") or "someone", _RupeesText(After.get("amount"))
+        Text = {
+            "CREATE": f"Billed {Who} {Amount} for internal use, {After.get('bill') or ''}",
+            "PAID": f"Received {Amount} from {Who} ({After.get('method') or ''}) for {After.get('bill') or ''}",
+            "CANCEL": f"Cancelled {After.get('bill') or ''}, {Who}'s bill of {Amount}" + (f"; money back by {After['refundedBy']}" if After.get("refundedBy") else ""),
+        }.get(Action) or f"Changed {After.get('bill') or 'an internal bill'}"
     elif Kind == "INVENTORY_SETTINGS":
         Href = "/admin/payments/inventory?tab=setup"
         if Before.get("stockTrackingEnabled") != After.get("stockTrackingEnabled"):

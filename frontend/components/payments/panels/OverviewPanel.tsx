@@ -105,7 +105,7 @@ export function OverviewPanel() {
             <section className="math-card p-5 sm:p-6">
               <p className="math-block-header"><HandCoins size={14} />Today</p>
               <h2 className="text-3xl font-black tabular-nums text-slate-950 dark:text-white">{data.todayCollected.display}</h2>
-              <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{data.todayPaymentCount} {data.todayPaymentCount === 1 ? "payment" : "payments"} received</p>
+              <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{data.todayPaymentCount} {data.todayPaymentCount === 1 ? "payment" : "payments"} received{data.todayInternalBills ? `, ${data.todayInternalBills.count} for internal use` : ""}</p>
               {data.todayByMethod.length ? (
                 <ul className="mt-4 grid gap-2">
                   {data.todayByMethod.map((row) => (

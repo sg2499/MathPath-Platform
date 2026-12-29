@@ -700,6 +700,7 @@ __all__ = [
     "StockMovement",
     "BookInvoiceTask",
     "InternalUse",
+    "InternalBill",
 ]
 
 
@@ -852,6 +853,46 @@ class InternalUse(Base):
     cancel_reason = Column(Text, nullable=True)
     created_by_user_id = Column(String, nullable=True)
     created_by_name = Column(String(150), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now(), index=True)
+
+
+class InternalBill(Base):
+    """The bill of an internal use that is paid for: a trainee teacher buying
+    the training books (2026-12-29, Shailesh: "even if its free or billed we
+    have all the bases covered"). Numbered MP-TB-0001, its own series.
+
+    Not a payment_invoices row on purpose: those belong to a student, and
+    dues, reminders, WhatsApp and pay links all read them. What is printed is
+    copied into snapshot_json when it is raised. Paid in full or not at all,
+    with one method. status: PENDING, PAID or CANCELLED."""
+
+    __tablename__ = "internal_bills"
+    id = Column(String, primary_key=True, default=uuid_str)
+    internal_use_id = Column(String, ForeignKey("internal_uses.id"), unique=True, nullable=False)
+    bill_number = Column(String(40), unique=True, nullable=False)
+    bill_date = Column(Date, nullable=False, index=True)
+    billed_to = Column(String(150), nullable=False)
+    phone = Column(String(30), nullable=True)
+    centre_id = Column(String, nullable=True, index=True)
+    amount_paise = Column(Integer, nullable=False)
+    taxable_paise = Column(Integer, nullable=False)
+    cgst_paise = Column(Integer, nullable=False, default=0)
+    sgst_paise = Column(Integer, nullable=False, default=0)
+    gst_rate_bps = Column(Integer, nullable=False, default=0)
+    gst_included = Column(Boolean, nullable=False, default=True)
+    discount_reason = Column(Text, nullable=True)
+    snapshot_json = Column(Text, nullable=False)
+    status = Column(String(20), nullable=False, default="PENDING", index=True)
+    payment_date = Column(Date, nullable=True, index=True)
+    method = Column(String(20), nullable=True)
+    reference = Column(String(120), nullable=True)
+    received_by_user_id = Column(String, nullable=True)
+    received_by_name = Column(String(150), nullable=True)
+    cancel_reason = Column(Text, nullable=True)
+    # When a paid bill is cancelled: how the money went back.
+    refund_date = Column(Date, nullable=True)
+    refund_method = Column(String(20), nullable=True)
+    refund_reference = Column(String(120), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now(), index=True)
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import calendar
 from collections import defaultdict
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import func, or_
@@ -112,9 +113,36 @@ def _CollectionLines(db: Session, DateFrom: date, DateTo: date, Filters: dict[st
     return Query.order_by(PaymentReceipt.payment_date.asc(), PaymentReceipt.receipt_number.asc(), PaymentMethodLine.line_order.asc()).all()
 
 
+def _InternalLines(db: Session, DateFrom: date, DateTo: date, Filters: dict[str, Any]):
+    """2026-12-29: money for internal bills, in the shape of a receipt's
+    method lines, so every total below counts it once and the same way."""
+    from app.services.payments.internal_bills import PaidBills
+
+    Method = str(Filters.get("method") or "").upper()
+    Rows = PaidBills(db, DateFrom, DateTo)
+    if Method in METHOD_LABELS:
+        Rows = [Row for Row in Rows if Row.method == Method]
+    if Filters.get("receivedBy"):
+        Rows = [Row for Row in Rows if Row.received_by_user_id == Filters["receivedBy"]]
+    if Filters.get("centreId"):
+        Rows = [Row for Row in Rows if Row.centre_id == (None if Filters["centreId"] == "NONE" else Filters["centreId"])]
+    return [
+        (SimpleNamespace(method=Row.method, amount_paise=Row.amount_paise, reference=Row.reference),
+         SimpleNamespace(id=Row.id, bill=Row, payment_date=Row.payment_date, receipt_number=Row.bill_number, discount_paise=0,
+                         received_by_user_id=Row.received_by_user_id, received_by_name=Row.received_by_name))
+        for Row in Rows
+    ]
+
+
+def _InternalPaymentPayload(Bill) -> dict[str, Any]:
+    from app.services.payments.internal_bills import PaymentRow
+
+    return PaymentRow(Bill)
+
+
 def CollectionsReport(db: Session, *, Filters: dict[str, Any], IncludePayments: bool = True) -> dict[str, Any]:
     DateFrom, DateTo = _CollectionRange(Filters)
-    Rows = _CollectionLines(db, DateFrom, DateTo, Filters)
+    Rows = _CollectionLines(db, DateFrom, DateTo, Filters) + _InternalLines(db, DateFrom, DateTo, Filters)
     Total = 0
     ByMethod: dict[str, int] = defaultdict(int)
     ByStaff: dict[str, dict[str, Any]] = {}
@@ -136,6 +164,7 @@ def CollectionsReport(db: Session, *, Filters: dict[str, Any], IncludePayments: 
         Payments[Payment.id] = Payment
         InFilter[Payment.id] += Line.amount_paise
     Discount = sum(Row.discount_paise or 0 for Row in Payments.values())
+    Bills = [Row for Row in Payments.values() if hasattr(Row, "bill")]
     MethodOrder = [Method for Method, _ in sorted(ByMethod.items(), key=lambda Item: -Item[1])]
 
     def _Methods(Values: dict[str, int]) -> list[dict[str, Any]]:
@@ -147,6 +176,8 @@ def CollectionsReport(db: Session, *, Filters: dict[str, Any], IncludePayments: 
         "total": _Money(Total),
         "discount": _Money(Discount),
         "paymentCount": len(Payments),
+        # The part of the total that is not in All Payments (students only).
+        "internalBills": {"count": len(Bills), **_Money(sum(InFilter[Row.id] for Row in Bills))} if Bills else None,
         "byMethod": _Methods(ByMethod),
         "byStaff": [
             {"userId": Key if Key != "-" else None, "name": Value["name"], "paymentCount": len(Value["payments"]), **_Money(Value["total"]), "byMethod": _Methods(Value["byMethod"])}
@@ -161,7 +192,7 @@ def CollectionsReport(db: Session, *, Filters: dict[str, Any], IncludePayments: 
         Ordered = sorted(Payments.values(), key=lambda Row: (Row.payment_date, Row.receipt_number), reverse=True)
         Result["paymentsTruncated"] = len(Ordered) > MAX_REPORT_PAYMENTS
         Result["payments"] = [
-            {**PaymentPayload(db, Row, Names={}, Detailed=False), "inFilterPaise": InFilter[Row.id], "inFilterDisplay": FormatIndianRupees(InFilter[Row.id])}
+            {**(_InternalPaymentPayload(Row.bill) if hasattr(Row, "bill") else PaymentPayload(db, Row, Names={}, Detailed=False)), "inFilterPaise": InFilter[Row.id], "inFilterDisplay": FormatIndianRupees(InFilter[Row.id])}
             for Row in Ordered[:MAX_REPORT_PAYMENTS]
         ]
     return Result
@@ -187,6 +218,14 @@ def CollectionLinesForExport(db: Session, *, Filters: dict[str, Any]) -> tuple[d
             "receivedBy": Payment.received_by_name,
             "payBy": Payment.pay_by,
         })
+    for Line, Payment in _InternalLines(db, DateFrom, DateTo, Filters):
+        Row = _InternalPaymentPayload(Payment.bill)
+        Lines.append({
+            "date": Row["paymentDate"], "receiptNumber": Row["receiptNumber"], "studentName": Row["studentName"], "studentCode": Row["studentCode"],
+            "centreName": Row["centreName"], "method": METHOD_LABELS.get(Line.method, Line.method), "reference": Line.reference,
+            "amountPaise": Line.amount_paise, "receivedBy": Payment.received_by_name, "payBy": None,
+        })
+    Lines.sort(key=lambda Row: (Row["date"], Row["receiptNumber"]))
     return Report, Lines
 
 
@@ -317,8 +356,11 @@ def DuesReport(db: Session, *, Filters: dict[str, Any]) -> dict[str, Any]:
 # ----------------------------------------------------------------------------
 
 def _CollectedBetween(db: Session, Start: date, End: date) -> int:
-    """Money in (method lines of live payments) from Start up to, not including, End."""
-    return int(
+    """Money in (method lines of live payments, and paid internal bills) from
+    Start up to, not including, End."""
+    from app.services.payments.internal_bills import PaidBetween
+
+    return PaidBetween(db, Start, End) + int(
         db.query(func.coalesce(func.sum(PaymentMethodLine.amount_paise), 0))
         .join(PaymentReceipt, PaymentMethodLine.payment_id == PaymentReceipt.id)
         .filter(PaymentReceipt.status == "RECORDED", PaymentReceipt.payment_date >= Start, PaymentReceipt.payment_date < End)
@@ -369,6 +411,7 @@ def Overview(db: Session) -> dict[str, Any]:
         "todayCollected": TodayReport["total"],
         "todayPaymentCount": TodayReport["paymentCount"],
         "todayByMethod": TodayReport["byMethod"],
+        "todayInternalBills": TodayReport["internalBills"],
         "thisMonthLabel": f"{calendar.month_name[ThisMonth.month]} {ThisMonth.year}",
         "thisMonthCollected": _Money(ThisMonthCollected),
         "lastMonthLabel": f"{calendar.month_name[LastMonth.month]} {LastMonth.year}",
