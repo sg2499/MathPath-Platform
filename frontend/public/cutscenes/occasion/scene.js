@@ -135,16 +135,21 @@ const tall = () => innerWidth / innerHeight < 0.95;
 const TRIALS = [];
 let quality = { name: "-" };
 
+let built = null;                     // the graphics context, to be let go if the film takes over
 async function live() {
+  const DPR = window.devicePixelRatio || 1, KEY = `mp_occasion_quality_v3:${SCENE}:${innerWidth}x${innerHeight}@${DPR}`;
+  const remember = (step, runs) => { try { localStorage.setItem(KEY, JSON.stringify({ step, runs })); } catch (e) { /* storage blocked */ } };
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } })();
+  if (!MANUAL && !Q.get("quality") && saved?.step === "film" && saved.runs < 4) { remember("film", saved.runs + 1); throw new Error("film last time"); }
   const base = "../rank/vendor/postprocessing/";
   const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { FXAAPass }] = await Promise.all([
     import("three"), import(`${base}EffectComposer.js`), import(`${base}RenderPass.js`), import(`${base}UnrealBloomPass.js`), import(`${base}OutputPass.js`), import(`${base}FXAAPass.js`)]);
-  const small = Math.min(screen.width, screen.height) < 600, DPR = window.devicePixelRatio || 1;
+  const small = Math.min(screen.width, screen.height) < 600;
   const light = Q.get("detail") === "light" || (Q.get("detail") !== "full" && (small || (navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 4) <= 2));
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: MANUAL });
   if (!renderer.capabilities.isWebGL2) throw new Error("no webgl2");
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const canvas = renderer.domElement; canvas.setAttribute("aria-hidden", "true"); canvas.style.visibility = "hidden"; document.body.prepend(canvas);
+  built = renderer; const canvas = renderer.domElement; canvas.setAttribute("aria-hidden", "true"); canvas.style.visibility = "hidden"; document.body.prepend(canvas);
   await pause();
   const w = world.build({ renderer, light, small, frameAbove });
   renderer.toneMappingExposure = w.exposure;
@@ -167,30 +172,30 @@ async function live() {
   const STEPS = [
     { name: "ultra", pr: Math.min(2, Math.max(DPR, 1.5), Math.max(DPR, Math.sqrt(8.3e6 / (innerWidth * innerHeight)))), msaa: 4, bloom: 0.5 }, { name: "high", pr: SHARP, msaa: 4, bloom: 0.5 }, { name: "sharp", pr: SHARP, msaa: 0, bloom: 0.5 },
     { name: "mid", pr: Math.min(1.5, DPR), msaa: 0, bloom: 0.5 }, { name: "low", pr: Math.min(1, DPR), msaa: 0, bloom: 0.5 }, { name: "lowest", pr: Math.min(1, DPR) * 0.75, msaa: 0, bloom: 0.35 },
-  ].filter((s, i, all) => all.findIndex((o) => o.pr === s.pr && o.msaa === s.msaa && o.bloom === s.bloom) === i);
+  ].filter((s) => !film_ || s.pr >= Math.min(DPR, 1.5) - 0.01)   // a film scene is never drawn below the screen's own sharpness: slower than that, the full HD film is the clearer picture
+    .filter((s, i, all) => all.findIndex((o) => o.pr === s.pr && o.msaa === s.msaa && o.bloom === s.bloom) === i);
   const apply = (s) => { renderer.setPixelRatio(s.pr); composer.setPixelRatio(s.pr); bloomScale = s.bloom; fxaa.enabled = !s.msaa; composer.reset(target(s.msaa)); fit(); };
   const gl = renderer.getContext(), px = new Uint8Array(4), settleGpu = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   // a step the graphics card has no room for draws nothing, and nothing is quick: ask the card, not only the clock
   let lost = false;
   const sound = () => { if (lost || gl.isContextLost()) throw new Error("context lost"); let ok = true; for (let e = gl.getError(), n = 0; e !== gl.NO_ERROR && n < 8; e = gl.getError(), n++) if (e === gl.OUT_OF_MEMORY || e === gl.INVALID_FRAMEBUFFER_OPERATION) ok = false; return ok; };
-  const BUDGET = 14.5, KEY = `mp_occasion_quality_${film_ ? "v2" : "v1"}:${SCENE}:${innerWidth}x${innerHeight}@${DPR}`;
-  const timeAt = (s, at, settle, runs) => {
-    let a = performance.now(); for (let i = 0; i < settle; i++) draw(at + i * 0.01); settleGpu(); const rough = (performance.now() - a) / settle;
-    if (rough > BUDGET * 3) { TRIALS.push(`${s.name} >${rough.toFixed(0)}`); return rough; }
-    a = performance.now(); for (let i = 0; i < runs; i++) draw(at + i * 0.03); settleGpu(); const ms = (performance.now() - a) / runs; TRIALS.push(`${s.name} ${ms.toFixed(1)}`); return ms;
+  const BUDGET = 14.5, LAST = film_ ? 24 : 40;
+  // the first frames after a change of step pay for new surfaces and are not the scene's own speed: they are drawn and thrown away
+  const timeAt = (s, at, runs) => {
+    let best = Infinity; for (let i = 0; i < 3; i++) { const b = performance.now(); draw(at + i * 0.01); settleGpu(); best = Math.min(best, performance.now() - b); if (i && best > 120) break; }
+    if (best > 120) return best;                    // no graphics power at all: no need to look further
+    const a = performance.now(); let n = 0; do { draw(at + n * 0.03); settleGpu(); n++; } while (n < runs && performance.now() - a < 260); return (performance.now() - a) / n;
   };
-  const time = (s, settle = 2, runs = 5) => {
-    sound(); let ms = timeAt(s, w.busy, settle, runs); if (w.busy2 && ms <= BUDGET) ms = Math.max(ms, timeAt(s, w.busy2, 1, 3));   // a close shot can cost more than the wide one
+  const time = (s, runs = 5) => {
+    sound(); let ms = timeAt(s, w.busy, runs); if (w.busy2 && ms <= LAST) ms = Math.max(ms, timeAt(s, w.busy2, 4));   // a close shot can cost more than the wide one
     if (!sound()) { TRIALS.push(`${s.name} failed`); return Infinity; }
-    return ms;
+    TRIALS.push(`${s.name} ${ms.toFixed(1)}`); return ms;
   };
-  const remember = (step, runs) => { try { localStorage.setItem(KEY, JSON.stringify({ step, runs })); } catch (e) { /* storage blocked */ } };
   async function choose() {
     const forced = STEPS.findIndex((s) => s.name === Q.get("quality"));
     if (MANUAL || forced >= 0 || REDUCE) { const i = forced >= 0 ? forced : Math.min(REDUCE && !MANUAL ? 2 : 1, STEPS.length - 1); apply(STEPS[i]); return { name: STEPS[i].name, step: i }; }
-    let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { /* storage blocked */ }
-    const from = Number.isInteger(saved?.step) ? clamp(saved.step, 0, STEPS.length - 1) : film_ && !light ? 0 : Math.max(0, STEPS.findIndex((s) => s.name === "sharp"));   // a film world begins at its finest and steps down only if it must
-    if (saved && (saved.runs || 0) % 4 !== 0) { apply(STEPS[from]); remember(from, saved.runs + 1); return { name: STEPS[from].name, step: from, saved: true }; }
+    const from = Number.isInteger(saved?.step) ? clamp(saved.step, 0, STEPS.length - 1) : Math.max(0, STEPS.findIndex((s) => s.name === (film_ && !light ? "high" : "sharp")));
+    if (saved && saved.step !== "film" && (saved.runs || 0) % 4 !== 0) { apply(STEPS[from]); remember(from, saved.runs + 1); return { name: STEPS[from].name, step: from, saved: true }; }
     apply(STEPS[from]); { const a = performance.now(); let i = 0; while (performance.now() - a < 60 && i < 8) { draw(w.busy + (i++ % 4) * 0.01); settleGpu(); } }
     for (let i = from; i < STEPS.length; i++) {
       if (i !== from) apply(STEPS[i]); await pause(); const ms = time(STEPS[i]);
@@ -198,8 +203,9 @@ async function live() {
         if (i === from && i > 0 && ms < BUDGET * 0.5) { apply(STEPS[i - 1]); await pause(); if (time(STEPS[i - 1]) <= BUDGET) { remember(i - 1, 1); return { name: STEPS[i - 1].name, step: i - 1, ms }; } apply(STEPS[i]); }
         remember(i, 1); return { name: STEPS[i].name, step: i, ms };
       }
-      if (i === STEPS.length - 1) { if (ms > 40) throw new Error("too slow"); remember(i, 1); return { name: STEPS[i].name, step: i, ms }; }
-      if (ms > BUDGET * 3 && i < STEPS.length - 2) i += 1;
+      const slow = () => { if (film_) remember("film", 0); throw new Error("too slow"); };
+      if (ms > 120 && ms < Infinity && (film_ || STEPS[i].pr <= 1)) slow();
+      if (i === STEPS.length - 1) { if (ms > LAST) slow(); remember(i, 1); return { name: STEPS[i].name, step: i, ms }; }
     }
   }
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; toFilm(); });
@@ -209,8 +215,9 @@ async function live() {
   const chosen = await choose();
   draw(w.busy); settleGpu(); if (!sound()) { try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } throw new Error("gl failed"); }   // the film, then
   return {
-    kind: "live", chosen, draw, fit, show: () => { canvas.style.visibility = ""; },
-    lighter: () => { if (chosen.step !== undefined && chosen.step < STEPS.length - 1) remember(chosen.step + 1, 0); },
+    kind: "live", chosen, slowAt: film_ && chosen.step === STEPS.length - 1 ? 0.04 : 0.027,   // what the test accepted is not slow
+    draw, fit, show: () => { canvas.style.visibility = ""; },
+    lighter: () => { if (chosen.step === undefined) return; if (chosen.step < STEPS.length - 1) remember(chosen.step + 1, 0); else if (film_) remember("film", 0); },
     dispose: () => { canvas.remove(); try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* gone already */ } }, w, STEPS, apply,
   };
 }
@@ -230,7 +237,7 @@ async function film() {
   await new Promise((ok, no) => { el.oncanplay = ok; el.onerror = () => no(new Error("film")); setTimeout(() => no(new Error("film slow")), 9000); el.load(); });
   const last = () => Math.max(0, (el.duration || END) - 0.05);
   return {
-    kind: "film", chosen: { name: "film" }, fit: () => {}, show: () => { el.style.visibility = ""; }, lighter: () => {}, dispose: () => el.remove(), clock: () => el.currentTime, el,
+    kind: "film", slowAt: 0.027, chosen: { name: "film" }, fit: () => {}, show: () => { el.style.visibility = ""; }, lighter: () => {}, dispose: () => el.remove(), clock: () => el.currentTime, el,
     draw: (t) => { filmRoom(el, t); if (el.paused && Math.abs(el.currentTime - Math.min(t, last())) > 0.12) el.currentTime = Math.min(t, last()); }, play: () => el.play().catch(() => { el.currentTime = last(); }), jump: (t) => { el.currentTime = Math.min(t, last()); },
   };
 }
@@ -271,7 +278,7 @@ layout(); setText({}); cardAt(0);
 await Promise.race([document.fonts.load('80px "Great Vibes"').then(() => document.fonts.load('600 20px "Gabarito"')), new Promise((r) => setTimeout(r, 1500))]);
 fitTitle(); document.fonts.ready.then(fitTitle);
 try { picture = Q.get("quality") === "film" ? await film() : await live(); }
-catch (e) { document.querySelectorAll("canvas").forEach((c) => c.remove()); TRIALS.push(String(e && e.message)); picture = await film(); }
+catch (e) { document.querySelectorAll("canvas").forEach((c) => c.remove()); try { built?.dispose(); built?.forceContextLoss(); } catch (x) { /* gone already */ } TRIALS.push(String(e && e.message)); picture = await film(); }
 quality = picture.chosen; window.__occasionQuality = () => ({ ...quality, trials: TRIALS, kind: picture.kind });
 
 if (MANUAL) {
@@ -292,7 +299,7 @@ if (MANUAL) {
     if (!started) { started = true; last = ms; Sound.begin(() => now); picture.play?.(); }
     // the picture is the clock: a slow frame slows the motion for a moment, it never skips part of the scene
     const raw = (ms - last) / 1000; last = ms;
-    if (!document.hidden && raw > 0 && raw < 0.25) { frames++; if (raw > 0.027) slow++; }
+    if (!document.hidden && raw > 0 && raw < 0.25) { frames++; if (raw > picture.slowAt) slow++; }
     const film = picture.clock?.();
     if (film !== undefined && !picture.el.ended && !picture.el.paused) now = Math.max(now, film); else now += Math.min(1 / 30, Math.max(0, raw));
     picture.draw(now); cardAt(now); Sound.follow(now);

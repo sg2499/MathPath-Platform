@@ -68,7 +68,7 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
   "new-year": {
     key: "new-year",
     Title: "Happy New Year",
-    SceneVersion: "20261230c",
+    SceneVersion: "20261230d",
     Day: ({ year }) => ({ long: "Happy New Year", short: `Happy ${year}` }),
     Soon: ({ toGo, year }) => (toGo <= 1 ? { long: "New Year's Eve", short: "New Year's Eve" } : { long: `${toGo} Days To ${year}`, short: `${toGo} Days To ${year}` }),
     Stage: ({ phase, toGo }) => (phase !== "soon" ? "day" : toGo > 1 ? "dusk" : "eve"),
