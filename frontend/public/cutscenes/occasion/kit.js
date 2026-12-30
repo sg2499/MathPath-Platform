@@ -116,3 +116,54 @@ export function mirrorOf({ renderer, scene, camera, water, look, light, uPx, sha
     },
   };
 }
+
+/** A ribbon that follows something that flies: SEG pieces from its front (u = 0) to its tail (u = 1); position = (side, u, 0). */
+export const ribbonShape = (seg) => { const p = []; for (let i = 0; i < seg; i++) { const a = i / seg, b = (i + 1) / seg; p.push(-1, a, 0, 1, a, 0, 1, b, 0, -1, a, 0, 1, b, 0, -1, b, 0); } return [["position", p, 3]]; };
+/** GLSL: a point of that ribbon, where a is on the path and b a little behind it; wide in the world's measure, never thinner than least of the screen. */
+export const RIBBON = `vec4 ribbon(vec3 a, vec3 b, float side, float wide, float least){ vec4 p = projectionMatrix*modelViewMatrix*vec4(a,1.0), q = projectionMatrix*modelViewMatrix*vec4(b,1.0); vec2 asp = vec2(projectionMatrix[1][1]/projectionMatrix[0][0], 1.0); vec2 d = (q.xy/q.w - p.xy/p.w)*asp; float l = length(d); d = l > 1e-5 ? d/l : vec2(0.0,1.0); float hw = max(wide*projectionMatrix[1][1]/p.w, least); p.xy += vec2(-d.y, d.x)/asp*side*hw*p.w; return p; }`;
+/** Clouds painted once, thick and thin (r, g of the first) and the shade each lies in (the second): textures for a sky that looks up at them. */
+export function cloudsOf({ renderer, light, toward = [0.108, 1.0], cover = 0.44 }) {
+  const W = Math.min(renderer.capabilities.maxTextureSize, light ? 3072 : 8192), H = light ? 512 : 1280, w = light ? 1024 : 2048, o = { wrapS: THREE.MirroredRepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+  const dense = new THREE.WebGLRenderTarget(W, H, o), shade = new THREE.WebGLRenderTarget(w, w / 4, { ...o, type: THREE.HalfFloatType }), s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), uFine = { value: 0 }, L = Math.hypot(...toward);
+  s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uFine }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: `varying vec2 vUv; ${GLSL}
+      float fb(vec2 p){ float a = 0.5, s = 0.0; for(int i = 0; i < 10; i++){ s += a*vn(p); p = mat2(1.6,1.2,-1.2,1.6)*p + 17.1; a *= 0.53; } return s; }
+      vec2 plane(vec2 uv){ float az = (uv.x - 0.5)*3.6, y = uv.y*0.82, c = sqrt(max(1.0 - y*y, 0.0)); return vec2(sin(az), cos(az))*c/(y + 0.085); }
+      float puff(vec2 p){ vec2 q = p*vec2(0.62, 0.92); vec2 w = vec2(fb(q*0.9 + 3.1), fb(q*0.9 + 9.4)); float n = fb(q*1.15 + 1.35*w); float cover = ${cover.toFixed(3)} + 0.10*sin(p.y*0.55 + 0.6) - 0.05*sin(p.x*0.8 + 1.0); return smoothstep(cover, cover + 0.23, n); }
+      float veil(vec2 p){ vec2 w = vec2(fb(p*0.7 + 2.0), fb(p*0.7 + 8.0)); float mask = smoothstep(0.42, 0.66, fb(p*0.42 + 1.2*w)); float n = fb(p*vec2(2.6,3.4) + 1.6*w); return mask*smoothstep(0.44, 0.66, n)*0.80; }
+      uniform float uFine; void main(){ vec2 p = plane(vUv); float d = puff(p); if(uFine > 0.5){ gl_FragColor = vec4(d, veil(p + 30.0), 0.0, 1.0); return; } vec2 L = vec2(${(toward[0] / L).toFixed(4)}, ${(toward[1] / L).toFixed(4)}); float o = 0.0; for(int i = 1; i < 11; i++) o += puff(p + L*float(i)*0.075*(0.6 + 0.08*float(i))); gl_FragColor = vec4(exp(-o*0.42)); }` })));
+  const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.setRenderTarget(shade); renderer.render(s, cam); uFine.value = 1; renderer.autoClear = false; dense.scissorTest = true;
+  // in strips, so that no single draw keeps a slow graphics chip busy for long
+  for (let i = 0, n = 8; i < n; i++) { dense.scissor.set(0, Math.floor(H * i / n), W, Math.ceil(H / n)); renderer.setRenderTarget(dense); renderer.render(s, cam); renderer.getContext().flush(); }
+  renderer.autoClear = auto; renderer.setRenderTarget(was);
+  return { dense: dense.texture, shade: shade.texture };
+}
+export const CLOUD_UV = "vec2 cloudUv(vec3 d){ return vec2(atan(d.x, -d.z)/3.6 + 0.5, clamp(d.y, 0.0, 0.82)/0.82); }";
+
+/** Normals that join only across gentle angles, so that a moulding keeps its edge. */
+export function crease(g0, deg = 38) {
+  const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, n = p.count, key = new Map(), N = new Float32Array(n * 3), A = new THREE.Vector3(), Q = new THREE.Vector3(), C = new THREE.Vector3(), lim = Math.cos(deg * Math.PI / 180), F = [];
+  for (let i = 0; i < n; i += 3) { A.fromBufferAttribute(p, i); Q.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); const f = Q.clone().cross(C), a = f.length(); f.divideScalar(a || 1); F.push([f.x, f.y, f.z, a]); for (let j = 0; j < 3; j++) { const k = `${Math.round(p.getX(i + j) * 2e4)},${Math.round(p.getY(i + j) * 2e4)},${Math.round(p.getZ(i + j) * 2e4)}`; if (!key.has(k)) key.set(k, []); key.get(k).push(i + j); } }
+  for (const at of key.values()) for (const v of at) { const f = F[(v / 3) | 0]; let x = 0, y = 0, z = 0; for (const w of at) { const o = F[(w / 3) | 0]; if (o[0] * f[0] + o[1] * f[1] + o[2] * f[2] >= lim) { x += o[0] * o[3]; y += o[1] * o[3]; z += o[2] * o[3]; } } const l = Math.hypot(x, y, z) || 1; N[v * 3] = x / l; N[v * 3 + 1] = y / l; N[v * 3 + 2] = z / l; }
+  g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); return g;
+}
+/** Something turned on a lathe. P: [radius, height, out by so much on the way here]; flute(angle, height) shapes it round. */
+export function turned(P, seg, flute, deg = 34, steps = 9) {
+  const pts = P.flatMap(([r, y, b], i) => { if (!b || !i) return [[r, y]]; const [r0, y0] = P[i - 1]; return Array.from({ length: steps }, (_, j) => { const k = (j + 1) / steps, h = 4 * k * (1 - k) * b, dr = r - r0, dy = y - y0, l = Math.hypot(dr, dy) || 1; return [mix(r0, r, k) + (dy / l) * h, mix(y0, y, k) - (dr / l) * h]; }); });
+  const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(r, 0), y)), seg);
+  if (flute) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = flute(Math.atan2(z, x), y); p.setX(i, x * k); p.setZ(i, z * k); } }
+  return crease(g, deg);
+}
+/** Oil flames: at = [x, y, z, size] each; the uniforms need uT; on = GLSL for how far each is lit (0..1), from its place `at` and the seed s. */
+export function flames(scene, at, uniforms, on = "1.0", decl = "") {
+  return swarm(scene, [["position", [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3]], at.length, [["at", at.flat(), 4], ["s", at.map((_, i) => hash(i, 31)), 1]], uniforms,
+    `attribute vec4 at; attribute float s; varying vec2 vP; varying float vS, vL; uniform float uT; ${GLSL} ${decl} void main(){ vP = position.xy; vS = s; vL = ${on}; vec3 c = (viewMatrix*vec4(FLOAT(at),1.0)).xyz; float up = sign(viewMatrix[1][1]); float h = at.w*(1.0 + 0.09*sin(uT*11.0 + s*40.0) + 0.06*sin(uT*17.3 + s*9.0))*mix(0.25,1.0,vL); c += vec3(position.x*at.w, up*(position.y*h*1.08 - h*0.07), 0.02); gl_Position = vL > 0.01 ? projectionMatrix*vec4(c,1.0) : vec4(2.0,2.0,2.0,1.0); }`.replace("FLOAT(at)", decl.includes("vec3 floating(") ? "floating(at)" : "at.xyz"),
+    `varying vec2 vP; varying float vS, vL; uniform float uT; ${GLSL} void main(){ float lean = (vn(vec2(vP.y*2.2 - uT*2.6, vS*30.0 + uT*0.7)) - 0.5)*0.34*vP.y*vP.y; float x = (vP.x - lean)*2.0, y = clamp(vP.y, 0.0, 1.0); float w = 0.84*pow(y + 0.012, 0.62)*pow(max(1.0 - y, 0.0), 1.18); float d = abs(x)/max(w, 0.001), pxw = fwidth(x)/max(w, 0.02); float body = (1.0 - smoothstep(0.90 - pxw*1.5, 1.0, d))*smoothstep(0.0,0.03,y);
+      float inner = 1.0 - smoothstep(0.10, 0.95, d*(0.72 + 0.55*y)), dark = exp(-sq((y - 0.10)/0.085))*(1.0 - smoothstep(0.0, 0.75, d)); vec3 c = mix(vec3(1.30,0.22,0.016), vec3(1.50,0.56,0.075), inner); c = mix(c, vec3(1.70,1.06,0.36), smoothstep(0.42, 1.0, inner)*smoothstep(0.90, 0.40, y)); c = mix(c, vec3(0.62,0.20,0.05), dark*0.72); c = mix(c, vec3(0.10,0.24,1.10), smoothstep(0.13, 0.02, y)*0.80); gl_FragColor = vec4(c*1.25, body*vL); }`, { transparent: true, depthWrite: false });
+}
+
+/** For the films: a shader that a graphics driver cannot build ends the scene, and the film plays; and a tablet gets the lighter build. */
+export function careful(renderer, light) {
+  renderer.debug.onShaderError = () => { throw new Error("shader"); };
+  return light || (!/[?&]detail=/.test(location.search) && navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
+}

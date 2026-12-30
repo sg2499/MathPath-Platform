@@ -24,7 +24,7 @@ const MUSIC = MANUAL ? null : fetch(new URL(`./audio/${SCENE}.mp3${V}`, import.m
 
 const world = await import(`./${SCENE}.js${V}`);
 const T = world.T, END = T.actions + 0.7;
-for (const k of ["a", "b", "c", "glow", "shade", "veil", "veil2", "ink", "ink2"]) if (world.LOOK[k]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
+for (const k of ["a", "b", "c", "glow", "shade", "veil", "veil2", "ink", "ink2", "fv", "fk", "fh", "fy"]) if (world.LOOK[k]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
 
 // ---------------------------------------------------------------------------
 // the wish
@@ -137,7 +137,7 @@ let quality = { name: "-" };
 
 let built = null;                     // the graphics context, to be let go if the film takes over
 async function live() {
-  const DPR = window.devicePixelRatio || 1, KEY = `mp_occasion_quality_v3:${SCENE}:${innerWidth}x${innerHeight}@${DPR}`;
+  const DPR = window.devicePixelRatio || 1, KEY = `mp_occasion_quality_v3:${SCENE}${/-\d{4}$/.test(SCENE) ? `.${V}` : ""}:${innerWidth}x${innerHeight}@${DPR}`;
   const remember = (step, runs) => { try { localStorage.setItem(KEY, JSON.stringify({ step, runs })); } catch (e) { /* storage blocked */ } };
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } })();
   if (!MANUAL && !Q.get("quality") && saved?.step === "film" && saved.runs < 4) { remember("film", saved.runs + 1); throw new Error("film last time"); }
