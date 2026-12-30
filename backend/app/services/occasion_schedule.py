@@ -214,21 +214,44 @@ def Payload(Each: Run, Moment: datetime, Off: bool = False) -> dict[str, Any]:
     }
 
 
+MAX_HISTORY = 500
+# how each line _Changes writes begins, and what kind of change it is
+_KINDS = (("starts ", "DATES"), ("main day ", "DATES"), ("ends ", "DATES"), ("wishes ", "WISHES"), ("cut scene ", "SCENE"), ("switched ", "SWITCH"), ("back to ", "RESET"))
+
+
 def _History(Db: Session) -> list[dict[str, Any]]:
+    """Newest first. Each one says which festival it was about (None: all of
+    them), what changed line by line, and the kinds of change to filter by."""
     Rows = (
         Db.query(AuditLog, User.full_name)
         .outerjoin(User, User.id == AuditLog.user_id)
         .filter(AuditLog.event_type.in_(("OCCASION_UPDATED", "OCCASION_RESET", "OCCASIONS_SWITCHED")))
         .order_by(AuditLog.created_at.desc())
-        .limit(12)
+        .limit(MAX_HISTORY)
     )
+    Names = {Slot.item.key: Slot.item.name for Slot in C.CALENDAR}
     Out = []
     for Log, Name in Rows:
         try:
             Data = json.loads(Log.event_data_json or "{}")
         except ValueError:
             Data = {}
-        Out.append({"id": Log.id, "who": Name or "An admin", "at": _India(Log.created_at).isoformat() if Log.created_at else None, "what": Data.get("what") or ""})
+        What, Key, Year = str(Data.get("what") or ""), Data.get("key"), Data.get("year")
+        Lines = [Each for Each in What.split(": ", 1)[-1].split("; ") if Each] if Key else [What] if What else []
+        Kinds = ["SWITCH"] if not Key else list(dict.fromkeys(Kind for Each in Lines for Start, Kind in _KINDS if Each.startswith(Start)))
+        Out.append(
+            {
+                "id": Log.id,
+                "who": Name or "An admin",
+                "at": _India(Log.created_at).isoformat() if Log.created_at else None,
+                "what": What,
+                "key": Key,
+                "year": Year,
+                "name": Names.get(Key, What.split(": ", 1)[0]) if Key else None,
+                "lines": Lines,
+                "kinds": Kinds,
+            }
+        )
     return Out
 
 

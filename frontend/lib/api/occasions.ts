@@ -76,8 +76,12 @@ export type FestivalList = {
   /** Every year that has something in it. */
   years: number[];
   coming: PlannedFestival[];
-  history: { id: string; who: string; at: string | null; what: string }[];
+  /** Newest first. */
+  history: FestivalHistory[];
 };
+export type FestivalChangeKind = "DATES" | "WISHES" | "SCENE" | "SWITCH" | "RESET";
+/** One saved change. No key and no name: it was about all festivals. */
+export type FestivalHistory = { id: string; who: string; at: string | null; what: string; key: string | null; year: number | null; name: string | null; lines: string[]; kinds: FestivalChangeKind[] };
 export type FestivalChange = Partial<FestivalDates & Pick<Festival, "isOn" | "sceneOn" | "wishes">>;
 
 export const FESTIVALS_KEY = ["admin", "festivals"] as const;

@@ -14,17 +14,25 @@
 .mp-fest-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 20% 50%; }
 .mp-fest-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
-html.mp-admin .mp-fest-panel:not(:last-child) { padding-bottom: 1.5rem; }
 .mp-fest-monthbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .mp-fest-clear { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) { .mp-fest-clear { margin-block: -12px; padding-block: 12px; } }
 .mp-fest-month { margin: 0; font-size: 1rem; font-weight: 800; color: var(--ad-ink, #0b1736); }
 
 .mp-fest-coming { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
-.mp-fest-coming li,
-.mp-fest-history li { display: grid; align-content: start; gap: 2px; padding: 11px 14px; border: 1px solid var(--ad-line, rgba(29, 58, 138, 0.12)); border-radius: 16px; background: var(--ad-surface, #fff); }
-.mp-fest-history { display: grid; gap: 8px; }
-.mp-fest-history .ad-rw-name { font-size: 0.92rem; }
+.mp-fest-coming li { display: grid; align-content: start; gap: 2px; padding: 11px 14px; border: 1px solid var(--ad-line, rgba(29, 58, 138, 0.12)); border-radius: 16px; background: var(--ad-surface, #fff); }
+
+/* the two sub tabs, with the switch for everything at the end of the same line */
+.mp-fest-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+
+/* ---- recent changes ---- */
+.mp-fest-row.is-change { grid-template-columns: 84px minmax(0, 1fr) auto; }
+.mp-fest-row.is-change .mp-fest-thumb { display: grid; place-items: center; color: #dbe5ff; }
+.mp-fest-who { display: grid; justify-items: end; gap: 2px; font-size: 0.86rem; font-weight: 700; color: var(--ad-ink, #0b1736); white-space: nowrap; }
+@media (max-width: 640px) {
+  .mp-fest-row.is-change { grid-template-columns: 64px minmax(0, 1fr); align-items: start; }
+  .mp-fest-who { grid-column: 2; display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; }
+}
 
 /* ---- the preview ---- */
 .mp-fest-wish { min-height: 64px; line-height: 1.45; resize: vertical; }

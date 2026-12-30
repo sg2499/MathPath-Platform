@@ -166,6 +166,21 @@ def test_who_changed_what_is_kept(db, monkeypatch):
     assert _row(db, "new-year")["changed"] is False
 
 
+def test_each_change_says_what_it_was_about(db, monkeypatch):
+    _on(monkeypatch, date(2026, 12, 26))
+    _save(db, endsAt=datetime(2027, 1, 10, 21, 0), sceneOn=False)
+    _save(db, isOn=False)
+    S.Switch(db, False, _user(db, "admin"))
+    S.Reset(db, "new-year", 2027, _user(db, "super"))
+    Found = {tuple(Each["kinds"]): Each for Each in S.AdminList(db)["history"]}
+    assert set(Found) == {("SCENE", "DATES"), ("SWITCH",), ("RESET",)} and len(S.AdminList(db)["history"]) == 4
+    One = Found[("SCENE", "DATES")]
+    assert (One["key"], One["year"], One["name"]) == ("new-year", 2027, "New Year")
+    assert One["lines"] == ["cut scene off", "ends 10 Jan 2027, 9:00 PM"]
+    Every = next(Each for Each in S.AdminList(db)["history"] if Each["key"] is None)
+    assert Every["lines"] == ["All festivals switched off"] and Every["name"] is None
+
+
 def test_the_sign_in_page_reads_the_same_runs(db, monkeypatch):
     _on(monkeypatch, date(2026, 12, 26))
     _save(db, endsAt=datetime(2027, 1, 7, 20, 0))
