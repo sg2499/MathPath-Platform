@@ -7,7 +7,8 @@
 // Everything is in India's time. Untouched, each festival runs as planned.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, ExternalLink, Loader2, PartyPopper, Pencil, Play, Power, RotateCcw, Search, X } from "lucide-react";
+import { CalendarClock, Check, ExternalLink, History, Loader2, PartyPopper, Pencil, Play, Power, RotateCcw, Search, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -15,7 +16,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingState } from "@/components/common/LoadingState";
 import { PaymentsDialog } from "@/components/payments/PaymentsUi";
 import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
-import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalDates, type FestivalList, type FestivalStatus, type PlannedFestival, type WishAudience } from "@/lib/api/occasions";
+import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalChangeKind, type FestivalDates, type FestivalHistory, type FestivalList, type FestivalStatus, type PlannedFestival, type WishAudience } from "@/lib/api/occasions";
 import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionMarks, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
 import { OccasionPill, OccasionTrim } from "./DashboardOccasion";
 import { OccasionOverlay } from "./OccasionOverlay";
@@ -359,19 +360,6 @@ function Row({ item, allOn, onEdit }: { item: Festival; allOn: boolean; onEdit: 
   );
 }
 
-function Section({ title, description, children, action }: { title: string; description: ReactNode; children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="ad-rw-panel mp-fest-panel">
-      <div className="mp-headbar ad-rw-head">
-        <h2 className="mp-headbar-head ad-rw-h2">{title}</h2>
-        <p className="mp-headbar-desc ad-rw-desc">{description}</p>
-        {action ? <div className="mp-headbar-act flex flex-wrap gap-2">{action}</div> : null}
-      </div>
-      {children}
-    </div>
-  );
-}
-
 function MasterSwitch({ list }: { list: FestivalList }) {
   const Saved = useSaved();
   const [Asking, SetAsking] = useState(false);
@@ -397,12 +385,6 @@ function MasterSwitch({ list }: { list: FestivalList }) {
       <Power size={15} /> Switch All Off
     </button>
   );
-}
-
-function When(Iso: string | null) {
-  if (!Iso) return "";
-  const India = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Iso)).replace(", ", "T");
-  return `${DayText(India)}, ${TimeText(India)}`;
 }
 
 // ---------- by month and year -----------------------------------------------------------------
@@ -550,8 +532,131 @@ function ClearFilters({ onClick }: { onClick: () => void }) {
   );
 }
 
+// ---------- recent changes --------------------------------------------------------------------
+
+const KINDS: [FestivalChangeKind, string][] = [
+  ["DATES", "Dates"],
+  ["WISHES", "Wishes"],
+  ["SCENE", "Cut Scene"],
+  ["SWITCH", "Switched On Or Off"],
+  ["RESET", "Back To Plan"],
+];
+const KIND_TEXT = Object.fromEntries(KINDS) as Record<FestivalChangeKind, string>;
+const NO_PICK = { festival: "ALL", kind: "ALL", who: "ALL", month: "ALL" };
+const FIRST_SHOWN = 25;
+const India = (Iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Iso)).replace(", ", "T");
+const Sentence = (Text: string) => Text.charAt(0).toUpperCase() + Text.slice(1);
+
+function Changes({ list }: { list: FestivalList }) {
+  const [Typed, SetTyped] = useState("");
+  const [Pick, SetPick] = useState(NO_PICK);
+  const [Shown, SetShown] = useState(FIRST_SHOWN);
+  const All = list.history.map((Each) => ({ ...Each, local: Each.at ? India(Each.at) : "", about: Each.key ? `${Each.name} ${Each.year}` : "All Festivals" }));
+  const Set_ = (Field: keyof typeof NO_PICK) => (Value: string) => {
+    SetPick((Now) => ({ ...Now, [Field]: Value }));
+    SetShown(FIRST_SHOWN);
+  };
+  const Names = [...new Set(All.flatMap((Each) => (Each.name ? [Each.name] : [])))].sort();
+  const People = [...new Set(All.map((Each) => Each.who))].sort();
+  const Months = [...new Set(All.flatMap((Each) => (Each.local ? [Each.local.slice(0, 7)] : [])))].sort().reverse();
+  const Words = Typed.trim().toLowerCase();
+  const Found = All.filter(
+    (Each) =>
+      (Pick.festival === "ALL" || Each.name === Pick.festival || (Pick.festival === "EVERY" && !Each.key)) &&
+      (Pick.kind === "ALL" || Each.kinds.includes(Pick.kind as FestivalChangeKind)) &&
+      (Pick.who === "ALL" || Each.who === Pick.who) &&
+      (Pick.month === "ALL" || Each.local.startsWith(Pick.month)) &&
+      (!Words || `${Each.about} ${Each.lines.join(" ")} ${Each.who}`.toLowerCase().includes(Words)),
+  );
+  const Changed = Boolean(Words) || Object.values(Pick).some((Each) => Each !== "ALL");
+  const Clear = () => {
+    SetTyped("");
+    SetPick(NO_PICK);
+    SetShown(FIRST_SHOWN);
+  };
+  const Days = new Map<string, typeof Found>();
+  for (const Each of Found.slice(0, Shown)) Days.set(Each.local.slice(0, 10), [...(Days.get(Each.local.slice(0, 10)) ?? []), Each]);
+
+  if (!All.length) return <EmptyState title="No Changes Yet" description="Every festival is running as planned. When an admin changes one, it is listed here." />;
+  return (
+    <div className="grid gap-5">
+      <div className="grid w-full gap-3 min-[360px]:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_210px_200px_180px_180px]">
+        <div className="relative min-[360px]:col-span-2 xl:col-span-1">
+          <Search className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400" size={18} />
+          <input className="math-input pl-11" value={Typed} onChange={(Event) => { SetTyped(Event.target.value); SetShown(FIRST_SHOWN); }} placeholder="Search by festival, change or name" aria-label="Search changes" />
+        </div>
+        <select className="math-select" value={Pick.festival} onChange={(Event) => Set_("festival")(Event.target.value)} aria-label="Filter by festival">
+          <option value="ALL">All Festivals</option>
+          {Names.map((Each) => <option key={Each} value={Each}>{Each}</option>)}
+          {All.some((Each) => !Each.key) ? <option value="EVERY">The Main Switch</option> : null}
+        </select>
+        <select className="math-select" value={Pick.kind} onChange={(Event) => Set_("kind")(Event.target.value)} aria-label="Filter by kind of change">
+          <option value="ALL">All Changes</option>
+          {KINDS.map(([Key, Text]) => <option key={Key} value={Key}>{Text}</option>)}
+        </select>
+        <select className="math-select" value={Pick.who} onChange={(Event) => Set_("who")(Event.target.value)} aria-label="Filter by who changed it">
+          <option value="ALL">All Admins</option>
+          {People.map((Each) => <option key={Each} value={Each}>{Each}</option>)}
+        </select>
+        <select className="math-select" value={Pick.month} onChange={(Event) => Set_("month")(Event.target.value)} aria-label="Filter by month">
+          <option value="ALL">All Months</option>
+          {Months.map((Each) => <option key={Each} value={Each}>{MonthTitle(Each)}</option>)}
+        </select>
+      </div>
+      <div className="mp-fest-monthbar">
+        <span className="ad-rw-sub">{Found.length} {Found.length === 1 ? "Change" : "Changes"}, Newest First</span>
+        {Changed ? <ClearFilters onClick={Clear} /> : null}
+      </div>
+      {[...Days].map(([Day, Items]) => (
+        <section key={Day || "none"} className="grid gap-2.5" aria-label={Day ? DayText(Day) : "No date"}>
+          <h3 className="mp-fest-month">{Day ? DayText(Day) : "No Date"}</h3>
+          <ul className="grid gap-2.5">
+            {Items.map((Each) => <ChangeRow key={Each.id} item={Each} about={Each.about} time={Each.local ? TimeText(Each.local) : ""} />)}
+          </ul>
+        </section>
+      ))}
+      {Found.length > Shown ? <button type="button" className="ad-rw-quick justify-self-center" onClick={() => SetShown((Now) => Now + FIRST_SHOWN)}>Show More</button> : null}
+      {Found.length ? null : <EmptyState title="No Change Matches" description="Choose another festival, kind of change, admin or month, or clear the filters." />}
+    </div>
+  );
+}
+
+function ChangeRow({ item, about, time }: { item: FestivalHistory; about: string; time: string }) {
+  return (
+    <li className="mp-fest-row is-change">
+      <span className="mp-fest-thumb" aria-hidden="true">
+        {item.key && item.year && IsOccasionKey(item.key)
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={OccasionArt({ key: item.key, phase: "day", toGo: 0, year: item.year }, "login-wide.webp")} alt="" />
+          : <Power size={18} />}
+      </span>
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="ad-rw-name">{about}</span>
+          {item.kinds.map((Kind) => <span key={Kind} className="ad-rw-chip is-ready">{KIND_TEXT[Kind]}</span>)}
+        </div>
+        <span className="ad-rw-sub">{item.lines.map(Sentence).join(". ")}.</span>
+      </div>
+      <div className="mp-fest-who">
+        <span>{item.who}</span>
+        <span className="ad-rw-sub">{time}</span>
+      </div>
+    </li>
+  );
+}
+
+// ---------- the page --------------------------------------------------------------------------
+
+type View = "festivals" | "changes";
+const VIEWS: [View, string, ReactNode][] = [
+  ["festivals", "All Festivals", <PartyPopper key="i" size={16} />],
+  ["changes", "Recent Changes", <History key="i" size={16} />],
+];
+
 export function AdminFestivalsPage() {
+  const Params = useSearchParams();
   const Query = useQuery({ queryKey: FESTIVALS_KEY, queryFn: getFestivals });
+  const [Tab, SetTab] = useState<View>(() => (Params.get("tab") === "changes" ? "changes" : "festivals"));
   const [Editing, SetEditing] = useState<string | null>(null);
   const List = Query.data;
   const Item = List?.festivals.find((Each) => IdOf(Each) === Editing) ?? null;
@@ -571,30 +676,38 @@ export function AdminFestivalsPage() {
       </section>
 
       <section className="mt-6 math-card p-5 sm:p-6">
-        <Section title="All Festivals" description="Those with a picture are ready: change their dates, wishes and cut scene here. The others show their planned dates, and open up as their look is made." action={List ? <MasterSwitch list={List} /> : null}>
+        <div className="mp-fest-bar">
+          <div role="tablist" aria-label="Festival views" className="flex min-w-0 flex-wrap gap-2">
+            {VIEWS.map(([Key, Label, Icon]) => (
+              <button
+                key={Key}
+                type="button"
+                role="tab"
+                aria-selected={Tab === Key}
+                onClick={() => SetTab(Key)}
+                className={`math-role-tab-button math-admin-tab-force inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl px-4 py-2.5 text-sm font-black transition ${Tab === Key ? "is-active math-admin-tab-force-selected" : ""}`}
+              >
+                {Icon}{Label}
+              </button>
+            ))}
+          </div>
+          {List && Tab === "festivals" ? <MasterSwitch list={List} /> : null}
+        </div>
+        <div className="mt-5" role="tabpanel" aria-label={Tab === "festivals" ? "All Festivals" : "Recent Changes"}>
           {Query.isLoading ? (
             <LoadingState label="Loading" />
           ) : Query.error || !List ? (
             <ErrorState message={apiErrorMessage(Query.error)} />
+          ) : Tab === "changes" ? (
+            <Changes list={List} />
           ) : (
-            <>
+            <div className="grid gap-5">
               {List.isOn ? null : <p className="ad-rw-notice"><Power size={18} className="shrink-0" /><span>{List.offByServer ? "Festivals are switched off on the server itself, so they can't be switched on from here." : "All festivals are off. The platform shows its usual look on every day until they are switched on again."}</span></p>}
               <Calendar list={List} onEdit={(Each) => SetEditing(IdOf(Each))} />
-            </>
+              <p className="ad-rw-hint">Festivals with a picture are ready to change. The others show their planned dates, and open up as their look is made.</p>
+            </div>
           )}
-        </Section>
-        {List?.history.length ? (
-          <Section title="Recent Changes" description="Who changed what here.">
-            <ul className="mp-fest-history">
-              {List.history.map((Each) => (
-                <li key={Each.id}>
-                  <span className="ad-rw-name">{Each.what}</span>
-                  <span className="ad-rw-sub">{Each.who}, {When(Each.at)}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        ) : null}
+        </div>
       </section>
 
       {Item && List ? <Editor key={Editing} item={Item} you={List.you} onClose={() => SetEditing(null)} /> : null}
