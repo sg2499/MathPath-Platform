@@ -101,16 +101,18 @@ export function rig({ camera, frameAbove, KEYS, top, foot, fov = 35, aside = 0.2
  * water: the surface (its material reads uniform sampler2D map with uv = vec2(1.0 - s.x, s.y), s being the place on the screen).
  * Returns { size, draw }: draw it after the camera has been placed.
  */
-export function mirrorOf({ renderer, scene, camera, water, look, light, uPx }) {
-  const target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }), below = new THREE.PerspectiveCamera(), share = light ? 0.35 : 0.5; let PXH = 1;
+export function mirrorOf({ renderer, scene, camera, water, look, light, uPx, sharp = 0, clip = false, hide = [] }) {
+  const target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }), below = new THREE.PerspectiveCamera(), share = sharp || (light ? 0.35 : 0.5), plane = new THREE.Plane(), up = new THREE.Vector3(0, 1, 0), zero = new THREE.Vector3(), cut = new THREE.Vector4(), q = new THREE.Vector4(); let PXH = 1;
   water.material.uniforms.map.value = target.texture;
   return {
     size(w, h, pr) { PXH = Math.max(1, h * pr); const rh = Math.max(2, Math.round(Math.min(PXH, 1100) * share)); target.setSize(Math.max(2, Math.round(rh * w / h)), rh); },
     draw() {
       camera.updateMatrixWorld(); below.position.copy(camera.position); below.position.y *= -1; below.up.set(0, -1, 0); below.lookAt(look.x, -look.y, look.z);
       below.projectionMatrix.copy(camera.projectionMatrix); below.projectionMatrix.elements[8] *= -1; below.projectionMatrixInverse.copy(below.projectionMatrix).invert();
+      // only what stands above the water: the near plane is laid along the surface
+      if (clip) { below.updateMatrixWorld(); plane.setFromNormalAndCoplanarPoint(up, zero).applyMatrix4(below.matrixWorldInverse); const e = below.projectionMatrix.elements; cut.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); q.set((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cut.multiplyScalar(2 / cut.dot(q)); e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; }
       const px = uPx.value, was = renderer.getRenderTarget(); water.visible = false; uPx.value = px * (target.height / PXH);
-      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, below); renderer.setRenderTarget(was); water.visible = true; uPx.value = px;
+      const a0 = renderer.getClearAlpha(); if (hide.length) renderer.setClearAlpha(0); for (const o of hide) o.visible = false; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, below); for (const o of hide) o.visible = true; renderer.setClearAlpha(a0); renderer.setRenderTarget(was); water.visible = true; uPx.value = px;
     },
   };
 }

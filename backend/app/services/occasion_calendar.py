@@ -38,9 +38,9 @@ NEW_YEAR = Occasion(
     name="New Year",
     title="Happy New Year",
     wishes={
-        "STUDENT": "{year} is a fresh page. Fill it with brave tries and big smiles.",
-        "TEACHER": "Thank you for every child you moved forward this year. Wishing you and your family a bright {year}.",
-        "ADMIN": "Here's to a year of growth for every learner at MathPath. Wishing you a bright and happy {year}.",
+        "STUDENT": "One bead moved, and a whole new year began. Big dreams work the same way: one brave step, then another. Make {year} the year you amaze yourself.",
+        "TEACHER": "Behind every child who now says \u201cI can\u201d stands a teacher who never stopped believing. May {year} bring back to you all the light you give.",
+        "ADMIN": "Every confident child at MathPath began with someone who believed in them. In {year}, let's dream bigger, reach further and light up many more young minds.",
     },
     belated={},
 )
