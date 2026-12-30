@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { OCCASIONS, OccasionArt, type OccasionKey } from "@/lib/occasions";
+import { OCCASIONS, OccasionArt, OccasionLookName, type OccasionNow } from "@/lib/occasions";
 import "./occasions.css";
 
 const LOAD_TIMEOUT_MS = 16000;
@@ -15,27 +15,33 @@ const FADE_MS = 450;
 
 export type OccasionWish = { title: string; firstName: string; line: string; belated?: boolean };
 
+/** Which festival, and of which year. */
+export type FestivalYear = Pick<OccasionNow, "key" | "year">;
+
 /** Everything the scene loads, fetched while the dashboard is still in use. */
-function SceneFiles(Key: OccasionKey) {
-  const V = OCCASIONS[Key].SceneVersion;
+function SceneFiles(Festival: FestivalYear) {
+  const V = OCCASIONS[Festival.key].SceneVersion;
+  const Name = OccasionLookName(Festival);
   const Vendor = "/cutscenes/rank/vendor/";
   return [
-    `/cutscenes/occasion.html?scene=${Key}&v=${V}`,
+    `/cutscenes/occasion.html?scene=${Name}&v=${V}`,
     `/cutscenes/occasion/scene.js?v=${V}`,
-    `/cutscenes/occasion/${Key}.js?v=${V}`,
-    `/cutscenes/occasion/audio/${Key}.mp3?v=${V}`,
+    `/cutscenes/occasion/${Name}.js?v=${V}`,
+    ...(OCCASIONS[Festival.key].Vista ? [`/cutscenes/occasion/kit.js?v=${V}`] : []),
+    `/cutscenes/occasion/audio/${Name}.mp3?v=${V}`,
     "/cutscenes/occasion/fonts/great-vibes.woff2",
     "/cutscenes/occasion/fonts/gabarito.woff2",
     ...["three.module.min.js", "three.core.min.js", "postprocessing/EffectComposer.js", "postprocessing/RenderPass.js", "postprocessing/UnrealBloomPass.js", "postprocessing/OutputPass.js", "postprocessing/FXAAPass.js", "postprocessing/Pass.js", "postprocessing/ShaderPass.js", "postprocessing/MaskPass.js", "shaders/CopyShader.js", "shaders/LuminosityHighPassShader.js", "shaders/OutputShader.js", "shaders/FXAAShader.js"].map((File) => Vendor + File),
   ];
 }
 
-const Fetched = new Map<OccasionKey, Promise<boolean>>();
+const Fetched = new Map<string, Promise<boolean>>();
 /** True once the files are in the browser's cache; false if they could not be fetched. */
-export function PrefetchOccasionScene(Key: OccasionKey): Promise<boolean> {
+export function PrefetchOccasionScene(Festival: FestivalYear): Promise<boolean> {
+  const Key = OccasionLookName(Festival);
   let Job = Fetched.get(Key);
   if (!Job) {
-    Job = Promise.all(SceneFiles(Key).map((Url) => fetch(Url).then((Response) => (Response.ok ? Response.arrayBuffer() : Promise.reject(new Error(Url))))))
+    Job = Promise.all(SceneFiles(Festival).map((Url) => fetch(Url).then((Response) => (Response.ok ? Response.arrayBuffer() : Promise.reject(new Error(Url))))))
       .then(() => true)
       .catch(() => {
         Fetched.delete(Key);
@@ -47,10 +53,10 @@ export function PrefetchOccasionScene(Key: OccasionKey): Promise<boolean> {
 }
 
 /** Its opening picture, shown the moment the scene is wanted. */
-export function PreloadOpening(Key: OccasionKey) {
+export function PreloadOpening(Festival: FestivalYear) {
   const Tall = window.matchMedia("(max-aspect-ratio: 19/20)").matches;
   const Picture = new Image();
-  Picture.src = `/occasions/${Key}/opening-${Tall ? "tall" : "wide"}.webp`;
+  Picture.src = `/occasions/${OccasionLookName(Festival)}/opening-${Tall ? "tall" : "wide"}.webp`;
 }
 
 /** The small line above the greeting. */
@@ -65,7 +71,7 @@ type Phase = "building" | "ready" | "still";
  * After: what the button says once pressed, when a page is about to open; the
  * scene then stays up until that page replaces it.
  */
-export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDone }: { Occasion: OccasionKey; Wish: OccasionWish | null; Show?: boolean; After?: string; OnDone: () => void }) {
+export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDone }: { Occasion: FestivalYear; Wish: OccasionWish | null; Show?: boolean; After?: string; OnDone: () => void }) {
   const [PhaseState, SetPhase] = useState<Phase>("building");
   const [Live, SetLive] = useState(false);
   // shown before it was built: the opening picture is painted first, then the building starts
@@ -75,8 +81,9 @@ export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDon
   const DoneRef = useRef(false);
   const ShowRef = useRef(Show);
   ShowRef.current = Show;
-  const Look = OCCASIONS[Occasion];
-  const TheDay = { key: Occasion, phase: "day", toGo: 0 } as const;
+  const Look = OCCASIONS[Occasion.key];
+  const Name = OccasionLookName(Occasion);
+  const TheDay = { key: Occasion.key, year: Occasion.year, phase: "day", toGo: 0 } as const;
 
   const Done = useCallback(() => {
     if (DoneRef.current || !ShowRef.current) return;
@@ -168,10 +175,10 @@ export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDon
       {PhaseState !== "still" ? (
         <>
           {Show ? (
-            <div className="mp-occ-opening" data-occasion={Occasion} aria-hidden="true">
+            <div className="mp-occ-opening" data-occasion={Name} aria-hidden="true">
               <picture>
-                <source media="(max-aspect-ratio: 19/20)" srcSet={`/occasions/${Occasion}/opening-tall.webp`} />
-                <img src={`/occasions/${Occasion}/opening-wide.webp`} alt="" />
+                <source media="(max-aspect-ratio: 19/20)" srcSet={`/occasions/${Name}/opening-tall.webp`} />
+                <img src={`/occasions/${Name}/opening-wide.webp`} alt="" />
               </picture>
               <i />
               <i />
@@ -180,7 +187,7 @@ export function OccasionOverlay({ Occasion, Wish, Show = true, After = "", OnDon
           {Building ? (
             <iframe
               ref={FrameRef}
-              src={`/cutscenes/occasion.html?scene=${Occasion}&v=${Look.SceneVersion}`}
+              src={`/cutscenes/occasion.html?scene=${Name}&v=${Look.SceneVersion}`}
               title={Look.Title}
               allow="autoplay"
               tabIndex={Show ? 0 : -1}

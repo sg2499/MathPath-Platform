@@ -21,7 +21,7 @@ import OccasionLoginLayer, { OccasionBoundary } from "./_occasion/OccasionLoginL
 import SignInScene from "./_occasion/SignInScene";
 import type { SignInSceneHandle } from "./_occasion/SignInScene";
 import { useOccasionLook } from "./_occasion/useOccasionLook";
-import type { OccasionNow } from "@/lib/occasions";
+import { OCCASIONS, OccasionMarks, type OccasionNow } from "@/lib/occasions";
 
 type ThemeMode = "light" | "dark";
 type LoginTab = "ADMIN" | "TEACHER" | "STUDENT";
@@ -465,17 +465,17 @@ export default function LoginClient({
   ) : null;
 
   return (
-    <main className="mp-si" data-role={StageRole} data-occasion={Occasion?.key} data-occasion-phase={Occasion?.phase} data-testid="login-shell">
+    <main className="mp-si" data-role={StageRole} {...OccasionMarks(Occasion)} data-occasion-phase={Occasion?.phase} data-testid="login-shell">
       <div className="mp-si-frame" data-testid="login-frame">
         {Occasion ? (
           <>
             <OccasionBoundary>
               <OccasionLoginLayer Now={Occasion} />
             </OccasionBoundary>
-            {/* the cut scene is kept for the day itself, and only when it is switched on */}
-            {Occasion.phase !== "soon" && Occasion.scene !== false ? (
+            {/* the cut scene is kept for the day itself, and only when it is switched on; a calm festival never opens one here */}
+            {Occasion.phase !== "soon" && Occasion.scene !== false && !OCCASIONS[Occasion.key].Quiet ? (
               <OccasionBoundary>
-                <SignInScene ref={SceneRef} Occasion={Occasion.key} />
+                <SignInScene ref={SceneRef} Occasion={Occasion} />
               </OccasionBoundary>
             ) : null}
           </>
@@ -508,7 +508,7 @@ export default function LoginClient({
           ref={StageRef}
           Role={StageRole}
           // the class keeps its numerals and rails readable on the night picture with its own dark look
-          Dark={Theme === "dark" || (Boolean(Occasion) && ActiveTab === "TEACHER")}
+          Dark={Theme === "dark" || (Boolean(Occasion && !OCCASIONS[Occasion.key].Bright?.(Occasion)) && ActiveTab === "TEACHER")}
           Headline={Active.Headline}
           Description={Active.Description}
           OnCelebrate={CelebrateChallenge}

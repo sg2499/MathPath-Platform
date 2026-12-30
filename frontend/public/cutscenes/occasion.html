@@ -14,12 +14,12 @@
 <style>
 @font-face { font-family: "Great Vibes"; src: url("/cutscenes/occasion/fonts/great-vibes.woff2") format("woff2"); font-display: block; }
 @font-face { font-family: "Gabarito"; src: url("/cutscenes/occasion/fonts/gabarito.woff2") format("woff2"); font-weight: 400 900; font-display: block; }
-:root { color-scheme: dark; --a: #fffdf3; --b: #ffd98a; --c: #d99a35; --glow: #ffcf7a; }
+:root { color-scheme: dark; --a: #fffdf3; --b: #ffd98a; --c: #d99a35; --glow: #ffcf7a; --veil: 3, 7, 20; --veil2: 2, 6, 18; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #03060f; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 body { font-family: "Gabarito", "Segoe UI", system-ui, sans-serif; color: #fff; }
 canvas, video.film { position: fixed; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
-#shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(70% 80% at 14% 52%, rgba(3, 7, 20, 0.62), transparent 72%); }
+#shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(70% 80% at 14% 52%, rgba(var(--veil), 0.62), transparent 72%); }
 #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(120% 100% at 50% 46%, transparent 58%, rgba(1, 3, 10, 0.62) 100%); }
 #card { position: fixed; left: max(5.2vw, env(safe-area-inset-left, 0px)); top: 0; bottom: 0; width: 44vw; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; pointer-events: none; }
 #eyebrow { font-weight: 600; font-size: clamp(14px, 1.25vw, 22px); letter-spacing: 0.02em; color: #ffe6b6; opacity: 0; white-space: nowrap; }
@@ -47,13 +47,22 @@ button { font: inherit; cursor: pointer; }
 [hidden] { display: none !important; }
 button:focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; }
 #continue:focus:not(:focus-visible) { outline: none; }
+/* a world that ends in full daylight: dark words on a pale veil */
+body.bright #shade { background: radial-gradient(64% 86% at 20% 52%, rgba(var(--veil), 0.80), rgba(var(--veil), 0.55) 48%, transparent 74%); }
+body.bright #vignette { background: none; }
+body.bright #eyebrow { color: var(--ink2); font-weight: 700; }
+body.bright #title { filter: drop-shadow(0 2px 8px rgba(255, 255, 255, 0.75)); }
+body.bright #name { color: var(--ink); text-shadow: 0 1px 10px rgba(255, 255, 255, 0.8); }
+body.bright #line { color: var(--ink); font-weight: 550; text-shadow: 0 1px 8px rgba(255, 255, 255, 0.85); }
+body.bright #continue { color: #fff; background: linear-gradient(180deg, #d03a78, #a01a62); box-shadow: 0 14px 30px -12px rgba(150, 20, 90, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+body.bright.tall #shade { background: linear-gradient(0deg, rgba(var(--veil2), 0.95) 0%, rgba(var(--veil2), 0.86) 30%, transparent var(--shade, 48%)); }
 /* a tall screen: the tree above, the wish below it */
 body.tall #card { left: 0; right: 0; width: auto; top: auto; bottom: 0; align-items: center; justify-content: flex-end; text-align: center; padding: 0 22px calc(26px + env(safe-area-inset-bottom, 0px)); }
 body.tall #title { font-size: clamp(56px, min(17.6vw, 11vh), 140px); margin: 0.08em 0 0; }
 body.tall #eyebrow { font-size: clamp(14px, 3.9vw, 24px); }
 body.tall #name { font-size: clamp(21px, 5.8vw, 40px); }
 body.tall #line { font-size: clamp(15px, 4vw, 24px); max-width: 24em; }
-body.tall #shade { background: linear-gradient(0deg, rgba(2, 6, 18, 0.88) 0%, rgba(2, 6, 18, 0.62) 28%, transparent var(--shade, 48%)); }
+body.tall #shade { background: linear-gradient(0deg, rgba(var(--veil2), 0.88) 0%, rgba(var(--veil2), 0.62) 28%, transparent var(--shade, 48%)); }
 </style>
 </head>
 <body>

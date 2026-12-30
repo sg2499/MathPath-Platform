@@ -24,14 +24,21 @@ def _row(db, Key):
 def test_the_list_shows_what_is_ready_and_what_is_planned(db, monkeypatch):
     _on(monkeypatch, date(2026, 12, 26))
     List = S.AdminList(db)
-    assert [(Each["key"], Each["year"], Each["status"], Each["changed"]) for Each in List["festivals"]] == [("christmas", 2026, "LIVE", False), ("new-year", 2027, "NEXT", False)]
+    assert [(Each["key"], Each["year"], Each["status"], Each["changed"]) for Each in List["festivals"]] == [
+        ("christmas", 2026, "LIVE", False), ("new-year", 2027, "NEXT", False), ("youth-day", 2027, "NEXT", False),
+        ("makar-sankranti", 2027, "NEXT", False), ("guru-gobind-singh", 2027, "NEXT", False), ("netaji-jayanti", 2027, "NEXT", False)]
+    assert [Each["key"] for Each in List["festivals"] if not Each["opens"]] == ["guru-gobind-singh"]
     New = _row(db, "new-year")
     assert (New["startsAt"], New["mainFrom"], New["mainTo"], New["endsAt"]) == ("2026-12-30T00:00", "2027-01-01", "2027-01-07", "2027-01-07T23:59")
     assert List["years"] == [2026, 2027, 2028] and List["isOn"] is True
-    assert List["coming"][0] == {"name": "Youth Day", "year": 2027, "from": "2027-01-12", "to": "2027-01-12", "moon": False, "again": False}
-    assert [(Each["name"], Each["year"], Each["from"], Each["to"]) for Each in List["coming"] if Each["again"]] == [("Christmas", 2027, "2027-12-25", "2027-12-25"), ("New Year", 2028, "2028-01-01", "2028-01-07"), ("Christmas", 2028, "2028-12-25", "2028-12-25")]
+    assert List["coming"][0] == {"name": "Republic Day", "year": 2027, "from": "2027-01-26", "to": "2027-01-26", "moon": False, "again": False}
+    assert [(Each["name"], Each["year"], Each["from"], Each["to"]) for Each in List["coming"] if Each["again"]] == [
+        ("Christmas", 2027, "2027-12-25", "2027-12-25"), ("New Year", 2028, "2028-01-01", "2028-01-07"), ("Youth Day", 2028, "2028-01-12", "2028-01-12"),
+        ("Netaji Jayanti", 2028, "2028-01-23", "2028-01-23"), ("Christmas", 2028, "2028-12-25", "2028-12-25"),
+        ("Makar Sankranti", 2028, None, None), ("Guru Gobind Singh Jayanti", 2028, None, None)]
     _on(monkeypatch, date(2027, 1, 20))  # what is over stays on the list
-    assert [(Each["key"], Each["status"]) for Each in S.AdminList(db)["festivals"]] == [("christmas", "ENDED"), ("new-year", "ENDED")]
+    assert [(Each["key"], Each["status"]) for Each in S.AdminList(db)["festivals"]] == [
+        ("christmas", "ENDED"), ("new-year", "ENDED"), ("youth-day", "ENDED"), ("makar-sankranti", "ENDED"), ("guru-gobind-singh", "ENDED"), ("netaji-jayanti", "NEXT")]
 
 
 def test_last_years_look_never_comes_back(db, monkeypatch):
@@ -139,7 +146,7 @@ def test_the_switches(db, monkeypatch):
     _on(monkeypatch, XMAS)
     Student = _user(db, "student")
     _save(db, "christmas", 2026, isOn=False)
-    assert O.ForUser(db, Student) is None and S.PublicSchedule(db)["runs"] == [Each for Each in S.PublicSchedule(db)["runs"] if Each["key"] == "new-year"]
+    assert O.ForUser(db, Student) is None and "christmas" not in {Each["key"] for Each in S.PublicSchedule(db)["runs"]}
     _save(db, "christmas", 2026, isOn=True)
     S.Switch(db, False, _user(db, "admin"))
     assert O.ForUser(db, Student) is None and S.PublicSchedule(db)["runs"] == []
@@ -202,9 +209,10 @@ def test_the_plan_for_the_years_ahead():
         Dated = [Each for Each in C.COMING if Each.year == Year and Each.first]
         assert [Each.first for Each in Dated] == sorted(Each.first for Each in Dated) and all(Each.first.year == Year and Each.first <= Each.last for Each in Dated)
         Names = [Each.name for Each in C.COMING if Each.year == Year]
-        assert len(Names) == len(set(Names)) and not set(Names) & {Each.item.name for Each in C.CALENDAR}
+        assert len(Names) == len(set(Names)) and not set(Names) & {Each.item.name for Each in C.CALENDAR if Each.year == Year}
     # what is planned for one year is planned for the next, the two that only met on 14 Nov 2027 apart
-    assert {Each.name for Each in C.COMING if Each.year == 2027} - {"Guru Nanak Jayanti And Children's Day"} == {Each.name for Each in C.COMING if Each.year == 2028} - {"Guru Nanak Jayanti", "Children's Day"}
+    All = lambda Year: {Each.name for Each in C.COMING if Each.year == Year} | {Each.item.name for Each in C.CALENDAR if Each.year == Year}  # noqa: E731
+    assert All(2027) - {"Guru Nanak Jayanti And Children's Day"} == All(2028) - {"Guru Nanak Jayanti", "Children's Day"}
     assert max(Each.year for Each in C.COMING) == C.LAST_YEAR and timedelta(days=S.MAX_LONG) < O.SAME_FESTIVAL
 
 
@@ -216,7 +224,7 @@ def test_two_admins_saving_at_the_same_moment(db, monkeypatch):
 
     def Before(*Args):  # as the other admin's page saw it: nothing saved yet
         Slot, Run = Find(*Args)
-        return Slot, S._Planned(Slot, Run.year)
+        return Slot, S._Planned(Slot)
 
     monkeypatch.setattr(S, "_Find", Before)
     with pytest.raises(S.ScheduleError) as Error:

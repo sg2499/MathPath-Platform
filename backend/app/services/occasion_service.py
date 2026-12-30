@@ -84,8 +84,8 @@ def ForUser(Db: Session, UserRow: User) -> dict | None:
         "personId": str(UserRow.id),
         "firstName": birthday_service.FirstName(UserRow.full_name),
         "line": "" if Phase == "soon" else Run.Wish(Phase, Audience),
-        "seen": not Plays or _View(Db, UserRow, Run) is not None,
-        "hold": _Hold(Db, UserRow) if Audience == "STUDENT" and Plays else None,
+        "seen": not Plays or not Run.opens or _View(Db, UserRow, Run) is not None,  # one that waits to be asked for never opens by itself
+        "hold": _Hold(Db, UserRow) if Audience == "STUDENT" and Plays and Run.opens else None,
     }
 
 

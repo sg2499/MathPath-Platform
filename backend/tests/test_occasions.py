@@ -48,7 +48,7 @@ def nothing_switched_off(monkeypatch, tmp_path):
 
 def _looks(monkeypatch, *Years):
     """As if every festival had a look of its own in those years."""
-    monkeypatch.setattr(C, "CALENDAR", tuple(replace(Each, looks=Years) for Each in C.CALENDAR))
+    monkeypatch.setattr(C, "CALENDAR", tuple(replace(Each, main=Each.main.replace(year=Year)) for Year in Years for Each in C.CALENDAR))
 
 
 def _at(db, Day):
@@ -70,6 +70,18 @@ def _at(db, Day):
         (date(2027, 1, 1), "new-year", "day", 0),
         (date(2027, 1, 7), "new-year", "day", 0),
         (date(2027, 1, 8), None, None, None),
+        # the January days: the day before each has the look, and no scene
+        (date(2027, 1, 10), None, None, None),
+        (date(2027, 1, 11), "youth-day", "soon", 1),
+        (date(2027, 1, 12), "youth-day", "day", 0),
+        (date(2027, 1, 13), "makar-sankranti", "soon", 1),
+        (date(2027, 1, 14), "makar-sankranti", "day", 0),
+        (date(2027, 1, 15), "guru-gobind-singh", "day", 0),
+        (date(2027, 1, 16), None, None, None),
+        (date(2027, 1, 22), "netaji-jayanti", "soon", 1),
+        (date(2027, 1, 23), "netaji-jayanti", "day", 0),
+        (date(2027, 1, 24), None, None, None),
+        (date(2028, 1, 12), None, None, None),
         # every year gets new visuals: last year's never come back by themselves
         (date(2027, 12, 25), None, None, None),
         (date(2027, 12, 31), None, None, None),
@@ -81,10 +93,26 @@ def test_the_calendar(db, Day, Key, Phase, ToGo):
 
 
 def test_no_two_occasions_share_a_day():
-    for Offset in range(366):
-        Day = date(2027, 1, 1) + timedelta(days=Offset)
-        On = [Each.item.key for Each in C.CALENDAR for Year in (Day.year - 1, Day.year, Day.year + 1) if date(Year, *Each.main) - timedelta(days=Each.before) <= Day <= date(Year, *Each.main) + timedelta(days=Each.days - 1 + Each.after)]
-        assert len(On) <= 1, (Day, On)
+    Days = [Each.main + timedelta(days=Offset) for Each in C.CALENDAR for Offset in range(-Each.before, Each.days + Each.after)]
+    assert len(Days) == len(set(Days))
+    assert [Each.main for Each in C.CALENDAR] == sorted(Each.main for Each in C.CALENDAR)
+    assert len({(Each.item.key, Each.year) for Each in C.CALENDAR}) == len(C.CALENDAR)
+
+
+def test_no_scene_opens_on_two_days_running():
+    Opens = [Each.main for Each in C.CALENDAR if Each.opens]
+    assert all((Next - One).days > 1 for One, Next in zip(Opens, Opens[1:]))
+
+
+def test_a_calm_festival_never_opens_its_scene_by_itself(db, monkeypatch):
+    """Guru Gobind Singh Jayanti: the wish and the scene are there to be
+    played from the dashboard, and nobody is stopped at sign-in."""
+    _on(monkeypatch, date(2027, 1, 15))
+    Wish = O.ForUser(db, _user(db, "student"))
+    assert (Wish["title"], Wish["phase"], Wish["scene"], Wish["seen"], Wish["hold"]) == ("Happy Gurpurab", "day", True, True, None)
+    assert "Guru Gobind Singh Jayanti" in Wish["line"] and db.query(OccasionView).count() == 0
+    _on(monkeypatch, date(2027, 1, 14))
+    assert O.ForUser(db, _user(db, "student"))["seen"] is False
 
 
 def test_the_day_is_indias(db, monkeypatch):
@@ -164,10 +192,23 @@ def test_the_sign_in_page_keeps_the_same_calendar():
     from pathlib import Path
 
     Source = (Path(__file__).resolve().parents[2] / "frontend" / "lib" / "occasions.ts").read_text(encoding="utf-8")
-    Day = lambda Text: tuple(int(Part) for Part in Text.split("-"))  # noqa: E731
-    Theirs = [(Key, Day(Main), int(Days), int(Before), int(After), tuple(int(Year) for Year in Years.split(", "))) for Key, Main, Days, Before, After, Years in re.findall(r'\{ key: "([a-z-]+)", main: "([\d-]+)", days: (\d+), before: (\d+), after: (\d+), years: \[([\d, ]+)\] \}', Source)]
-    assert Theirs == [(Each.item.key, Each.main, Each.days, Each.before, Each.after, Each.looks) for Each in C.CALENDAR]
+    Theirs = [(Key, date.fromisoformat(Main), int(Days), int(Before), int(After)) for Key, Main, Days, Before, After in re.findall(r'\{ key: "([a-z-]+)", main: "([\d-]+)", days: (\d+), before: (\d+), after: (\d+) \}', Source)]
+    assert Theirs == [(Each.item.key, Each.main, Each.days, Each.before, Each.after) for Each in C.CALENDAR]
     assert {Each.item.key: Each.item.title for Each in C.CALENDAR} == dict(re.findall(r'key: "([a-z-]+)",\n    Title: "([^"]+)"', Source))
+    # and it knows which of them don't open by themselves
+    assert {Each.item.key for Each in C.CALENDAR if not Each.opens} == set(re.findall(r'key: "([a-z-]+)",\n    Title: "[^"]+",\n    Quiet: true', Source))
+
+
+def test_every_look_has_its_files():
+    """The pictures, the scene, its music and its film, for each festival and year."""
+    from pathlib import Path
+
+    Public = Path(__file__).resolve().parents[2] / "frontend" / "public"
+    for Each in C.CALENDAR:
+        Look = Each.item.key if Each.item.key in ("christmas", "new-year") else f"{Each.item.key}-{Each.year}"
+        Scene = Public / "cutscenes" / "occasion"
+        for File in (Scene / f"{Look}.js", Scene / "audio" / f"{Look}.mp3", Scene / "film" / f"{Look}-wide.mp4", Scene / "film" / f"{Look}-tall.mp4", *(Public / "occasions" / Look / f"opening-{Size}.webp" for Size in ("wide", "tall"))):
+            assert File.stat().st_size > 5000, File
 
 
 @pytest.fixture()
@@ -264,7 +305,7 @@ def test_the_days_before_only_greet(db, monkeypatch):
 def test_no_wish_shows_its_working(db, monkeypatch):
     for Each in C.CALENDAR:
         for Offset in range(-Each.before, Each.days + Each.after):
-            _on(monkeypatch, date(Each.looks[-1], *Each.main) + timedelta(days=Offset))
+            _on(monkeypatch, Each.main + timedelta(days=Offset))
             for Id in ("student", "teacher", "admin", "super"):
                 assert "{" not in O.ForUser(db, _user(db, Id))["line"]
 

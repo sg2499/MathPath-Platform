@@ -2,8 +2,10 @@
 
 import { Component, useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { OccasionArt, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
+import { OccasionArt, OccasionLookName, OccasionWords, type OccasionNow } from "@/lib/occasions";
+import "@/components/occasions/festivals-2027.css";
 import { Christmas } from "./painters/christmas";
+import { Gurpurab, Kites, Lanterns, Sunrise } from "./painters/january2027";
 import { NewYear } from "./painters/newYear";
 import type { MakePainter, Painter } from "./painters/painter";
 
@@ -27,7 +29,15 @@ export class OccasionBoundary extends Component<{ children: ReactNode }, { Faile
 const PHONE = "(max-width: 899px)";
 /** The backdrops' own sizes, the same for every occasion. */
 const PLATE = { wide: { w: 2200, h: 1108 }, tall: { w: 1100, h: 900 } };
-const PAINTERS: Record<OccasionKey, MakePainter> = { christmas: Christmas, "new-year": NewYear };
+/** By the name of the look. A look with none is a still picture. */
+const PAINTERS: Record<string, MakePainter> = {
+  christmas: Christmas,
+  "new-year": NewYear,
+  "youth-day-2027": Sunrise,
+  "makar-sankranti-2027": Kites,
+  "guru-gobind-singh-2027": Gurpurab,
+  "netaji-jayanti-2027": Lanterns,
+};
 
 /** Behind: the canvas on the picture. Front: the one over the hero. */
 function StartScene(Layer: HTMLElement, Behind: HTMLCanvasElement, Front: HTMLCanvasElement, Paint: Painter) {
@@ -67,6 +77,10 @@ function StartScene(Layer: HTMLElement, Behind: HTMLCanvasElement, Front: HTMLCa
     const Scale = Math.max(W / Plate.w, H / Plate.h);
     const Top = (H - Plate.h * Scale) * 0.5;
     Paint.Fit({ W, H, Phone: Phone.matches, Clear, Stage, Wide: Plate.w * Scale, On: (X, Y) => [X * Plate.w * Scale, Y * Plate.h * Scale + Top] });
+    if (Reduced.matches && Paint.Still && L && G) {
+      for (const Each of [L, G]) Each.setTransform(Ratio, 0, 0, Ratio, 0, 0);
+      Paint.Draw(4, L, G, 1);
+    }
   }
 
   function Loop(Ms: number) {
@@ -113,8 +127,10 @@ export default function OccasionLoginLayer({ Now }: { Now: OccasionNow }) {
 
   useEffect(() => {
     if (!LayerRef.current || !BehindRef.current || !FrontRef.current) return;
+    const Make = PAINTERS[OccasionLookName({ key: Key, year: Year })];
+    if (!Make) return;
     try {
-      return StartScene(LayerRef.current, BehindRef.current, FrontRef.current, PAINTERS[Key]({ key: Key, phase: Phase, toGo: ToGo, year: Year }));
+      return StartScene(LayerRef.current, BehindRef.current, FrontRef.current, Make({ key: Key, phase: Phase, toGo: ToGo, year: Year }));
     } catch {
       return; // the still picture is enough
     }

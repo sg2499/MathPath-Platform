@@ -46,31 +46,98 @@ NEW_YEAR = Occasion(
 )
 
 
+# The January festivals of 2027 (Shailesh, 29 Dec: "go ahead with the january
+# festivals"). The words in the student's Youth Day wish are Vivekananda's
+# rendering of a line of the Katha Upanishad.
+YOUTH_DAY_2027 = Occasion(
+    key="youth-day",
+    name="Youth Day",
+    title="Happy Youth Day",
+    wishes={
+        "STUDENT": "\u201cArise, awake, and stop not till the goal is reached.\u201d Swami Vivekananda believed in the young. So do we.",
+        "TEACHER": "On Swami Vivekananda's birthday, thank you for helping young minds find their own strength.",
+        "ADMIN": "On Swami Vivekananda's birthday, here's to every young mind growing stronger at MathPath.",
+    },
+    belated={},
+)
+
+MAKAR_SANKRANTI_2027 = Occasion(
+    key="makar-sankranti",
+    name="Makar Sankranti",
+    title="Happy Makar Sankranti",
+    wishes={
+        "STUDENT": "May your ideas fly as high as the kites today. A happy Makar Sankranti, Pongal and Poush Parbon to you and your family.",
+        "TEACHER": "May the new harvest bring you warmth and plenty. A happy Makar Sankranti, Pongal and Poush Parbon to you and your family.",
+        "ADMIN": "May this harvest season bring good things to everyone at MathPath. A happy Makar Sankranti, Pongal and Poush Parbon.",
+    },
+    belated={},
+)
+
+GURU_GOBIND_SINGH_2027 = Occasion(
+    key="guru-gobind-singh",
+    name="Guru Gobind Singh Jayanti",
+    title="Happy Gurpurab",
+    wishes={
+        "STUDENT": "On Guru Gobind Singh Jayanti, may courage, kindness and wisdom light your way.",
+        "TEACHER": "On Guru Gobind Singh Jayanti, wishing you and your family courage, peace and light.",
+        "ADMIN": "On Guru Gobind Singh Jayanti, wishing you and everyone at MathPath courage, peace and light.",
+    },
+    belated={},
+)
+
+NETAJI_JAYANTI_2027 = Occasion(
+    key="netaji-jayanti",
+    name="Netaji Jayanti",
+    title="Netaji Jayanti",
+    wishes={
+        "STUDENT": "Jai Hind! One brave step brings a thousand more behind it. Take yours today.",
+        "TEACHER": "Jai Hind! Thank you for lighting the way for every child who follows you.",
+        "ADMIN": "Jai Hind! Honouring Netaji Subhas Chandra Bose on his birthday, and the courage that leads others forward.",
+    },
+    belated={},
+)
+
+
 @dataclass(frozen=True)
 class Slot:
-    """When an occasion is on the platform. before: the days that lead up to it
-    (the look grows, no cut scene yet). after: the days its wishes are belated."""
+    """One festival in one year. before: the days that lead up to it (the look
+    grows, no cut scene yet). after: the days its wishes are belated. opens:
+    its cut scene opens by itself, once for each person; otherwise it waits to
+    be played from the dashboard."""
 
-    main: tuple[int, int]  # month, day
+    main: date
     days: int
     before: int
     after: int
     item: Occasion
-    looks: tuple[int, ...]  # the years (of its main day) that have a look of their own
+    opens: bool = True
+
+    @property
+    def year(self) -> int:
+        return self.main.year
 
 
-# The dates each festival is planned for. An admin can change them, and the
-# wishes, under Users > Festivals (occasion_schedule.py); these are what
-# "Reset To Planned" goes back to, and what the sign-in page falls back on.
-# Shailesh, 25 and 26 Dec: Christmas stays until the 29th, belated from the
-# 26th; the New Year look takes over from the 30th and stays until 7 January.
-# And, 26 Dec: every calendar year gets new visuals, so a festival is only on in
-# a year whose look has been made; last year's never comes back by itself.
-# The same dates and years are in frontend/lib/occasions.ts for the sign-in
-# page; a test keeps them equal.
+# The dates each festival is planned for, an entry for each year: many move
+# from year to year, and every year gets new visuals and new wishes (Shailesh,
+# 26 Dec), so nothing of last year's comes back by itself. An admin can change
+# the dates and the wishes under Users > Festivals (occasion_schedule.py);
+# these are what "Reset To Planned" goes back to, and what the sign-in page
+# falls back on. The same dates are in frontend/lib/occasions.ts for the
+# sign-in page; a test keeps them equal.
+#
+# Christmas stays until the 29th, belated from the 26th; the New Year look
+# takes over from the 30th and stays until 7 January (Shailesh, 25 and 26 Dec).
+# Makar Sankranti is on the 14th, as in the central government's list (some
+# almanacs give the 15th, because the sun changes sign after dark on the 14th).
+# Gurpurab is kept calm: its scene does not open by itself, which also keeps
+# scenes from opening on two days running.
 CALENDAR: tuple[Slot, ...] = (
-    Slot((12, 25), 1, 0, 4, CHRISTMAS, (2026,)),
-    Slot((1, 1), 7, 2, 0, NEW_YEAR, (2027,)),
+    Slot(date(2026, 12, 25), 1, 0, 4, CHRISTMAS),
+    Slot(date(2027, 1, 1), 7, 2, 0, NEW_YEAR),
+    Slot(date(2027, 1, 12), 1, 1, 0, YOUTH_DAY_2027),
+    Slot(date(2027, 1, 14), 1, 1, 0, MAKAR_SANKRANTI_2027),
+    Slot(date(2027, 1, 15), 1, 0, 0, GURU_GOBIND_SINGH_2027, opens=False),
+    Slot(date(2027, 1, 23), 1, 1, 0, NETAJI_JAYANTI_2027),
 )
 
 # One file on the server turns every occasion off at once, on the sign-in pages
@@ -108,10 +175,6 @@ def _On(Year: int, *Rows: tuple[str, str]) -> tuple[Planned, ...]:
 COMING: tuple[Planned, ...] = (
     *_On(
         2027,
-        ("Youth Day", "1-12"),
-        ("Makar Sankranti", "1-14"),
-        ("Guru Gobind Singh Jayanti", "1-15"),
-        ("Netaji Jayanti", "1-23"),
         ("Republic Day", "1-26"),
         ("Martyrs' Day", "1-30"),
         ("Lunar New Year", "2-6"),
@@ -159,10 +222,12 @@ COMING: tuple[Planned, ...] = (
         ("Birsa Munda Jayanti", "11-15"),
         ("Constitution Day", "11-26"),
         ("Mathematics Day", "12-22"),
+        ("Christmas", "12-25"),
     ),
     # 2028: the days that fall on the same date every year, or by a plain rule
     *_On(
         2028,
+        ("New Year", "1-1 1-7"),
         ("Youth Day", "1-12"),
         ("Netaji Jayanti", "1-23"),
         ("Republic Day", "1-26"),
@@ -186,6 +251,7 @@ COMING: tuple[Planned, ...] = (
         ("Birsa Munda Jayanti", "11-15"),
         ("Constitution Day", "11-26"),
         ("Mathematics Day", "12-22"),
+        ("Christmas", "12-25"),
     ),
     # and those whose 2028 date is still to be checked against the almanac
     *(

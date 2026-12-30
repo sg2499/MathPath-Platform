@@ -8,9 +8,8 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { AnyoneSawHere, RememberHere, SavesData, SeenHere } from "@/components/occasions/occasionMemory";
-import { OccasionOverlay, PrefetchOccasionScene, PreloadOpening } from "@/components/occasions/OccasionOverlay";
+import { OccasionOverlay, PrefetchOccasionScene, PreloadOpening, type FestivalYear } from "@/components/occasions/OccasionOverlay";
 import { getOccasionToday, markOccasionSeen, type OccasionToday } from "@/lib/api/occasions";
-import type { OccasionKey } from "@/lib/occasions";
 
 export type SignInSceneHandle = {
   /** The person has pressed Login: a strong computer builds the scene while the server answers. */
@@ -27,7 +26,7 @@ const CEILING_MS = 90_000;
 
 const Within = <T,>(Job: Promise<T>, Ms: number, Otherwise: T) => Promise.race([Job.catch(() => Otherwise), new Promise<T>((Resolve) => window.setTimeout(() => Resolve(Otherwise), Ms))]);
 
-const SignInScene = forwardRef<SignInSceneHandle, { Occasion: OccasionKey }>(function SignInScene({ Occasion }, Ref) {
+const SignInScene = forwardRef<SignInSceneHandle, { Occasion: FestivalYear }>(function SignInScene({ Occasion: { key: Occasion, year: Year } }, Ref) {
   const [Built, SetBuilt] = useState(false);
   const [Wish, SetWish] = useState<OccasionToday | null>(null);
   const Finish = useRef<(() => void) | null>(null);
@@ -40,8 +39,8 @@ const SignInScene = forwardRef<SignInSceneHandle, { Occasion: OccasionKey }>(fun
     if (SavesData() || AnyoneSawHere(Occasion)) return;
     let Idle = 0;
     const Timer = window.setTimeout(() => {
-      PreloadOpening(Occasion);
-      void PrefetchOccasionScene(Occasion).then((Here) => {
+      PreloadOpening({ key: Occasion, year: Year });
+      void PrefetchOccasionScene({ key: Occasion, year: Year }).then((Here) => {
         // a strong computer builds it now; on a phone nothing is built until
         // the person is in, so typing stays quick
         if (Here && Strong()) Idle = window.setTimeout(() => SetBuilt(true), 400);
@@ -51,7 +50,7 @@ const SignInScene = forwardRef<SignInSceneHandle, { Occasion: OccasionKey }>(fun
       window.clearTimeout(Timer);
       window.clearTimeout(Idle);
     };
-  }, [Occasion]);
+  }, [Occasion, Year]);
 
   useImperativeHandle(
     Ref,
@@ -78,7 +77,7 @@ const SignInScene = forwardRef<SignInSceneHandle, { Occasion: OccasionKey }>(fun
   );
 
   const OnDone = useCallback(() => Finish.current?.(), []);
-  return Built ? <OccasionOverlay Occasion={Occasion} Wish={Wish} Show={Boolean(Wish)} After="Opening Your Dashboard…" OnDone={OnDone} /> : null;
+  return Built ? <OccasionOverlay Occasion={{ key: Occasion, year: Year }} Wish={Wish} Show={Boolean(Wish)} After="Opening Your Dashboard…" OnDone={OnDone} /> : null;
 });
 
 export default SignInScene;

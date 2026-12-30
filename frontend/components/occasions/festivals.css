@@ -17,6 +17,7 @@
 html.mp-admin .mp-fest-panel:not(:last-child) { padding-bottom: 1.5rem; }
 .mp-fest-monthbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .mp-fest-clear { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (pointer: coarse) { .mp-fest-clear { margin-block: -12px; padding-block: 12px; } }
 .mp-fest-month { margin: 0; font-size: 1rem; font-weight: 800; color: var(--ad-ink, #0b1736); }
 
 .mp-fest-coming { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
@@ -36,6 +37,11 @@ html.mp-admin .mp-fest-panel:not(:last-child) { padding-bottom: 1.5rem; }
 .mp-fest-header-label { position: absolute; z-index: 1; left: 18px; top: 44%; display: inline-flex; margin: 0; font-size: 0.86rem; font-weight: 800; color: #fff; }
 .mp-fest-login img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 0 50%; }
 .mp-fest-login span { position: absolute; right: 18px; bottom: 12px; font-family: "Great Vibes", cursive; font-size: 30px; line-height: 1.2; color: #ffe1a4; white-space: nowrap; word-spacing: 0.12em; text-shadow: 0 1px 3px rgba(4, 9, 30, 0.9), 0 0 16px rgba(4, 9, 30, 0.85); }
+/* the samples are small: the short greeting in the header, and one that always fits on the sign-in page */
+.mp-fest-header .mp-occ-pill .is-long { display: none; }
+.mp-fest-header .mp-occ-pill .is-short { display: inline; }
+.mp-fest-login { container-type: inline-size; }
+.mp-fest-login span { font-size: min(30px, 8cqw); }
 .mp-fest-line { margin: 0; color: var(--ad-ink, #0b1736); font-weight: 600; line-height: 1.5; }
 
 .mp-fest-foot { display: flex; gap: 8px; margin-left: auto; }
