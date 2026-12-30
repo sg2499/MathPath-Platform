@@ -302,7 +302,7 @@ export function build({ renderer, light, small, frameAbove }) {
         float R = length(p), ring = R - uWave; float band = exp(-ring*ring/(2.0 + max(uWave,0.0)*0.30)); c += vec3(1.0,0.60,0.24)*band*step(0.0,uWave)*exp(-max(uWave,0.0)*0.022)*(0.10 + 1.4*smoothstep(0.62,0.95,h));
         gl_FragColor = vec4(mix(c, haze()*0.62, 0.40*(1.0 - exp(-pow(max(d-70.0,0.0)/230.0,1.5)))),1.0); }` }));
   scene.add(water);
-  const look = new THREE.Vector3(), mirror = mirrorOf({ renderer, scene, camera, water, look, light, uPx: U.uPx, sharp: light ? 0.45 : 0.85, clip: true });
+  const look = new THREE.Vector3(), mirror = mirrorOf({ renderer, scene, camera, water, look, light, uPx: U.uPx, sharp: light ? 0.45 : 0.6, clip: true });
 
   // ---------- the camera ----------
   // [t, angle, distance, height, looking at height, sideways look, how far the final framing has set in]
