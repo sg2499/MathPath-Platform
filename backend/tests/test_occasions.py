@@ -293,7 +293,7 @@ def test_the_days_before_only_greet(db, monkeypatch):
     assert db.query(OccasionView).count() == 0
     _on(monkeypatch, date(2027, 1, 1))
     Wish = O.ForUser(db, Student)
-    assert Wish["phase"] == "day" and Wish["seen"] is False and Wish["line"].startswith("2027 is a fresh page")
+    assert Wish["phase"] == "day" and Wish["seen"] is False and Wish["line"].startswith("One bead moved, and a whole new year began")
     assert O.MarkSeen(db, Student, "new-year") and O.ForUser(db, Student)["seen"] is True
     # the week goes on: once each, whichever day they first come
     _on(monkeypatch, date(2027, 1, 7))

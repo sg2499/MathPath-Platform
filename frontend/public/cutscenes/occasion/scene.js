@@ -149,33 +149,47 @@ async function live() {
   const w = world.build({ renderer, light, small, frameAbove });
   renderer.toneMappingExposure = w.exposure;
   await pause();
-  const target = (samples) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(innerWidth * renderer.getPixelRatio())), Math.max(1, Math.round(innerHeight * renderer.getPixelRatio())), { type: THREE.HalfFloatType, samples: Math.min(samples, renderer.capabilities.maxSamples || 4) });
+  const film_ = w.cinema ? (await import(`./cinema.js${V}`)).passes(w) : null;   // soft focus, shafts of light, the grade: only for worlds made with them
+  const target = (samples) => {
+    const W = Math.max(1, Math.round(innerWidth * renderer.getPixelRatio())), H = Math.max(1, Math.round(innerHeight * renderer.getPixelRatio()));
+    return new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: Math.min(samples, renderer.capabilities.maxSamples || 4), ...(film_?.focus ? { depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) } : {}) });
+  };
   const composer = new EffectComposer(renderer, target(0));
   composer.addPass(new RenderPass(w.scene, w.camera));
+  if (film_?.focus) composer.addPass(film_.focus);
+  if (film_?.rays) composer.addPass(film_.rays);
   const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), w.bloom.strength, w.bloom.radius, w.bloom.threshold), sizeBloom = bloom.setSize.bind(bloom); let bloomScale = 1;
   bloom.setSize = (x, y) => sizeBloom(Math.max(2, Math.round(x * bloomScale)), Math.max(2, Math.round(y * bloomScale)));
-  composer.addPass(bloom); composer.addPass(new OutputPass()); const fxaa = new FXAAPass(); composer.addPass(fxaa);
+  composer.addPass(bloom); composer.addPass(new OutputPass()); const fxaa = new FXAAPass(); composer.addPass(fxaa); if (film_) composer.addPass(film_.grade);
   const fit = () => { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); w.resize(innerWidth, innerHeight, renderer.getPixelRatio()); };
-  const draw = (t) => { w.update(t); composer.render(); };
+  const draw = (t) => { w.update(t); film_?.before(); composer.render(); };
   const SHARP = Math.min(2, DPR);
   const STEPS = [
-    { name: "ultra", pr: Math.min(2, Math.max(DPR, 1.5)), msaa: 4, bloom: 0.5 }, { name: "high", pr: SHARP, msaa: 4, bloom: 0.5 }, { name: "sharp", pr: SHARP, msaa: 0, bloom: 0.5 },
+    { name: "ultra", pr: Math.min(2, Math.max(DPR, 1.5), Math.max(DPR, Math.sqrt(8.3e6 / (innerWidth * innerHeight)))), msaa: 4, bloom: 0.5 }, { name: "high", pr: SHARP, msaa: 4, bloom: 0.5 }, { name: "sharp", pr: SHARP, msaa: 0, bloom: 0.5 },
     { name: "mid", pr: Math.min(1.5, DPR), msaa: 0, bloom: 0.5 }, { name: "low", pr: Math.min(1, DPR), msaa: 0, bloom: 0.5 }, { name: "lowest", pr: Math.min(1, DPR) * 0.75, msaa: 0, bloom: 0.35 },
   ].filter((s, i, all) => all.findIndex((o) => o.pr === s.pr && o.msaa === s.msaa && o.bloom === s.bloom) === i);
   const apply = (s) => { renderer.setPixelRatio(s.pr); composer.setPixelRatio(s.pr); bloomScale = s.bloom; fxaa.enabled = !s.msaa; composer.reset(target(s.msaa)); fit(); };
   const gl = renderer.getContext(), px = new Uint8Array(4), settleGpu = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  const BUDGET = 14.5, KEY = `mp_occasion_quality_v1:${SCENE}:${innerWidth}x${innerHeight}@${DPR}`;
-  const time = (s, settle = 2, runs = 5) => {
-    let a = performance.now(); for (let i = 0; i < settle; i++) draw(w.busy + i * 0.01); settleGpu(); const rough = (performance.now() - a) / settle;
+  // a step the graphics card has no room for draws nothing, and nothing is quick: ask the card, not only the clock
+  let lost = false;
+  const sound = () => { if (lost || gl.isContextLost()) throw new Error("context lost"); let ok = true; for (let e = gl.getError(), n = 0; e !== gl.NO_ERROR && n < 8; e = gl.getError(), n++) if (e === gl.OUT_OF_MEMORY || e === gl.INVALID_FRAMEBUFFER_OPERATION) ok = false; return ok; };
+  const BUDGET = 14.5, KEY = `mp_occasion_quality_${film_ ? "v2" : "v1"}:${SCENE}:${innerWidth}x${innerHeight}@${DPR}`;
+  const timeAt = (s, at, settle, runs) => {
+    let a = performance.now(); for (let i = 0; i < settle; i++) draw(at + i * 0.01); settleGpu(); const rough = (performance.now() - a) / settle;
     if (rough > BUDGET * 3) { TRIALS.push(`${s.name} >${rough.toFixed(0)}`); return rough; }
-    a = performance.now(); for (let i = 0; i < runs; i++) draw(w.busy + i * 0.03); settleGpu(); const ms = (performance.now() - a) / runs; TRIALS.push(`${s.name} ${ms.toFixed(1)}`); return ms;
+    a = performance.now(); for (let i = 0; i < runs; i++) draw(at + i * 0.03); settleGpu(); const ms = (performance.now() - a) / runs; TRIALS.push(`${s.name} ${ms.toFixed(1)}`); return ms;
+  };
+  const time = (s, settle = 2, runs = 5) => {
+    sound(); let ms = timeAt(s, w.busy, settle, runs); if (w.busy2 && ms <= BUDGET) ms = Math.max(ms, timeAt(s, w.busy2, 1, 3));   // a close shot can cost more than the wide one
+    if (!sound()) { TRIALS.push(`${s.name} failed`); return Infinity; }
+    return ms;
   };
   const remember = (step, runs) => { try { localStorage.setItem(KEY, JSON.stringify({ step, runs })); } catch (e) { /* storage blocked */ } };
   async function choose() {
     const forced = STEPS.findIndex((s) => s.name === Q.get("quality"));
     if (MANUAL || forced >= 0 || REDUCE) { const i = forced >= 0 ? forced : Math.min(REDUCE && !MANUAL ? 2 : 1, STEPS.length - 1); apply(STEPS[i]); return { name: STEPS[i].name, step: i }; }
     let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { /* storage blocked */ }
-    const from = Number.isInteger(saved?.step) ? clamp(saved.step, 0, STEPS.length - 1) : Math.max(0, STEPS.findIndex((s) => s.name === "sharp"));
+    const from = Number.isInteger(saved?.step) ? clamp(saved.step, 0, STEPS.length - 1) : film_ && !light ? 0 : Math.max(0, STEPS.findIndex((s) => s.name === "sharp"));   // a film world begins at its finest and steps down only if it must
     if (saved && (saved.runs || 0) % 4 !== 0) { apply(STEPS[from]); remember(from, saved.runs + 1); return { name: STEPS[from].name, step: from, saved: true }; }
     apply(STEPS[from]); { const a = performance.now(); let i = 0; while (performance.now() - a < 60 && i < 8) { draw(w.busy + (i++ % 4) * 0.01); settleGpu(); } }
     for (let i = from; i < STEPS.length; i++) {
@@ -188,11 +202,12 @@ async function live() {
       if (ms > BUDGET * 3 && i < STEPS.length - 2) i += 1;
     }
   }
-  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); toFilm(); });
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; toFilm(); });
   apply(STEPS[Math.min(2, STEPS.length - 1)]);
   w.update(END); try { await renderer.compileAsync(w.scene, w.camera); } catch (e) { renderer.compile(w.scene, w.camera); }
   for (const t of [END, w.busy]) { draw(t); settleGpu(); await pause(); }          // every texture and shape goes up to the GPU now, not mid-scene
   const chosen = await choose();
+  draw(w.busy); settleGpu(); if (!sound()) { try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } throw new Error("gl failed"); }   // the film, then
   return {
     kind: "live", chosen, draw, fit, show: () => { canvas.style.visibility = ""; },
     lighter: () => { if (chosen.step !== undefined && chosen.step < STEPS.length - 1) remember(chosen.step + 1, 0); },
@@ -240,7 +255,7 @@ window.addEventListener("keydown", (e) => {
   else if ((e.key === "Enter" || e.key === " ") && !(document.activeElement && document.activeElement.tagName === "BUTTON")) { e.preventDefault(); if (now < END) skip(); else finish(); }
 });
 const layout = () => { document.body.classList.toggle("tall", tall()); fitTitle(); };
-document.body.classList.toggle("bright", !!world.LOOK.ink);
+document.body.classList.toggle("bright", !!world.LOOK.ink); document.body.classList.toggle("film", !!world.LOOK.film);
 window.addEventListener("resize", () => { layout(); if (!picture) return; picture.fit(); if (still || !started) picture.draw(now); });
 
 const embedded = window.parent !== window;

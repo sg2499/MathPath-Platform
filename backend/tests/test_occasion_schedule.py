@@ -124,7 +124,7 @@ def test_the_wishes(db, monkeypatch):
     _save(db, endsAt=datetime(2027, 1, 9, 23, 59), wishes={"day": {"STUDENT": "  Shine   in 2027! ", "TEACHER": ""}, "after": {}})
     _on(monkeypatch, date(2027, 1, 3))
     assert O.ForUser(db, _user(db, "student"))["line"] == "Shine in 2027!"
-    assert O.ForUser(db, _user(db, "teacher"))["line"].startswith("Thank you for every child")  # left empty: as planned
+    assert O.ForUser(db, _user(db, "teacher"))["line"].startswith("Behind every child")  # left empty: as planned
     _on(monkeypatch, date(2027, 1, 9))  # New Year has no belated words of its own: the same wish goes on
     After = O.ForUser(db, _user(db, "student"))
     assert (After["phase"], After["belated"], After["line"]) == ("belated", False, "Shine in 2027!")
@@ -208,7 +208,7 @@ def test_the_admin_api(db, monkeypatch):
         app.dependency_overrides[get_current_user] = lambda: _user(db, "admin")
         Body = Client.patch("/api/admin/occasions/new-year/2027", json={"endsAt": "2027-01-08T21:15", "wishes": {"day": {"ADMIN": "Onward."}}}, headers=Head).json()
         New = next(Each for Each in Body["festivals"] if Each["key"] == "new-year")
-        assert New["endsAt"] == "2027-01-08T21:15" and New["wishes"]["day"]["ADMIN"] == "Onward." and New["wishes"]["day"]["STUDENT"].startswith("2027 is a fresh page")
+        assert New["endsAt"] == "2027-01-08T21:15" and New["wishes"]["day"]["ADMIN"] == "Onward." and New["wishes"]["day"]["STUDENT"].startswith("One bead moved, and a whole new year began")
         assert New["wishes"]["after"] == {"STUDENT": "", "TEACHER": "", "ADMIN": ""} and Body["you"] == "Admin"
         Clash = Client.patch("/api/admin/occasions/new-year/2027", json={"startsAt": "2026-12-28T00:00"}, headers=Head)
         assert Clash.status_code == 409 and "Christmas is on" in Clash.text
