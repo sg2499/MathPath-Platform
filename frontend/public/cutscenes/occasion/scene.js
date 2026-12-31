@@ -61,7 +61,7 @@ function frameAbove(camera, W, H, sy, fin, top, foot, highest) {
 // the title stays on one line at every width
 function fitTitle() {
   const el = $("title"); el.style.fontSize = "";
-  const room = document.body.classList.contains("tall") ? innerWidth - 28 : innerWidth * 0.47;
+  const room = document.body.classList.contains("tall") ? innerWidth - 28 : innerWidth * (innerWidth / innerHeight < 1.3 ? 0.42 : 0.47);   // nearly square: the subject stands closer
   const w = el.firstChild.offsetWidth; if (w > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / w)}px`;
   // (above= in the address: for filming, when there is no wish to measure)
   above = document.body.classList.contains("tall") ? Number(Q.get("above")) || ($("card").offsetTop + $("eyebrow").offsetTop) / innerHeight : 1;

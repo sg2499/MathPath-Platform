@@ -77,7 +77,7 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
   "youth-day": {
     key: "youth-day",
     Title: "Happy Youth Day",
-    SceneVersion: "20261231b",
+    SceneVersion: "20261231c",
     Day: () => ({ long: "Happy Youth Day", short: "Youth Day" }),
     Soon: ({ toGo }) => (toGo <= 1 ? { long: "Youth Day Is Tomorrow", short: "Youth Day Eve" } : { long: `${toGo} Days To Youth Day`, short: `${toGo} Days To Go` }),
     Stage: EveOrDay,
@@ -87,7 +87,7 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
   "makar-sankranti": {
     key: "makar-sankranti",
     Title: "Happy Makar Sankranti",
-    SceneVersion: "20261231b",
+    SceneVersion: "20261231c",
     Day: () => ({ long: "Happy Makar Sankranti", short: "Happy Sankranti" }),
     // the night before it is Lohri, and its bonfire. Lohri keeps its own date if an admin moves Sankranti.
     Soon: ({ toGo, day }) => ((day ? day.endsWith("-01-13") : toGo <= 1) ? { long: "Happy Lohri", short: "Happy Lohri" } : toGo <= 1 ? { long: "Sankranti Is Tomorrow", short: "Sankranti Eve" } : { long: `${toGo} Days To Makar Sankranti`, short: `${toGo} Days To Go` }),
@@ -100,7 +100,7 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
     key: "guru-gobind-singh",
     Title: "Happy Gurpurab",
     Quiet: true,
-    SceneVersion: "20261231b",
+    SceneVersion: "20261231c",
     // the day's full name wherever there is room for it
     Day: () => ({ long: "Guru Gobind Singh Jayanti", short: "Happy Gurpurab" }),
     Soon: ({ toGo }) => (toGo <= 1 ? { long: "Gurpurab Is Tomorrow", short: "Gurpurab Eve" } : { long: `${toGo} Days To Gurpurab`, short: `${toGo} Days To Go` }),
@@ -110,7 +110,7 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
   "netaji-jayanti": {
     key: "netaji-jayanti",
     Title: "Netaji Jayanti",
-    SceneVersion: "20261231b",
+    SceneVersion: "20261231c",
     Soon: ({ toGo }) => (toGo <= 1 ? { long: "Netaji Jayanti Is Tomorrow", short: "Netaji Jayanti Eve" } : { long: `${toGo} Days To Netaji Jayanti`, short: `${toGo} Days To Go` }),
     Stage: EveOrDay,
     RoomyHeader: true,
