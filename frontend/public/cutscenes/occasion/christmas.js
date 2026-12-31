@@ -8,8 +8,7 @@
 // is a function of the time t, so any moment can be drawn on its own.
 import * as THREE from "three";
 
-export const T = { spark: 0.35, climb: 2.3, top: 6.2, wave: 6.35, back: 6.7, title: 8.1, line: 8.8, actions: 9.6 };
-export const LOOK = { a: "#fffdf3", b: "#ffd98a", c: "#d99a35", glow: "#ffcf7a" };
+export const { T, LOOK } = (await import(new URL(`./looks.js${new URL(import.meta.url).search}`, import.meta.url).href)).SCENES["christmas"];   // the moments and the colours
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, k) => a + (b - a) * k;

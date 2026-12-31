@@ -9,8 +9,7 @@ import * as THREE from "three";
 const { TAU, clamp, mix, smooth, hash, GLSL, swarm, rig, mirrorOf, cloudsOf, CLOUD_UV, crease, turned, flames, careful } = await import(new URL(`./kit.js${new URL(import.meta.url).search}`, import.meta.url).href);
 
 const BAR = 10 / 3, CUT = BAR, SUN = 2 * BAR;
-export const T = { first: BAR / 4, arcade: CUT, sun: SUN, title: SUN + BAR / 2, line: SUN + BAR / 2 + 0.9, actions: SUN + BAR };
-export const LOOK = { a: "#fffdf0", b: "#ffdf85", c: "#f7a63c", glow: "#ffc864", veil: "5, 13, 44", veil2: "4, 10, 36", shade: "40%", film: true, fv: "3, 8, 30", fk: "0.94", fh: "50%", fy: "47%" };
+export const { T, LOOK } = (await import(new URL(`./looks.js${new URL(import.meta.url).search}`, import.meta.url).href)).SCENES["guru-gobind-singh-2027"];   // the moments and the colours
 
 export function build({ renderer, light: lean, frameAbove }) {
   const light = careful(renderer, lean);

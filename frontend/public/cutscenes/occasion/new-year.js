@@ -18,8 +18,7 @@ const { swarm, mirrorOf } = await import(new URL(`./kit.js${new URL(import.meta.
 // the abacus; close on the one bead, three drum beats, and it clicks up on the fourth; then on the
 // next downbeat the wide shot, with the lights running through the city and the first burst.
 const BEAT = 60 / 88, BAR = 4 * BEAT, CUT = BAR, NEW = 2 * BAR;
-export const T = { click: NEW - BEAT, wave: NEW, title: NEW + BAR, line: NEW + BAR + 0.75, actions: NEW + 1.5 * BAR };
-export const LOOK = { a: "#fffdf3", b: "#ffd772", c: "#ff9a4a", glow: "#ffb65c", shade: "39%", film: true };
+export const { T, LOOK } = (await import(new URL(`./looks.js${new URL(import.meta.url).search}`, import.meta.url).href)).SCENES["new-year"];   // the moments and the colours
 
 // the year that is beginning, in India: from October on it is the next one
 const NEW_YEAR = (() => {

@@ -201,14 +201,22 @@ def test_the_sign_in_page_keeps_the_same_calendar():
 
 def test_every_look_has_its_files():
     """The pictures, the scene, its music and its film, for each festival and year."""
+    import re
     from pathlib import Path
 
     Public = Path(__file__).resolve().parents[2] / "frontend" / "public"
+    Looks = (Public / "cutscenes" / "occasion" / "looks.js").read_text(encoding="utf-8")
     for Each in C.CALENDAR:
         Look = Each.item.key if Each.item.key in ("christmas", "new-year") else f"{Each.item.key}-{Each.year}"
         Scene = Public / "cutscenes" / "occasion"
         for File in (Scene / f"{Look}.js", Scene / "audio" / f"{Look}.mp3", Scene / "film" / f"{Look}-wide.mp4", Scene / "film" / f"{Look}-tall.mp4", *(Public / "occasions" / Look / f"opening-{Size}.webp" for Size in ("wide", "tall"))):
             assert File.stat().st_size > 5000, File
+        # what the engine is told of the look, and the extra films it says there are
+        Entry = re.search(rf'"{Look}": \(\(\) => \{{(.*?)\n  \}}\)\(\)', Looks, re.S)
+        assert Entry, Look
+        for Flag, Suffix in (("fine", "-60"), ("easy", "-easy")):
+            Films = [Scene / "film" / f"{Look}-{Shape}{Suffix}.mp4" for Shape in ("wide", "tall")]
+            assert [File.exists() for File in Films] == [f"{Flag}: true" in Entry[1]] * 2, Films
 
 
 @pytest.fixture()
