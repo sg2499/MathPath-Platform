@@ -11,8 +11,7 @@ import * as THREE from "three";
 const { TAU, clamp, mix, smooth, hash, GLSL, points, softDot, rig, cloudsOf, CLOUD_UV, crease, turned, flames, careful } = await import(new URL(`./kit.js${new URL(import.meta.url).search}`, import.meta.url).href);
 
 const BEAT = 60 / 108, BAR = 4 * BEAT, CUT = BAR, SUN = 3 * BAR;
-export const T = { lit: BEAT, march: CUT, sun: SUN, title: SUN + BEAT, line: SUN + BEAT + 0.9, actions: SUN + BAR };
-export const LOOK = { a: "#fffaf0", b: "#ffd08a", c: "#ff9648", glow: "#ffb45e", veil: "8, 16, 52", veil2: "7, 14, 44", shade: "40%", film: true, fv: "6, 14, 48", fk: "0.92", fh: "50%", fy: "47%" };
+export const { T, LOOK } = (await import(new URL(`./looks.js${new URL(import.meta.url).search}`, import.meta.url).href)).SCENES["netaji-jayanti-2027"];   // the moments and the colours
 
 export function build({ renderer, light: lean, frameAbove }) {
   const light = careful(renderer, lean);

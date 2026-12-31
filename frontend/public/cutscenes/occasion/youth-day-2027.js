@@ -9,8 +9,7 @@ import * as THREE from "three";
 const { TAU, clamp, mix, smooth, hash, GLSL, softDot, canvasTexture, points, swarm, FLAP, rig, mirrorOf, careful } = await import(new URL(`./kit.js${new URL(import.meta.url).search}`, import.meta.url).href);
 
 const BAR = 10 / 3, CUT = BAR, SUN = 2 * BAR;
-export const T = { break: SUN, title: SUN + BAR / 2, line: SUN + BAR / 2 + 0.9, actions: SUN + BAR };
-export const LOOK = { a: "#fffaf0", b: "#ffd48a", c: "#ff8f5a", glow: "#ffb070", veil: "46, 16, 44", shade: "36%", film: true, fv: "34, 12, 42", fk: "0.88", fh: "52%", fy: "47%" };
+export const { T, LOOK } = (await import(new URL(`./looks.js${new URL(import.meta.url).search}`, import.meta.url).href)).SCENES["youth-day-2027"];   // the moments and the colours
 
 export function build({ renderer, light: lean, frameAbove }) {
   const light = careful(renderer, lean);

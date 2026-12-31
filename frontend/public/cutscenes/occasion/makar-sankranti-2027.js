@@ -9,8 +9,7 @@ import * as THREE from "three";
 const { TAU, clamp, mix, smooth, hash, GLSL, swarm, rig, ribbonShape, RIBBON, cloudsOf, CLOUD_UV, careful } = await import(new URL(`./kit.js${new URL(import.meta.url).search}`, import.meta.url).href);
 
 const BEAT = 60 / 96, BAR = 4 * BEAT, CUT = BAR, POP = BAR + 2 * BEAT, DAY = 2 * BAR;
-export const T = { fire: 0, spark: CUT, pop: POP, day: DAY, title: DAY + BAR, line: DAY + BAR + 0.75, actions: DAY + 1.5 * BAR };
-export const LOOK = { a: "#fffdf2", b: "#ffdc6a", c: "#ff8a3a", glow: "#ffb45c", veil: "6, 38, 112", veil2: "5, 30, 92", shade: "42%", film: true, fv: "6, 40, 116", fk: "0.94", fh: "47%", fy: "45%" };
+export const { T, LOOK } = (await import(new URL(`./looks.js${new URL(import.meta.url).search}`, import.meta.url).href)).SCENES["makar-sankranti-2027"];   // the moments and the colours
 
 export function build({ renderer, light: lean, frameAbove }) {
   const light = careful(renderer, lean);

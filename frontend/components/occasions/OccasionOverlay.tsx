@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { OCCASIONS, OccasionArt, OccasionLookName, type OccasionNow } from "@/lib/occasions";
 import "./occasions.css";
 
-const LOAD_TIMEOUT_MS = 16000;
+const LOAD_TIMEOUT_MS = 10000;
 const FADE_MS = 450;
 
 export type OccasionWish = { title: string; firstName: string; line: string; belated?: boolean };
@@ -18,38 +18,15 @@ export type OccasionWish = { title: string; firstName: string; line: string; bel
 /** Which festival, and of which year. */
 export type FestivalYear = Pick<OccasionNow, "key" | "year">;
 
-/** Everything the scene loads, fetched while the dashboard is still in use. */
-function SceneFiles(Festival: FestivalYear) {
-  const V = OCCASIONS[Festival.key].SceneVersion;
+const Warmed = new Set<string>();
+/** The small files of a scene (all but the film, which plays while it arrives), fetched while the page is quiet. */
+export function WarmOccasionScene(Festival: FestivalYear) {
   const Name = OccasionLookName(Festival);
-  const Vendor = "/cutscenes/rank/vendor/";
-  return [
-    `/cutscenes/occasion.html?scene=${Name}&v=${V}`,
-    `/cutscenes/occasion/scene.js?v=${V}`,
-    `/cutscenes/occasion/${Name}.js?v=${V}`,
-    ...(OCCASIONS[Festival.key].Vista ? [`/cutscenes/occasion/kit.js?v=${V}`] : []),
-    `/cutscenes/occasion/audio/${Name}.mp3?v=${V}`,
-    "/cutscenes/occasion/fonts/great-vibes.woff2",
-    "/cutscenes/occasion/fonts/gabarito.woff2",
-    ...["three.module.min.js", "three.core.min.js", "postprocessing/EffectComposer.js", "postprocessing/RenderPass.js", "postprocessing/UnrealBloomPass.js", "postprocessing/OutputPass.js", "postprocessing/FXAAPass.js", "postprocessing/Pass.js", "postprocessing/ShaderPass.js", "postprocessing/MaskPass.js", "shaders/CopyShader.js", "shaders/LuminosityHighPassShader.js", "shaders/OutputShader.js", "shaders/FXAAShader.js"].map((File) => Vendor + File),
-  ];
-}
-
-const Fetched = new Map<string, Promise<boolean>>();
-/** True once the files are in the browser's cache; false if they could not be fetched. */
-export function PrefetchOccasionScene(Festival: FestivalYear): Promise<boolean> {
-  const Key = OccasionLookName(Festival);
-  let Job = Fetched.get(Key);
-  if (!Job) {
-    Job = Promise.all(SceneFiles(Festival).map((Url) => fetch(Url).then((Response) => (Response.ok ? Response.arrayBuffer() : Promise.reject(new Error(Url))))))
-      .then(() => true)
-      .catch(() => {
-        Fetched.delete(Key);
-        return false;
-      });
-    Fetched.set(Key, Job);
-  }
-  return Job;
+  if (Warmed.has(Name)) return;
+  Warmed.add(Name);
+  const V = OCCASIONS[Festival.key].SceneVersion;
+  PreloadOpening(Festival);
+  for (const File of [`occasion.html?scene=${Name}&v=${V}`, `occasion/scene.js?v=${V}`, `occasion/looks.js?v=${V}`, `occasion/audio/${Name}.mp3?v=${V}`, "occasion/fonts/great-vibes.woff2", "occasion/fonts/gabarito.woff2"]) fetch(`/cutscenes/${File}`).then((Response) => Response.arrayBuffer()).catch(() => undefined);
 }
 
 /** Its opening picture, shown the moment the scene is wanted. */

@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getOccasionToday, markOccasionSeen, OCCASION_KEY, type OccasionToday } from "@/lib/api/occasions";
 import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionLookName, OccasionMarks, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
-import { OccasionOverlay } from "./OccasionOverlay";
+import { OccasionOverlay, WarmOccasionScene } from "./OccasionOverlay";
 import { JustPlayed, RememberHere, SavesData, SeenHere } from "./occasionMemory";
 import "./occasions.css";
 import "./festivals-2027.css";
@@ -94,6 +94,15 @@ export function useDashboardOccasion({ Ready, Wait = false, Hold: HoldHere = fal
   useEffect(() => {
     if (JustPlayed()) SetGlow(true);
   }, []);
+
+  // the greeting's button starts it at once: what it needs is already here
+  const Year = Item?.year;
+  const CanPlay = Boolean(Key && Year && Item?.phase !== "soon" && Item?.scene !== false);
+  useEffect(() => {
+    if (!CanPlay || !Key || !Year || SavesData()) return;
+    const Timer = window.setTimeout(() => WarmOccasionScene({ key: Key, year: Year }), 2500);
+    return () => window.clearTimeout(Timer);
+  }, [CanPlay, Key, Year]);
 
   const Close = useCallback(() => {
     SetOpen(false);

@@ -19,7 +19,7 @@ import { apiErrorDetail, apiErrorMessage } from "@/lib/api";
 import { FESTIVALS_KEY, OCCASION_KEY, getFestivals, resetFestival, saveFestival, switchFestivals, type Festival, type FestivalChange, type FestivalChangeKind, type FestivalDates, type FestivalHistory, type FestivalList, type FestivalStatus, type PlannedFestival, type WishAudience } from "@/lib/api/occasions";
 import { IsOccasionKey, OCCASIONS, OccasionArt, OccasionMarks, OccasionWords, type OccasionKey, type OccasionNow } from "@/lib/occasions";
 import { OccasionPill, OccasionTrim } from "./DashboardOccasion";
-import { OccasionOverlay } from "./OccasionOverlay";
+import { OccasionOverlay, WarmOccasionScene } from "./OccasionOverlay";
 import "./festivals.css";
 
 const AUDIENCES: [WishAudience, string][] = [
@@ -106,6 +106,9 @@ function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: s
   const [Day, SetDay] = useState("day");
   const [Who, SetWho] = useState<WishAudience>("STUDENT");
   const [Playing, SetPlaying] = useState(false);
+  useEffect(() => {
+    if (IsOccasionKey(item.key)) WarmOccasionScene({ key: item.key, year: item.year });
+  }, [item.key, item.year]);
   if (!IsOccasionKey(item.key)) return null;
   const Key: OccasionKey = item.key;
   const Days = PreviewDays(dates);

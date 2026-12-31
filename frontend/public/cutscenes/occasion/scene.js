@@ -1,13 +1,15 @@
 // The engine behind every festival and special-day scene (2026-12-25).
-// A world (./<scene>.js) gives a three.js scene that is a pure function of the
-// time t; this file gives it the clock, the measured quality, the glow, the
-// music, the wish and the buttons. Grown out of rank/scene.js, whose rules it
-// keeps: decide the quality before anything moves, never skip part of the
-// scene, and never leave a slow device with a stutter -- it plays the filmed
-// version of the same scene instead, behind the same live wish.
+// Everyone is shown the filmed scene, with the live wish, music and buttons on
+// top (Shailesh, 31 Dec 2026: "all the cut scenes must play instantly and
+// should never lag or be buggy"). Until then a device built the 3D scene and
+// measured itself first, and a computer with ordinary graphics waited 6 to 16
+// seconds to be told it was too slow. A film starts at once and runs the same
+// on every device.
+// A world (./<scene>.js) is the studio the film is made in: a three.js scene
+// that is a pure function of the time t. It is built only by the tools below.
 //
 // ?scene=christmas  ?v=<version>
-// tools: ?clock=manual (window.__occasion.seek(t)), ?quality=film|<step>, ?debug=1
+// tools: ?clock=manual (window.__occasion.seek(t)), ?quality=<step> (live 3D), ?debug=1
 const V = new URL(import.meta.url).search;
 const Q = new URLSearchParams(location.search);
 const SCENE = (Q.get("scene") || "").replace(/[^a-z0-9-]/g, "") || "christmas";
@@ -22,9 +24,8 @@ const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
 const post = (type, more) => { try { parent.postMessage({ type, ...more }, location.origin); } catch (e) { /* standalone */ } };
 const MUSIC = MANUAL ? null : fetch(new URL(`./audio/${SCENE}.mp3${V}`, import.meta.url)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
 
-const world = await import(`./${SCENE}.js${V}`);
-const T = world.T, END = T.actions + 0.7;
-for (const k of ["a", "b", "c", "glow", "shade", "veil", "veil2", "ink", "ink2", "fv", "fk", "fh", "fy"]) if (world.LOOK[k]) document.documentElement.style.setProperty(`--${k}`, world.LOOK[k]);
+const { T, LOOK, fine = false, easy = false } = (await import(`./looks.js${V}`)).SCENES[SCENE], END = T.actions + 0.7;
+for (const k of ["a", "b", "c", "glow", "shade", "veil", "veil2", "ink", "ink2", "fv", "fk", "fh", "fy"]) if (LOOK[k]) document.documentElement.style.setProperty(`--${k}`, LOOK[k]);
 
 // ---------------------------------------------------------------------------
 // the wish
@@ -86,7 +87,7 @@ const Sound = (() => {
   try { wanted = localStorage.getItem(KEY) !== "off"; } catch (e) { /* storage blocked */ }
   const AC = window.AudioContext || window.webkitAudioContext;
   const ctx = !MANUAL && AC ? new AC({ latencyHint: "interactive" }) : null;
-  let buffer = null, src = null, startedAt = 0, offsetAt = 0, playing = false, clock = null, lastFollow = 0;
+  let buffer = null, src = null, startedAt = 0, offsetAt = 0, playing = false, held = false, clock = null, lastFollow = 0;
   const LEVEL = 0.8, gain = ctx ? ctx.createGain() : null;
   if (gain) { gain.gain.value = LEVEL; gain.connect(ctx.destination); }
   const btn = $("sound");
@@ -123,24 +124,20 @@ const Sound = (() => {
     ready,
     begin(now) { clock = now; if (ctx && wanted) { ctx.resume().catch(() => {}); if (ctx.state === "running") play(now()); } paint(); },
     seek(t) { if (playing) play(t); },
+    hold() { if (playing) { stop(); held = true; } },                       // the film waits for the network: the music waits with it
+    resume(t) { if (held) { held = false; if (ctx.state === "running") play(t); } },
     follow(t) { const a = at(), n = performance.now(); if (a !== null && Math.abs(a - t) > 0.18 && t < buffer.duration - 0.2 && n - lastFollow > 2000) { lastFollow = n; play(t); } },
     fadeOut() { if (ctx && playing) { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.09); setTimeout(stop, 600); } },
   };
 })();
 
 // ---------------------------------------------------------------------------
-// the picture: live 3D where the device can, the filmed scene where it cannot
+// the studio: the live 3D scene, for the tools that film it
 // ---------------------------------------------------------------------------
 const tall = () => innerWidth / innerHeight < 0.95;
-const TRIALS = [];
-let quality = { name: "-" };
 
-let built = null;                     // the graphics context, to be let go if the film takes over
-async function live() {
-  const DPR = window.devicePixelRatio || 1, KEY = `mp_occasion_quality_v3:${SCENE}${/-\d{4}$/.test(SCENE) ? `.${V}` : ""}:${innerWidth}x${innerHeight}@${DPR}`;
-  const remember = (step, runs) => { try { localStorage.setItem(KEY, JSON.stringify({ step, runs })); } catch (e) { /* storage blocked */ } };
-  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } })();
-  if (!MANUAL && !Q.get("quality") && saved?.step === "film" && saved.runs < 4) { remember("film", saved.runs + 1); throw new Error("film last time"); }
+async function studio() {
+  const world = await import(`./${SCENE}.js${V}`), DPR = window.devicePixelRatio || 1;
   const base = "../rank/vendor/postprocessing/";
   const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { FXAAPass }] = await Promise.all([
     import("three"), import(`${base}EffectComposer.js`), import(`${base}RenderPass.js`), import(`${base}UnrealBloomPass.js`), import(`${base}OutputPass.js`), import(`${base}FXAAPass.js`)]);
@@ -149,7 +146,7 @@ async function live() {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: MANUAL });
   if (!renderer.capabilities.isWebGL2) throw new Error("no webgl2");
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  built = renderer; const canvas = renderer.domElement; canvas.setAttribute("aria-hidden", "true"); canvas.style.visibility = "hidden"; document.body.prepend(canvas);
+  const canvas = renderer.domElement; canvas.setAttribute("aria-hidden", "true"); document.body.prepend(canvas);
   await pause();
   const w = world.build({ renderer, light, small, frameAbove });
   renderer.toneMappingExposure = w.exposure;
@@ -175,55 +172,16 @@ async function live() {
   ].filter((s) => !film_ || s.pr >= Math.min(DPR, 1.5) - 0.01)   // a film scene is never drawn below the screen's own sharpness: slower than that, the full HD film is the clearer picture
     .filter((s, i, all) => all.findIndex((o) => o.pr === s.pr && o.msaa === s.msaa && o.bloom === s.bloom) === i);
   const apply = (s) => { renderer.setPixelRatio(s.pr); composer.setPixelRatio(s.pr); bloomScale = s.bloom; fxaa.enabled = !s.msaa; composer.reset(target(s.msaa)); fit(); };
-  const gl = renderer.getContext(), px = new Uint8Array(4), settleGpu = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  // a step the graphics card has no room for draws nothing, and nothing is quick: ask the card, not only the clock
-  let lost = false;
-  const sound = () => { if (lost || gl.isContextLost()) throw new Error("context lost"); let ok = true; for (let e = gl.getError(), n = 0; e !== gl.NO_ERROR && n < 8; e = gl.getError(), n++) if (e === gl.OUT_OF_MEMORY || e === gl.INVALID_FRAMEBUFFER_OPERATION) ok = false; return ok; };
-  const BUDGET = 14.5, LAST = film_ ? 24 : 40;
-  // the first frames after a change of step pay for new surfaces and are not the scene's own speed: they are drawn and thrown away
-  const timeAt = (s, at, runs) => {
-    let best = Infinity; for (let i = 0; i < 3; i++) { const b = performance.now(); draw(at + i * 0.01); settleGpu(); best = Math.min(best, performance.now() - b); if (i && best > 120) break; }
-    if (best > 120) return best;                    // no graphics power at all: no need to look further
-    const a = performance.now(); let n = 0; do { draw(at + n * 0.03); settleGpu(); n++; } while (n < runs && performance.now() - a < 260); return (performance.now() - a) / n;
-  };
-  const time = (s, runs = 5) => {
-    sound(); let ms = timeAt(s, w.busy, runs); if (w.busy2 && ms <= LAST) ms = Math.max(ms, timeAt(s, w.busy2, 4));   // a close shot can cost more than the wide one
-    if (!sound()) { TRIALS.push(`${s.name} failed`); return Infinity; }
-    TRIALS.push(`${s.name} ${ms.toFixed(1)}`); return ms;
-  };
-  async function choose() {
-    const forced = STEPS.findIndex((s) => s.name === Q.get("quality"));
-    if (MANUAL || forced >= 0 || REDUCE) { const i = forced >= 0 ? forced : Math.min(REDUCE && !MANUAL ? 2 : 1, STEPS.length - 1); apply(STEPS[i]); return { name: STEPS[i].name, step: i }; }
-    const from = Number.isInteger(saved?.step) ? clamp(saved.step, 0, STEPS.length - 1) : Math.max(0, STEPS.findIndex((s) => s.name === (film_ && !light ? "high" : "sharp")));
-    if (saved && saved.step !== "film" && (saved.runs || 0) % 4 !== 0) { apply(STEPS[from]); remember(from, saved.runs + 1); return { name: STEPS[from].name, step: from, saved: true }; }
-    apply(STEPS[from]); { const a = performance.now(); let i = 0; while (performance.now() - a < 60 && i < 8) { draw(w.busy + (i++ % 4) * 0.01); settleGpu(); } }
-    for (let i = from; i < STEPS.length; i++) {
-      if (i !== from) apply(STEPS[i]); await pause(); const ms = time(STEPS[i]);
-      if (ms <= BUDGET) {
-        if (i === from && i > 0 && ms < BUDGET * 0.5) { apply(STEPS[i - 1]); await pause(); if (time(STEPS[i - 1]) <= BUDGET) { remember(i - 1, 1); return { name: STEPS[i - 1].name, step: i - 1, ms }; } apply(STEPS[i]); }
-        remember(i, 1); return { name: STEPS[i].name, step: i, ms };
-      }
-      const slow = () => { if (film_) remember("film", 0); throw new Error("too slow"); };
-      if (ms > 120 && ms < Infinity && (film_ || STEPS[i].pr <= 1)) slow();
-      if (i === STEPS.length - 1) { if (ms > LAST) slow(); remember(i, 1); return { name: STEPS[i].name, step: i, ms }; }
-    }
-  }
-  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; toFilm(); });
-  apply(STEPS[Math.min(2, STEPS.length - 1)]);
-  w.update(END); try { await renderer.compileAsync(w.scene, w.camera); } catch (e) { renderer.compile(w.scene, w.camera); }
-  for (const t of [END, w.busy]) { draw(t); settleGpu(); await pause(); }          // every texture and shape goes up to the GPU now, not mid-scene
-  const chosen = await choose();
-  draw(w.busy); settleGpu(); if (!sound()) { try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } throw new Error("gl failed"); }   // the film, then
-  return {
-    kind: "live", chosen, slowAt: film_ && chosen.step === STEPS.length - 1 ? 0.04 : 0.027,   // what the test accepted is not slow
-    draw, fit, show: () => { canvas.style.visibility = ""; },
-    lighter: () => { if (chosen.step === undefined) return; if (chosen.step < STEPS.length - 1) remember(chosen.step + 1, 0); else if (film_) remember("film", 0); },
-    dispose: () => { canvas.remove(); try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* gone already */ } }, w, STEPS, apply,
-  };
+  const step = Math.max(0, STEPS.findIndex((s) => s.name === (Q.get("quality") || "high")));
+  apply(STEPS[step]); w.update(END);
+  try { await renderer.compileAsync(w.scene, w.camera); } catch (e) { renderer.compile(w.scene, w.camera); }
+  return { kind: "live", name: STEPS[step].name, draw, fit, w, STEPS, apply };
 }
 
-// the same scene, filmed: for a device without the graphics power. The tall film is taken with the
-// wish at 53% of the screen (above=0.53); for a longer one it slides up as the wish appears.
+// ---------------------------------------------------------------------------
+// the film. The tall one is taken with the wish at 53% of the screen
+// (above=0.53); for a longer one it slides up as the wish appears.
+// ---------------------------------------------------------------------------
 const FILM_FOOT = 0.516;
 function filmRoom(el, t) {
   const H = innerHeight, tallness = Math.max(H, innerWidth * 16 / 9);
@@ -231,20 +189,65 @@ function filmRoom(el, t) {
   el.style.transform = over > 0 && k > 0 ? `translateY(${(-over * k * k * (3 - 2 * k)).toFixed(1)}px)` : "";
   el.style.maskImage = el.style.webkitMaskImage = over > 0 && k > 0 ? "linear-gradient(#000 80%, transparent 99%)" : ""; // no edge where it has moved up
 }
-async function film() {
-  const el = document.createElement("video"); el.className = "film"; el.muted = true; el.defaultMuted = true; el.playsInline = true; el.setAttribute("playsinline", ""); el.preload = "auto"; el.setAttribute("aria-hidden", "true");
-  el.src = new URL(`./film/${SCENE}-${tall() ? "tall" : "wide"}.mp4${V}`, import.meta.url).href; el.style.visibility = "hidden"; document.body.prepend(el);
-  await new Promise((ok, no) => { el.oncanplay = ok; el.onerror = () => no(new Error("film")); setTimeout(() => no(new Error("film slow")), 9000); el.load(); });
-  const last = () => Math.max(0, (el.duration || END) - 0.05);
-  return {
-    kind: "film", slowAt: 0.027, chosen: { name: "film" }, fit: () => {}, show: () => { el.style.visibility = ""; }, lighter: () => {}, dispose: () => el.remove(), clock: () => el.currentTime, el,
-    draw: (t) => { filmRoom(el, t); if (el.paused && Math.abs(el.currentTime - Math.min(t, last())) > 0.12) el.currentTime = Math.min(t, last()); }, play: () => el.play().catch(() => { el.currentTime = last(); }), jump: (t) => { el.currentTime = Math.min(t, last()); },
-  };
+// "fine": also at 60 pictures a second in the newer format, for a device that
+// says it plays that with ease; everyone else gets the format everything plays.
+// "easy": also small, for a line too slow to bring the full film in time.
+const IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+async function best(FILM) {
+  if (!fine || !navigator.mediaCapabilities?.decodingInfo) return `${FILM}.mp4`;
+  const video = { contentType: 'video/mp4; codecs="av01.0.09M.08"', width: tall() ? 810 : 1920, height: tall() ? 1440 : 1080, bitrate: 3e6, framerate: 60 };
+  const can = await Promise.race([navigator.mediaCapabilities.decodingInfo({ type: "file", video }).catch(() => null), new Promise((r) => setTimeout(r, 250))]);
+  return can?.supported && can.smooth && can.powerEfficient ? `${FILM}-60.mp4` : `${FILM}.mp4`;
 }
-let swapping = false;
-async function toFilm() {
-  if (swapping || !picture || picture.kind === "film") return; swapping = true;
-  try { const f = await film(); picture.dispose(); picture = f; f.jump(now); f.show(); f.play(); } catch (e) { post("mathpath-occasion-error", { message: "picture lost" }); }
+function reel(src) {
+  const el = document.createElement("video"); el.className = "film"; el.muted = true; el.defaultMuted = true; el.playsInline = true; el.setAttribute("playsinline", ""); el.preload = "auto"; el.setAttribute("aria-hidden", "true");
+  el.src = new URL(`${src}${V}`, import.meta.url).href; document.body.prepend(el); return el;
+}
+/**
+ * Settles when the film can be played to its end without a stop: true; or false
+ * when it could start, but the line is too slow to keep up with it. An iPhone
+ * fetches nothing until it is asked to play: so it is asked, and held on its
+ * first picture. Saving its battery it may refuse, and then the app's still
+ * picture is shown at once.
+ */
+const REFUSED = "film refused";
+const loaded = (el) => new Promise((ok, no) => {
+  let timer = 0; const done = (well) => { clearTimeout(nudge); clearTimeout(timer); ok(well); };
+  const nudge = setTimeout(() => { if (IPHONE && el.readyState < 3) el.play().then(() => { el.pause(); el.currentTime = 0; done(true); }).catch((e) => { if (e?.name === "NotAllowedError") no(new Error(REFUSED)); }); }, 300);
+  el.oncanplaythrough = () => done(true); el.oncanplay = () => { timer ||= setTimeout(() => done(el.readyState >= 4), 800); };
+  el.onerror = () => no(new Error("film")); setTimeout(() => no(new Error("film slow")), 25000); el.load();
+});
+async function film() {
+  const DISSOLVE = 1.1;
+  const upright = tall(), FILM = `./film/${SCENE}-${upright ? "tall" : "wide"}`;
+  let src = await best(FILM), front = reel(src), back = null, turning = 0, first = true, running = false;
+  const small = () => { const old = front; src = `${FILM}-easy.mp4`; front = reel(src); old.removeAttribute("src"); old.load(); old.remove(); return loaded(front); };
+  // no word of the full film after 2 seconds is a slow line too
+  const well = await (easy ? Promise.race([loaded(front).catch((e) => { if (e.message === REFUSED) throw e; return false; }), new Promise((r) => setTimeout(() => r(front.readyState >= 4), 2200))]) : loaded(front));
+  if (easy && !well) await small();
+  // out of sight, everything waits
+  document.addEventListener("visibilitychange", () => { if (!running) return; for (const el of turning ? [front, back] : [front]) if (document.hidden) el.pause(); else el.play().catch(() => {}); });
+  const last = () => Math.max(0, (front.duration || END) - 0.05), from = () => Math.min(END + 0.2, last() - DISSOLVE);
+  // the wish may be read for longer than the film lasts: the last part of a long film comes round again, one dissolving into the other; a short one holds its last picture
+  const round = () => {
+    if (!(front.duration > END + 6)) return;
+    if (!back) { if (now < T.line) return; back = reel(src); back.style.opacity = 0; $("vignette").before(back); back.onloadedmetadata = () => { back.currentTime = from(); }; return; }
+    if (!turning) { if (front.currentTime < last() - DISSOLVE || back.readyState < 3 || back.seeking) return; turning = performance.now(); back.play().catch(() => {}); }
+    const k = clamp((performance.now() - turning) / (DISSOLVE * 1000 - 100)); back.style.opacity = k;
+    if (k < 1) return;
+    turning = 0; first = false; const old = front; front = back; back = old; back.style.opacity = 0; $("vignette").before(back); back.pause(); back.currentTime = from();
+  };
+  return {
+    kind: "film", upright, name: src.replace(FILM, "film"), fit: () => {}, get el() { return front; },
+    /** where the film is, while it still tells the time; undefined once the wish has settled */
+    clock: () => (first && running && !front.ended && now < END ? front.currentTime : undefined),
+    /** the film has run out of what has arrived so far */
+    dry: () => first && running && now < END && !front.paused && !front.ended && front.readyState < 3,
+    dispose: () => { for (const el of [front, back]) el?.remove(); },
+    draw: (t) => { filmRoom(front, t); if (back) filmRoom(back, t); if (running) round(); else if (MANUAL) front.currentTime = Math.min(t, last()); },
+    play: () => { running = true; front.play().catch(() => { running = false; if (front.readyState < 2) post("mathpath-occasion-error", { message: REFUSED }); else front.currentTime = last(); }); },   // refused after all: the finished picture, then
+    jump: (t) => { front.currentTime = Math.min(t, last()); },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -262,8 +265,16 @@ window.addEventListener("keydown", (e) => {
   else if ((e.key === "Enter" || e.key === " ") && !(document.activeElement && document.activeElement.tagName === "BUTTON")) { e.preventDefault(); if (now < END) skip(); else finish(); }
 });
 const layout = () => { document.body.classList.toggle("tall", tall()); fitTitle(); };
-document.body.classList.toggle("bright", !!world.LOOK.ink); document.body.classList.toggle("film", !!world.LOOK.film);
-window.addEventListener("resize", () => { layout(); if (!picture) return; picture.fit(); if (still || !started) picture.draw(now); });
+document.body.classList.toggle("bright", !!LOOK.ink); document.body.classList.toggle("film", !!LOOK.film);
+window.addEventListener("resize", () => { layout(); if (!picture) return; picture.fit(); if (still || !started) picture.draw(now); if (!started) turned(); });
+// a phone turned before the scene has begun gets the film of the other shape
+let turnedAt = 0;
+async function turned() {
+  if (picture.kind !== "film" || picture.upright === tall()) return;
+  const mine = ++turnedAt, next = await film().catch(() => null);
+  if (!next) return; if (started || mine !== turnedAt) return next.dispose();
+  picture.dispose(); picture = next; picture.draw(now); if (still) picture.jump(1e3);
+}
 
 const embedded = window.parent !== window;
 const startSignal = new Promise((ok) => {
@@ -275,37 +286,41 @@ const startSignal = new Promise((ok) => {
   if (!embedded) ok();      // inside the app it waits, built and ready, until the app shows it
 });
 layout(); setText({}); cardAt(0);
-await Promise.race([document.fonts.load('80px "Great Vibes"').then(() => document.fonts.load('600 20px "Gabarito"')), new Promise((r) => setTimeout(r, 1500))]);
+const fonts = Promise.race([document.fonts.load('80px "Great Vibes"').then(() => document.fonts.load('600 20px "Gabarito"')), new Promise((r) => setTimeout(r, 1500))]);
 fitTitle(); document.fonts.ready.then(fitTitle);
-try { picture = Q.get("quality") === "film" ? await film() : await live(); }
-catch (e) { document.querySelectorAll("canvas").forEach((c) => c.remove()); try { built?.dispose(); built?.forceContextLoss(); } catch (x) { /* gone already */ } TRIALS.push(String(e && e.message)); picture = await film(); }
-quality = picture.chosen; window.__occasionQuality = () => ({ ...quality, trials: TRIALS, kind: picture.kind });
+const STUDIO = MANUAL ? Q.get("quality") !== "film" : !!Q.get("quality") && Q.get("quality") !== "film";
+try { [picture] = await Promise.all([STUDIO ? studio() : film(), fonts]); } catch (e) { post("mathpath-occasion-error", { message: String(e && e.message) }); throw e; }
+window.__occasionQuality = () => ({ kind: picture.kind, name: picture.name });
 
 if (MANUAL) {
   window.__occasion = { seek: (t) => { now = t; picture.draw(t); cardAt(t); return true; }, text: setText, world: picture.w, end: END, times: T, step: (n) => picture.apply(picture.STEPS.find((s) => s.name === n)) };
-  picture.show(); picture.draw(0); post("mathpath-occasion-ready");
+  picture.draw(0); post("mathpath-occasion-ready");
 } else if (REDUCE) {
-  still = true; now = END + 6; picture.draw(now); picture.jump?.(1e3); picture.show(); cardAt(now); post("mathpath-occasion-ready");
+  still = true; now = END + 6; picture.draw(now); picture.jump?.(1e3); cardAt(now); post("mathpath-occasion-ready");
   await startSignal; Sound.begin(() => T.title); $("skip").hidden = true; $("continue").focus({ preventScroll: true });
 } else {
-  picture.draw(0); picture.show(); post("mathpath-occasion-ready");
+  picture.draw(0); post("mathpath-occasion-ready");
   window.__occasionTime = () => ({ now, started });
   await startSignal; await Promise.race([Sound.ready, new Promise((r) => setTimeout(r, 500))]);
-  let last = 0, focused = false, frames = 0, slow = 0, dbg = null;
+  let last = 0, focused = false, frames = 0, dryAt = null, dbg = null;
   // anything that breaks mid-scene closes it, rather than leaving a frozen picture
   const loop = (ms) => { try { frame(ms); } catch (e) { finish(); } };
+  document.addEventListener("visibilitychange", () => { if (dryAt !== null) dryAt = performance.now(); });
   const frame = (ms) => {
     if (closed && !TEXT.after) return;
     if (!started) { started = true; last = ms; Sound.begin(() => now); picture.play?.(); }
-    // the picture is the clock: a slow frame slows the motion for a moment, it never skips part of the scene
-    const raw = (ms - last) / 1000; last = ms;
-    if (!document.hidden && raw > 0 && raw < 0.25) { frames++; if (raw > picture.slowAt) slow++; }
-    const film = picture.clock?.();
-    if (film !== undefined && !picture.el.ended && !picture.el.paused) now = Math.max(now, film); else now += Math.min(1 / 30, Math.max(0, raw));
+    const raw = clamp((ms - last) / 1000, 0, 1 / 15); last = ms;
+    if (!document.hidden) frames++;
+    // the network has fallen behind: the music and the words wait with the picture; if it does not catch up, the app shows its still picture
+    if (picture.dry?.()) { dryAt ??= ms; if (ms - dryAt > 150) Sound.hold(); if (ms - dryAt > 7000) return post("mathpath-occasion-error", { message: "film stopped" }); return requestAnimationFrame(loop); }
+    if (dryAt !== null) { dryAt = null; Sound.resume(now); }
+    // the film tells the time: the words follow it smoothly between its pictures, and never go back
+    const film = picture.clock?.(), next = now + raw;
+    now = film === undefined ? next : Math.max(now, Math.abs(next - film) < 0.1 ? next + (film - next) * 0.15 : film);
     picture.draw(now); cardAt(now); Sound.follow(now);
-    if (DEBUG && frames % 15 === 0) { dbg ??= Object.assign(document.body.appendChild(document.createElement("pre")), { style: "position:fixed;left:8px;bottom:8px;margin:0;padding:8px;font:12px monospace;color:#cfe;background:#000b" }); dbg.textContent = `${quality.name} [${TRIALS.join(", ")}] ${frames} frames, ${slow} slow, t ${now.toFixed(1)}`; }
+    if (DEBUG && frames % 15 === 0) { dbg ??= Object.assign(document.body.appendChild(document.createElement("pre")), { style: "position:fixed;left:8px;bottom:8px;margin:0;padding:8px;font:12px monospace;color:#cfe;background:#000b" }); dbg.textContent = `${picture.name} ${frames} frames, t ${now.toFixed(1)}`; }
     if (now >= T.actions && !closed) {
-      if (!focused) { focused = true; $("continue").focus({ preventScroll: true }); $("skip").textContent = "Close"; if (frames > 120 && slow > frames * 0.5) picture.lighter(); }
+      if (!focused) { focused = true; $("continue").focus({ preventScroll: true }); $("skip").textContent = "Close"; }
       cardSince ??= now; const k = clamp((now - cardSince) / AUTO_CLOSE); $("timer").style.width = `${k * 100}%`; if (k >= 1) return finish();
     }
     requestAnimationFrame(loop);
