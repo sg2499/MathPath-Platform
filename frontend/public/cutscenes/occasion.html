@@ -60,7 +60,7 @@ body.bright.tall #shade { background: linear-gradient(0deg, rgba(var(--veil2), 0
 /* a film scene: the message is read, not hunted for */
 body.film:not(.tall) #line { font-size: clamp(16px, min(1.62vw, 3vh), 30px); font-weight: 550; line-height: 1.45; max-width: 27em; color: #fff; text-shadow: 0 1px 3px rgba(4, 6, 24, 0.9), 0 2px 16px rgba(4, 6, 24, 0.85); }
 body.film #eyebrow { text-shadow: 0 1px 3px rgba(4, 6, 24, 0.9), 0 1px 12px rgba(4, 6, 24, 0.8); }
-body.film:not(.tall) #shade { background: radial-gradient(ellipse 58% 62% at 20% 50%, rgba(4, 6, 24, 0.86) 0%, rgba(4, 6, 24, 0.80) 42%, rgba(4, 6, 24, 0.44) 70%, rgba(4, 6, 24, 0) 100%); }
+body.film:not(.tall) #shade { background: radial-gradient(ellipse 58% var(--fh, 62%) at 20% var(--fy, 50%), rgba(var(--fv, 4, 6, 24), calc(0.86*var(--fk, 1))) 0%, rgba(var(--fv, 4, 6, 24), calc(0.80*var(--fk, 1))) 42%, rgba(var(--fv, 4, 6, 24), calc(0.44*var(--fk, 1))) 70%, rgba(var(--fv, 4, 6, 24), 0) 100%); }
 body.film.tall #line { font-weight: 500; color: #fff; }
 body.tall #card { left: 0; right: 0; width: auto; top: auto; bottom: 0; align-items: center; justify-content: flex-end; text-align: center; padding: 0 22px calc(26px + env(safe-area-inset-bottom, 0px)); }
 body.tall #title { font-size: clamp(56px, min(17.6vw, 11vh), 140px); margin: 0.08em 0 0; }

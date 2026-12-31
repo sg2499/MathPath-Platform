@@ -54,9 +54,9 @@ YOUTH_DAY_2027 = Occasion(
     name="Youth Day",
     title="Happy Youth Day",
     wishes={
-        "STUDENT": "\u201cArise, awake, and stop not till the goal is reached.\u201d Swami Vivekananda believed in the young. So do we.",
-        "TEACHER": "On Swami Vivekananda's birthday, thank you for helping young minds find their own strength.",
-        "ADMIN": "On Swami Vivekananda's birthday, here's to every young mind growing stronger at MathPath.",
+        "STUDENT": "\u201cArise, awake, and stop not till the goal is reached.\u201d Swami Vivekananda believed in the young, and we believe in you. Dream big. Begin today.",
+        "TEACHER": "Swami Vivekananda said that all power is within us. Thank you for helping every child find theirs, one patient day at a time. Happy Youth Day!",
+        "ADMIN": "Strength, courage, belief: Swami Vivekananda saw them in every young heart. At MathPath, you help them shine. Happy Youth Day!",
     },
     belated={},
 )
@@ -66,9 +66,9 @@ MAKAR_SANKRANTI_2027 = Occasion(
     name="Makar Sankranti",
     title="Happy Makar Sankranti",
     wishes={
-        "STUDENT": "May your ideas fly as high as the kites today. A happy Makar Sankranti, Pongal and Poush Parbon to you and your family.",
-        "TEACHER": "May the new harvest bring you warmth and plenty. A happy Makar Sankranti, Pongal and Poush Parbon to you and your family.",
-        "ADMIN": "May this harvest season bring good things to everyone at MathPath. A happy Makar Sankranti, Pongal and Poush Parbon.",
+        "STUDENT": "Kites rise highest against the wind, and so will you. Hold on, keep climbing, let your ideas fly. Happy Sankranti, Pongal and Poush Parbon!",
+        "TEACHER": "You give every child a string to hold and a sky to climb. May this harvest return all you have sown. Happy Sankranti, Pongal and Poush Parbon!",
+        "ADMIN": "What we plant with patience, we harvest with joy. Here's to every young mind rising at MathPath. Happy Sankranti, Pongal and Poush Parbon!",
     },
     belated={},
 )
@@ -78,9 +78,9 @@ GURU_GOBIND_SINGH_2027 = Occasion(
     name="Guru Gobind Singh Jayanti",
     title="Happy Gurpurab",
     wishes={
-        "STUDENT": "On Guru Gobind Singh Jayanti, may courage, kindness and wisdom light your way.",
-        "TEACHER": "On Guru Gobind Singh Jayanti, wishing you and your family courage, peace and light.",
-        "ADMIN": "On Guru Gobind Singh Jayanti, wishing you and everyone at MathPath courage, peace and light.",
+        "STUDENT": "One small lamp is enough to begin. May courage, kindness and wisdom light every step you take this Guru Gobind Singh Jayanti.",
+        "TEACHER": "A lamp loses nothing by lighting another. Thank you for lighting so many. May this Guru Gobind Singh Jayanti bring you courage, peace and joy.",
+        "ADMIN": "Fearless in learning, gentle in strength. May this Guru Gobind Singh Jayanti fill everyone at MathPath with courage, wisdom and light.",
     },
     belated={},
 )
@@ -90,9 +90,9 @@ NETAJI_JAYANTI_2027 = Occasion(
     name="Netaji Jayanti",
     title="Netaji Jayanti",
     wishes={
-        "STUDENT": "Jai Hind! One brave step brings a thousand more behind it. Take yours today.",
-        "TEACHER": "Jai Hind! Thank you for lighting the way for every child who follows you.",
-        "ADMIN": "Jai Hind! Honouring Netaji Subhas Chandra Bose on his birthday, and the courage that leads others forward.",
+        "STUDENT": "Every great march begins with one brave step. Take yours today, keep going, and others will follow your light. Jai Hind!",
+        "TEACHER": "You carry the lamp a whole generation walks by. Thank you for every child who found their courage beside you. Jai Hind!",
+        "ADMIN": "Courage is a lamp that lights a thousand more. We salute Netaji Subhas Chandra Bose, and all who lead the way at MathPath. Jai Hind!",
     },
     belated={},
 )

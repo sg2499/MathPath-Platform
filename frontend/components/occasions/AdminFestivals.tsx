@@ -153,7 +153,7 @@ function Preview({ item, you, dates, sceneOn, wishes }: { item: Festival; you: s
           <figcaption className="ad-rw-sub">Sign-In Page</figcaption>
         </figure>
       </div>
-      <p className="mp-fest-line">{Shown.phase === "soon" ? "Only the look and the greeting on these days. The wish and the cut scene are kept for the festival itself." : <>&ldquo;{Line}&rdquo;</>}</p>
+      <p className="mp-fest-line">{Shown.phase === "soon" ? "Only the look and the greeting on these days. The wish and the cut scene are kept for the festival itself." : Line.startsWith("\u201c") ? Line : <>&ldquo;{Line}&rdquo;</>}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="ad-rw-quick inline-flex items-center gap-2" onClick={Play_} disabled={!Plays}>
           <Play size={15} /> Play Cut Scene

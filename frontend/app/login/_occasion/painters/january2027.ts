@@ -153,7 +153,7 @@ export const Kites: MakePainter = (Now) => {
       const { H, Clear, Phone, Stage, On, Wide } = Room;
       if (!Day) {
         Stars(T, L, Star, Room, Math.round((Phone ? 18 : 36) * Thin));
-        const [FX, FY] = Phone ? On(0.25, 0.44) : On(0.112, 0.56);
+        const [FX, FY] = Phone ? On(0.243, 0.53) : On(0.093, 0.62);
         L.globalCompositeOperation = "lighter";
         for (let I = 0; I < 60 * Thin; I += 1) {
           const Life = 3.2 + 3 * Rnd(I, 31);
