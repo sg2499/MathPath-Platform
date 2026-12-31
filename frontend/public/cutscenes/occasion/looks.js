@@ -20,24 +20,24 @@ export const SCENES = {
     const BAR = 10 / 3, SUN = 2 * BAR;
     const T = { break: SUN, title: SUN + BAR / 2, line: SUN + BAR / 2 + 0.9, actions: SUN + BAR };
     const LOOK = { a: "#fffaf0", b: "#ffd48a", c: "#ff8f5a", glow: "#ffb070", veil: "46, 16, 44", shade: "36%", film: true, fv: "34, 12, 42", fk: "0.88", fh: "52%", fy: "47%" };
-    return { T, LOOK, easy: true };
+    return { T, LOOK, fine: true, easy: true };
   })(),
   "makar-sankranti-2027": (() => {
     const BEAT = 60 / 96, BAR = 4 * BEAT, CUT = BAR, POP = BAR + 2 * BEAT, DAY = 2 * BAR;
     const T = { fire: 0, spark: CUT, pop: POP, day: DAY, title: DAY + BAR, line: DAY + BAR + 0.75, actions: DAY + 1.5 * BAR };
     const LOOK = { a: "#fffdf2", b: "#ffdc6a", c: "#ff8a3a", glow: "#ffb45c", veil: "6, 38, 112", veil2: "5, 30, 92", shade: "42%", film: true, fv: "6, 40, 116", fk: "0.94", fh: "47%", fy: "45%" };
-    return { T, LOOK, easy: true };
+    return { T, LOOK, fine: true, easy: true };
   })(),
   "guru-gobind-singh-2027": (() => {
     const BAR = 10 / 3, CUT = BAR, SUN = 2 * BAR;
     const T = { first: BAR / 4, arcade: CUT, sun: SUN, title: SUN + BAR / 2, line: SUN + BAR / 2 + 0.9, actions: SUN + BAR };
     const LOOK = { a: "#fffdf0", b: "#ffdf85", c: "#f7a63c", glow: "#ffc864", veil: "5, 13, 44", veil2: "4, 10, 36", shade: "40%", film: true, fv: "3, 8, 30", fk: "0.94", fh: "50%", fy: "47%" };
-    return { T, LOOK, easy: true };
+    return { T, LOOK, fine: true, easy: true };
   })(),
   "netaji-jayanti-2027": (() => {
     const BEAT = 60 / 108, BAR = 4 * BEAT, CUT = BAR, SUN = 3 * BAR;
     const T = { lit: BEAT, march: CUT, sun: SUN, title: SUN + BEAT, line: SUN + BEAT + 0.9, actions: SUN + BAR };
     const LOOK = { a: "#fffaf0", b: "#ffd08a", c: "#ff9648", glow: "#ffb45e", veil: "8, 16, 52", veil2: "7, 14, 44", shade: "40%", film: true, fv: "6, 14, 48", fk: "0.92", fh: "50%", fy: "47%" };
-    return { T, LOOK, easy: true };
+    return { T, LOOK, fine: true, easy: true };
   })(),
 };
