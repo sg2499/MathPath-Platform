@@ -26,19 +26,21 @@ def test_the_list_shows_what_is_ready_and_what_is_planned(db, monkeypatch):
     List = S.AdminList(db)
     assert [(Each["key"], Each["year"], Each["status"], Each["changed"]) for Each in List["festivals"]] == [
         ("christmas", 2026, "LIVE", False), ("new-year", 2027, "NEXT", False), ("youth-day", 2027, "NEXT", False),
-        ("makar-sankranti", 2027, "NEXT", False), ("guru-gobind-singh", 2027, "NEXT", False), ("netaji-jayanti", 2027, "NEXT", False)]
+        ("makar-sankranti", 2027, "NEXT", False), ("guru-gobind-singh", 2027, "NEXT", False), ("netaji-jayanti", 2027, "NEXT", False),
+        ("republic-day", 2027, "NEXT", False)]
     assert [Each["key"] for Each in List["festivals"] if not Each["opens"]] == ["guru-gobind-singh"]
     New = _row(db, "new-year")
     assert (New["startsAt"], New["mainFrom"], New["mainTo"], New["endsAt"]) == ("2026-12-30T00:00", "2027-01-01", "2027-01-07", "2027-01-07T23:59")
     assert List["years"] == [2026, 2027, 2028] and List["isOn"] is True
-    assert List["coming"][0] == {"name": "Republic Day", "year": 2027, "from": "2027-01-26", "to": "2027-01-26", "moon": False, "again": False}
+    assert List["coming"][0] == {"name": "Martyrs' Day", "year": 2027, "from": "2027-01-30", "to": "2027-01-30", "moon": False, "again": False}
     assert [(Each["name"], Each["year"], Each["from"], Each["to"]) for Each in List["coming"] if Each["again"]] == [
         ("Christmas", 2027, "2027-12-25", "2027-12-25"), ("New Year", 2028, "2028-01-01", "2028-01-07"), ("Youth Day", 2028, "2028-01-12", "2028-01-12"),
-        ("Netaji Jayanti", 2028, "2028-01-23", "2028-01-23"), ("Christmas", 2028, "2028-12-25", "2028-12-25"),
+        ("Netaji Jayanti", 2028, "2028-01-23", "2028-01-23"), ("Republic Day", 2028, "2028-01-26", "2028-01-26"), ("Christmas", 2028, "2028-12-25", "2028-12-25"),
         ("Makar Sankranti", 2028, None, None), ("Guru Gobind Singh Jayanti", 2028, None, None)]
     _on(monkeypatch, date(2027, 1, 20))  # what is over stays on the list
     assert [(Each["key"], Each["status"]) for Each in S.AdminList(db)["festivals"]] == [
-        ("christmas", "ENDED"), ("new-year", "ENDED"), ("youth-day", "ENDED"), ("makar-sankranti", "ENDED"), ("guru-gobind-singh", "ENDED"), ("netaji-jayanti", "NEXT")]
+        ("christmas", "ENDED"), ("new-year", "ENDED"), ("youth-day", "ENDED"), ("makar-sankranti", "ENDED"), ("guru-gobind-singh", "ENDED"), ("netaji-jayanti", "NEXT"),
+        ("republic-day", "NEXT")]
 
 
 def test_last_years_look_never_comes_back(db, monkeypatch):

@@ -7,6 +7,7 @@ import "@/components/occasions/festivals-2027.css";
 import { Christmas } from "./painters/christmas";
 import { Gurpurab, Kites, Lanterns, Sunrise } from "./painters/january2027";
 import { NewYear } from "./painters/newYear";
+import { Avenue } from "./painters/republicDay2027";
 import type { MakePainter, Painter } from "./painters/painter";
 
 // The sign-in page on a special day (2026-12-25): a picture of that day's cut
@@ -37,6 +38,7 @@ const PAINTERS: Record<string, MakePainter> = {
   "makar-sankranti-2027": Kites,
   "guru-gobind-singh-2027": Gurpurab,
   "netaji-jayanti-2027": Lanterns,
+  "republic-day-2027": Avenue,
 };
 
 /** Behind: the canvas on the picture. Front: the one over the hero. */

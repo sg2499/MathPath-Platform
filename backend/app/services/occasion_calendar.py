@@ -97,6 +97,20 @@ NETAJI_JAYANTI_2027 = Occasion(
     belated={},
 )
 
+# Shailesh, 1 Jan: "okay then go ahead with the next task". The three colours are
+# petals here, never in bands: no flag, wheel, emblem or map (Emblems and Names Act, 1950).
+REPUBLIC_DAY_2027 = Occasion(
+    key="republic-day",
+    name="Republic Day",
+    title="Happy Republic Day",
+    wishes={
+        "STUDENT": "One line, written with courage, became the road a whole nation walks. Write yours today.",
+        "TEACHER": "A nation is built one confident child at a time, and you build it every single day. Thank you for the courage you teach.",
+        "ADMIN": "Great nations begin as great ideas that someone dared to write down. Here's to every young mind we help dream bigger.",
+    },
+    belated={},
+)
+
 
 @dataclass(frozen=True)
 class Slot:
@@ -138,6 +152,7 @@ CALENDAR: tuple[Slot, ...] = (
     Slot(date(2027, 1, 14), 1, 1, 0, MAKAR_SANKRANTI_2027),
     Slot(date(2027, 1, 15), 1, 0, 0, GURU_GOBIND_SINGH_2027, opens=False),
     Slot(date(2027, 1, 23), 1, 1, 0, NETAJI_JAYANTI_2027),
+    Slot(date(2027, 1, 26), 1, 2, 0, REPUBLIC_DAY_2027),
 )
 
 # One file on the server turns every occasion off at once, on the sign-in pages
@@ -175,7 +190,6 @@ def _On(Year: int, *Rows: tuple[str, str]) -> tuple[Planned, ...]:
 COMING: tuple[Planned, ...] = (
     *_On(
         2027,
-        ("Republic Day", "1-26"),
         ("Martyrs' Day", "1-30"),
         ("Lunar New Year", "2-6"),
         ("Saraswati Puja", "2-11"),

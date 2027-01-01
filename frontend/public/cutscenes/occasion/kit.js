@@ -70,7 +70,7 @@ export const FLAP = `vec3 flap(vec3 p, float beat, float amt){ float o = abs(p.x
  * The camera. KEYS: [t, x, y, z, lookX, lookY, lookZ, how far the final framing has set in].
  * top and foot: the subject's highest and lowest points. aside: how far right it stands beside the wish.
  */
-export function rig({ camera, frameAbove, KEYS, top, foot, fov = 35, aside = 0.2, highest = 0.12, tall = [0.02, 0.15], back = 1.35 }) {
+export function rig({ camera, frameAbove, KEYS, top, foot, fov = 35, aside = 0.2, highest = 0.12, tall = [0.02, 0.15], back = 1.35, backAside = back }) {
   const TOP = new THREE.Vector3(...top), FOOT = new THREE.Vector3(...foot), look = new THREE.Vector3();
   const sample = (t) => { let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++; const a = KEYS[i], b = KEYS[i + 1], p = KEYS[Math.max(0, i - 1)], n = KEYS[Math.min(KEYS.length - 1, i + 2)], h = b[0] - a[0], u = clamp((t - a[0]) / h), u2 = u * u, u3 = u2 * u; return a.map((_, j) => { if (j === 0) return t; const slope = (x, y, z) => { const l = (y[j] - x[j]) / (y[0] - x[0] || 1), r = (z[j] - y[j]) / (z[0] - y[0] || 1); return l * r <= 0 ? 0 : (2 * l * r) / (l + r); }; const m0 = i === 0 ? (b[j] - a[j]) / h : slope(p, a, b), m1 = slope(a, b, n); return (2 * u3 - 3 * u2 + 1) * a[j] + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * b[j] + (u3 - u2) * h * m1; }); };
   const R = { W: 1, H: 1, px: 1, view: null, look };
@@ -84,8 +84,8 @@ export function rig({ camera, frameAbove, KEYS, top, foot, fov = 35, aside = 0.2
       camera.updateProjectionMatrix(); return;
     }
     // a tall screen is narrow: stand further back from what is looked at
-    const k = portrait ? mix(1, back, clamp((0.9 - asp) / 0.4)) : 1;
-    camera.position.set(lx + (x - lx) * k, y, lz + (z - lz) * k); look.set(lx, ly, lz); camera.lookAt(look);
+    const far = clamp((0.9 - asp) / 0.4), k = portrait ? mix(1, back, far) : 1, kx = portrait ? mix(1, backAside, far) : 1;
+    camera.position.set(lx + (x - lx) * kx, y, lz + (z - lz) * k); look.set(lx, ly, lz); camera.lookAt(look);
     const sx = portrait ? 0 : -aside * fin * clamp((asp - 0.95) / 0.5), sy = portrait ? mix(tall[0], tall[1], fin) : 0;
     if (portrait) { frameAbove(camera, W, H, sy, fin, TOP, FOOT, highest); return; }
     if (sx) camera.setViewOffset(W, H, sx * W, 0, W, H); else camera.clearViewOffset();
