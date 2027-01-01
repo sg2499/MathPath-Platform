@@ -40,4 +40,10 @@ export const SCENES = {
     const LOOK = { a: "#fffaf0", b: "#ffd08a", c: "#ff9648", glow: "#ffb45e", veil: "8, 16, 52", veil2: "7, 14, 44", shade: "40%", film: true, fv: "6, 14, 48", fk: "0.92", fh: "50%", fy: "47%" };
     return { T, LOOK, fine: true, easy: true };
   })(),
+  "republic-day-2027": (() => {
+    const BEAT = 60 / 104, BAR = 4 * BEAT, CUT = BAR, RISE = 3 * BAR;
+    const T = { pen: 0, road: CUT, rise: RISE, title: RISE + 3 * BEAT, line: RISE + 3 * BEAT + 0.8, actions: RISE + 6 * BEAT };
+    const LOOK = { a: "#fffdf4", b: "#ffdf9a", c: "#ff9d3c", glow: "#ffbd66", veil: "4, 12, 38", veil2: "3, 10, 32", shade: "40%", film: true, fv: "2, 8, 28", fk: "0.94", fh: "50%", fy: "47%" };
+    return { T, LOOK, fine: true, easy: true };
+  })(),
 };

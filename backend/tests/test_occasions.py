@@ -80,7 +80,10 @@ def _at(db, Day):
         (date(2027, 1, 16), None, None, None),
         (date(2027, 1, 22), "netaji-jayanti", "soon", 1),
         (date(2027, 1, 23), "netaji-jayanti", "day", 0),
-        (date(2027, 1, 24), None, None, None),
+        (date(2027, 1, 24), "republic-day", "soon", 2),
+        (date(2027, 1, 25), "republic-day", "soon", 1),
+        (date(2027, 1, 26), "republic-day", "day", 0),
+        (date(2027, 1, 27), None, None, None),
         (date(2028, 1, 12), None, None, None),
         # every year gets new visuals: last year's never come back by themselves
         (date(2027, 12, 25), None, None, None),

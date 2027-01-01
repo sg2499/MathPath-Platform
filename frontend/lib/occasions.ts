@@ -8,7 +8,7 @@
 // from the planned dates below when those can't be had. The server's planned
 // dates are in app/services/occasion_calendar.py.
 
-export type OccasionKey = "christmas" | "new-year" | "youth-day" | "makar-sankranti" | "guru-gobind-singh" | "netaji-jayanti";
+export type OccasionKey = "christmas" | "new-year" | "youth-day" | "makar-sankranti" | "guru-gobind-singh" | "netaji-jayanti" | "republic-day";
 
 /** soon: the days that lead up to it. day: the day itself. belated: the days after. */
 export type OccasionPhase = "soon" | "day" | "belated";
@@ -116,6 +116,17 @@ export const OCCASIONS: Record<OccasionKey, OccasionLook> = {
     RoomyHeader: true,
     Vista: true,
   },
+  "republic-day": {
+    key: "republic-day",
+    Title: "Happy Republic Day",
+    SceneVersion: "20270101a",
+    Day: () => ({ long: "Happy Republic Day", short: "Republic Day" }),
+    Soon: ({ toGo }) => (toGo <= 1 ? { long: "Republic Day Is Tomorrow", short: "Republic Day Eve" } : { long: `${toGo} Days To Republic Day`, short: `${toGo} Days To Go` }),
+    // the avenue before dawn with its lamps lit, then hung with marigolds, then the day
+    Stage: ({ phase, toGo }) => (phase !== "soon" ? "day" : toGo > 1 ? "lamps" : "garlands"),
+    RoomyHeader: true,
+    Vista: true,
+  },
 };
 
 /** One entry for each festival and year. main: the first day itself. days: how
@@ -130,6 +141,7 @@ const CALENDAR: { key: OccasionKey; main: string; days: number; before: number; 
   { key: "makar-sankranti", main: "2027-01-14", days: 1, before: 1, after: 0 },
   { key: "guru-gobind-singh", main: "2027-01-15", days: 1, before: 0, after: 0 },
   { key: "netaji-jayanti", main: "2027-01-23", days: 1, before: 1, after: 0 },
+  { key: "republic-day", main: "2027-01-26", days: 1, before: 2, after: 0 },
 ];
 
 /** The name of a festival's look that year: its folder of pictures, its scene, its music, its film

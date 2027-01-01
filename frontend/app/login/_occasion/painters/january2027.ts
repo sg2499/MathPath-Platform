@@ -6,13 +6,13 @@ import { Glow, IsClear, type Box, type MakePainter, type Room } from "./painter"
 
 const TAU = Math.PI * 2;
 
-const Rnd = (I: number, K: number) => {
+export const Rnd = (I: number, K: number) => {
   const V = Math.sin(I * 12.9898 + K * 78.233) * 43758.5453;
   return V - Math.floor(V);
 };
 
 /** 1 well away from every word, down to 0 at R from one: things fade as they come near, they never blink out. */
-function Away(Clear: Box[], X: number, Y: number, R: number) {
+export function Away(Clear: Box[], X: number, Y: number, R: number) {
   let Least = 1;
   for (const C of Clear) {
     const Far = Math.hypot(Math.max(C.l - X, 0, X - C.r), Math.max(C.t - Y, 0, Y - C.b));
@@ -21,7 +21,7 @@ function Away(Clear: Box[], X: number, Y: number, R: number) {
   return Least;
 }
 
-function Stars(T: number, L: CanvasRenderingContext2D, Star: HTMLCanvasElement, { W, H, Clear, Phone }: Room, Count: number) {
+export function Stars(T: number, L: CanvasRenderingContext2D, Star: HTMLCanvasElement, { W, H, Clear, Phone }: Room, Count: number) {
   L.globalCompositeOperation = "lighter";
   for (let I = 0; I < Count; I += 1) {
     const X = Rnd(I, 1) * W;
